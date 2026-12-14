@@ -73,7 +73,8 @@ accepted.
 
 ```sh
 easy-bizz-ext test examples/extensions/imap-intake
-crates/ext-runtime/tests/dovecot.sh    # optional: the client against a real Dovecot (docker)
+crates/ext-runtime/tests/dovecot.sh    # optional: the client against a real Dovecot (docker);
+                                      # --app: also the desktop app, from setting up to fetching again
 ```
 
 The fixtures are **synthetic**. `rechnung-2026-101.xml` and

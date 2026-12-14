@@ -1,0 +1,225 @@
+//! Backup into one file and back.
+//!
+//! A backup is a ZIP of the workspace folder. Everything private in it is
+//! sealed, so it is as safe as the folder itself, and as useless without the
+//! workspace key or the recovery key.
+
+use std::fs::{self, File};
+use std::io::{self, BufReader, BufWriter, Read};
+use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
+
+use uuid::Uuid;
+use vault::Sha256;
+use zip::result::ZipError;
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipArchive, ZipWriter};
+
+use crate::error::{Error, Result};
+use crate::keys::{KeyStore, MasterKey};
+use crate::workspace::{HEADER, LOCK, MAX_FILE, Workspace};
+use crate::zugferd::ZugferdPort;
+
+/// A folder that is removed again unless it was moved into place.
+struct TempDir(PathBuf);
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn zip_error(e: ZipError) -> Error {
+    match e {
+        ZipError::Io(e) if e.kind() != io::ErrorKind::UnexpectedEof => Error::Io(e),
+        e => Error::Damaged(format!("backup: {e}")),
+    }
+}
+
+/// `path` with `suffix` after its whole name.
+fn beside(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_owned();
+    name.push(suffix);
+    path.with_file_name(name)
+}
+
+/// The files of a workspace folder, relative, the header first.
+fn files(root: &Path) -> Result<Vec<PathBuf>> {
+    let mut found = vec![PathBuf::from(HEADER)];
+    let mut dirs = vec![PathBuf::new()];
+    while let Some(dir) = dirs.pop() {
+        for entry in fs::read_dir(root.join(&dir))? {
+            let entry = entry?;
+            let path = dir.join(entry.file_name());
+            let kind = entry.file_type()?;
+            if kind.is_dir() {
+                dirs.push(path);
+            } else if kind.is_file()
+                && path != Path::new(LOCK)
+                && path != Path::new(HEADER)
+                && path.extension().is_none_or(|e| e != "tmp")
+            {
+                found.push(path);
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// The name in the ZIP: with `/` on every system.
+fn entry_name(path: &Path) -> String {
+    let parts: Vec<_> = path
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy())
+        .collect();
+    parts.join("/")
+}
+
+fn open_backup(path: &Path) -> Result<ZipArchive<BufReader<File>>> {
+    ZipArchive::new(BufReader::new(File::open(path)?))
+        .map_err(|_| Error::Refused("Die Datei ist keine Sicherung oder unvollständig.".into()))
+}
+
+impl Workspace {
+    /// Checks that the data is whole: the log's hash chain and every original
+    /// against its fingerprint.
+    pub fn verify(&self) -> Result<()> {
+        let vault = self.vault();
+        vault.verify_log()?;
+        for d in vault.documents() {
+            if Sha256::of(&vault.original(d.guid)?) != d.sha256 {
+                return Err(Error::Damaged(format!("document {}", d.guid)));
+            }
+        }
+        Ok(())
+    }
+
+    /// Writes everything into one file. It is read back before it takes its
+    /// name, so an older backup at `path` is only replaced by a good one.
+    ///
+    /// Opening it on another computer needs the [recovery
+    /// key](Workspace::recovery_key), which is not in it.
+    pub fn backup(&self, path: &Path) -> Result<()> {
+        self.verify()?;
+        let parent = match path.parent() {
+            Some(p) if !p.as_os_str().is_empty() => p,
+            _ => Path::new("."),
+        };
+        fs::create_dir_all(parent)?;
+        if fs::canonicalize(parent)?.starts_with(fs::canonicalize(&self.dir)?) {
+            return Err(Error::Refused(
+                "Die Sicherung darf nicht im Datenordner selbst liegen.".into(),
+            ));
+        }
+        let tmp = beside(path, ".tmp");
+        let written = self.write_backup(&tmp);
+        if let Err(e) = written.and_then(|()| Ok(fs::rename(&tmp, path)?)) {
+            let _ = fs::remove_file(&tmp);
+            return Err(e);
+        }
+        Ok(())
+    }
+
+    fn write_backup(&self, path: &Path) -> Result<()> {
+        let files = files(&self.dir)?;
+        let mut zip = ZipWriter::new(BufWriter::new(File::create(path)?));
+        for name in &files {
+            let mut file = File::open(self.dir.join(name))?;
+            // Sealed data does not compress.
+            let options = SimpleFileOptions::default()
+                .compression_method(CompressionMethod::Stored)
+                .large_file(file.metadata()?.len() >= u64::from(u32::MAX));
+            zip.start_file(entry_name(name), options)
+                .map_err(zip_error)?;
+            io::copy(&mut file, &mut zip)?;
+        }
+        zip.finish()
+            .map_err(zip_error)?
+            .into_inner()
+            .map_err(io::IntoInnerError::into_error)?
+            .sync_all()?;
+
+        let mut zip = open_backup(path)?;
+        if zip.len() != files.len() {
+            return Err(Error::Damaged("backup: files are missing".into()));
+        }
+        for i in 0..zip.len() {
+            // Reading to the end checks the CRC.
+            let mut entry = zip.by_index(i).map_err(zip_error)?;
+            io::copy(&mut entry, &mut io::sink())?;
+        }
+        Ok(())
+    }
+
+    /// Restores a backup into `dir`, which must be new or empty, and opens
+    /// it. The result is checked before it appears there.
+    ///
+    /// The key comes from `recovery_key` if given, else from `keys`
+    /// ([`Error::KeyMissing`]: ask for the recovery key), and is kept in
+    /// `keys`.
+    pub fn restore(
+        backup: &Path,
+        dir: &Path,
+        keys: &dyn KeyStore,
+        recovery_key: Option<&str>,
+        zugferd: Arc<dyn ZugferdPort>,
+    ) -> Result<Self> {
+        match fs::read_dir(dir) {
+            Ok(mut entries) => {
+                if entries.next().is_some() {
+                    return Err(Error::Exists(dir.into()));
+                }
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.into()),
+        }
+        let mut zip = open_backup(backup)?;
+        let header = {
+            let entry = zip.by_name(HEADER).map_err(|_| {
+                Error::Refused("Die Datei ist keine Sicherung von easy-bizz.".into())
+            })?;
+            let mut bytes = Vec::new();
+            entry.take(MAX_FILE).read_to_end(&mut bytes)?;
+            Self::parse_header(&bytes)?
+        };
+        let name = header.id.to_string();
+        let key = match recovery_key {
+            Some(text) => MasterKey::from_recovery(text)?,
+            None => keys.load(&name)?.ok_or(Error::KeyMissing)?,
+        };
+        header.state_key(&key)?;
+
+        // Beside the target, so that moving it there is one step.
+        let dir = std::path::absolute(dir)?;
+        if let Some(parent) = dir.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let tmp = TempDir(beside(&dir, &format!(".restore-{}", Uuid::new_v4())));
+        fs::create_dir(&tmp.0)?;
+        for i in 0..zip.len() {
+            let mut entry = zip.by_index(i).map_err(zip_error)?;
+            let name = PathBuf::from(entry.name().map_err(zip_error)?.as_ref());
+            // Never outside the folder, whatever the file says.
+            if !entry.is_file() || !name.components().all(|c| matches!(c, Component::Normal(_))) {
+                return Err(Error::Damaged("backup: unexpected entry".into()));
+            }
+            let to = tmp.0.join(name);
+            if let Some(parent) = to.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            let mut out = File::create_new(&to)?;
+            io::copy(&mut entry, &mut out).map_err(|e| Error::Damaged(format!("backup: {e}")))?;
+            out.sync_all()?;
+        }
+        Self::open_header(&tmp.0, &header, key.clone(), zugferd.clone())?.verify()?;
+
+        // An empty target folder is in the way on Windows.
+        if dir.exists() {
+            fs::remove_dir(&dir)?;
+        }
+        fs::rename(&tmp.0, &dir)?;
+        let ws = Self::open_header(&dir, &header, key.clone(), zugferd)?;
+        keys.save(&name, &key)?;
+        Ok(ws)
+    }
+}

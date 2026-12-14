@@ -11,6 +11,12 @@ name: build
 
 on:
   workflow_dispatch:
+    inputs:
+      platform:
+        description: What to build
+        type: choice
+        options: [all, linux, windows, macos]
+        default: all
 
 permissions:
   contents: read
@@ -39,6 +45,7 @@ jobs:
 
   linux:
     needs: licences
+    if: ${{ inputs.platform == 'all' || inputs.platform == 'linux' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -58,6 +65,7 @@ jobs:
 
   windows:
     needs: licences
+    if: ${{ inputs.platform == 'all' || inputs.platform == 'windows' }}
     runs-on: windows-latest
     timeout-minutes: 120
     environment: ${{ github.ref == 'refs/heads/main' && 'signing' || '' }}
@@ -69,7 +77,9 @@ jobs:
           persist-credentials: false
       - name: easy-bizz.exe
         id: exe
-        run: echo "path=$(packaging/windows/build-native.sh exe)" >> "$GITHUB_OUTPUT"
+        run: |
+          path="$(packaging/windows/build-native.sh exe)"
+          echo "path=$path" >> "$GITHUB_OUTPUT"
       - name: Signing configured?
         id: sign
         env:
@@ -104,9 +114,13 @@ jobs:
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
+      - name: NSIS
+        run: choco install nsis --version=3.11.0 --yes --no-progress
       - name: Installer
         id: setup
-        run: echo "path=$(packaging/windows/build-native.sh installer)" >> "$GITHUB_OUTPUT"
+        run: |
+          path="$(packaging/windows/build-native.sh installer)"
+          echo "path=$path" >> "$GITHUB_OUTPUT"
       - name: Sign the installer
         if: steps.sign.outputs.enabled == 'true'
         uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
@@ -135,6 +149,7 @@ jobs:
 
   macos:
     needs: licences
+    if: ${{ inputs.platform == 'all' || inputs.platform == 'macos' }}
     runs-on: macos-latest
     timeout-minutes: 120
     environment: ${{ github.ref == 'refs/heads/main' && 'signing' || '' }}

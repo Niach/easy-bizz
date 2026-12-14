@@ -24,6 +24,39 @@ pub(crate) fn amount(a: Decimal) -> String {
     format!("{sign}{out},{frac}")
 }
 
+/// What intake says about a file that is there twice.
+pub(crate) const DUPLICATE: &str = "the same file is already in the vault";
+
+/// The same invoice in another file, such as once as XML and once as PDF.
+pub(crate) fn same_number(seller: &str, number: &str) -> String {
+    format!(
+        "Von {seller} gibt es schon eine Rechnung mit der Nummer {number}. Bitte nicht doppelt buchen."
+    )
+}
+
+/// Why a document waits that accounting has not seen: our stages say it in
+/// German, intake itself in English.
+pub(crate) fn inbox(reason: &str) -> Reason {
+    let text = match reason {
+        DUPLICATE => {
+            "Diese Rechnung ist schon vorhanden. Bitte nicht noch einmal buchen, sondern beiseitelegen."
+        }
+        "owner unsure" | "which business?" | "which person?" => {
+            "Es ist nicht klar, zu wem die Rechnung gehört."
+        }
+        german => {
+            return Reason {
+                text: german.into(),
+                original: None,
+            };
+        }
+    };
+    Reason {
+        text: text.into(),
+        original: Some(reason.into()),
+    }
+}
+
 pub(crate) fn german(r: &R) -> Reason {
     let text = match r {
         R::ForeignCurrency { currency } => {

@@ -1,27 +1,29 @@
 //! easy-bizz's desktop shell: one gpui window, its screens painted from A2UI
 //! surfaces through `eui-gpui`.
 //!
-//! - [`backend`]: what the screens need from the app core.
+//! - [`backend`]: what the screens need from the app core; [`app`]: the app
+//!   core behind it.
 //! - [`screens`]: the surfaces and the routes that answer their events.
 //! - [`router`]: from a press to a handler and back.
 //! - [`shell`]: the navigation, the notices, the open screen.
 //! - [`theme`], [`format`](mod@format), [`icons`], [`strings`]: the look and
 //!   the language.
 
+pub mod app;
 pub mod backend;
 pub mod format;
 pub mod icons;
+mod placement;
 pub mod router;
 pub mod screens;
 pub mod shell;
 pub mod strings;
 pub mod theme;
+mod zugferd_port;
 
 use std::sync::Arc;
 
-use gpui::{
-    App, Bounds, Entity, TitlebarOptions, Window, WindowBounds, WindowOptions, prelude::*, px, size,
-};
+use gpui::{App, Entity, TitlebarOptions, Window, WindowBounds, WindowOptions, prelude::*};
 
 use backend::Backend;
 use screens::Screen;
@@ -61,10 +63,10 @@ pub fn run(backend: Arc<dyn Backend>) {
                 }
             })
             .detach();
-            let bounds = Bounds::centered(None, size(px(1200.0), px(800.0)), cx);
+            let (bounds, minimum) = placement::initial(cx);
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(px(800.0), px(560.0))),
+                window_min_size: Some(minimum),
                 titlebar: Some(TitlebarOptions {
                     title: Some("easy-bizz".into()),
                     ..Default::default()

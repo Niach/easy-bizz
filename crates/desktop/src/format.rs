@@ -67,6 +67,7 @@ impl Formatter for GermanFormatter {
             .number(value, options)
             .chars()
             .map(|c| match c {
+                '-' => '−',
                 ',' => '.',
                 '.' => ',',
                 c => c,
@@ -99,6 +100,7 @@ impl Formatter for GermanFormatter {
             .trim_end_matches('%')
             .chars()
             .map(|c| match c {
+                '-' => '−',
                 ',' => '.',
                 '.' => ',',
                 c => c,
@@ -308,7 +310,7 @@ mod tests {
     fn money() {
         let eur = |v| DE.currency(v, "EUR", NumberOptions::default());
         assert_eq!(eur(1273.82), "1.273,82\u{a0}€");
-        assert_eq!(eur(-54.9), "-54,90\u{a0}€");
+        assert_eq!(eur(-54.9), "−54,90\u{a0}€");
         assert_eq!(eur(0.0), "0,00\u{a0}€");
         assert_eq!(eur(1_234_567.005), "1.234.567,01\u{a0}€");
         assert_eq!(

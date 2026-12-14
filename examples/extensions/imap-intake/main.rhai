@@ -18,7 +18,11 @@ fn skipped(what, why) {
 }
 
 fn import_message(m, counts) {
-    let mail = `E-Mail "${m.subject}" vom ${m.date ?? "?"}`;
+    let mail = `E-Mail "${m.subject}"`;
+    if m.date != () {
+        let d = m.date;
+        mail += ` vom ${d.sub_string(8, 2)}.${d.sub_string(5, 2)}.${d.sub_string(0, 4)}`;
+    }
     if m.skipped != () {
         skipped(mail, m.skipped);
         counts.skipped += 1;

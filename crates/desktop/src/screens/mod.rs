@@ -1,30 +1,56 @@
 //! The screens: each a surface (`surfaces/*.a2ui`, A2UI Express) and the
-//! routes that answer its events. They are deliberately simple so far.
+//! routes that answer its events.
+//!
+//! A surface keeps what was typed under `/form`. Every labelled field bound
+//! there gets its message from `/problems` painted under it
+//! ([`with_problems`]), so a surface never spells that out.
 
 mod bookkeeping;
+mod extensions;
+mod invoice;
 mod invoices;
 mod new_invoice;
 mod settings;
+mod setup;
 
 use chrono::NaiveDate;
 use eui_core::express::{ExpressError, compile};
+use eui_core::format::{Formatter, NumberOptions};
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
-use serde_json::Value;
+use serde_json::{Value, json};
 
-use crate::router::{Ask, Route};
+use crate::format::GermanFormatter;
+use crate::router::Route;
+
+pub(crate) use extensions::summary as fetch_summary;
+pub use invoices::IMPORT;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Screen {
+    /// Opens the data, or sets it up.
+    Setup,
     #[default]
     Invoices,
+    /// One invoice.
+    Invoice,
     NewInvoice,
     Bookkeeping,
     Settings,
 }
 
 impl Screen {
-    pub const ALL: [Screen; 4] = [
+    pub const ALL: [Screen; 6] = [
+        Screen::Setup,
+        Screen::Invoices,
+        Screen::Invoice,
+        Screen::NewInvoice,
+        Screen::Bookkeeping,
+        Screen::Settings,
+    ];
+
+    /// The ones the navigation bar leads to, in its order.
+    pub const TABS: [Screen; 4] = [
         Screen::Invoices,
         Screen::NewInvoice,
         Screen::Bookkeeping,
@@ -35,7 +61,9 @@ impl Screen {
     /// command line.
     pub fn id(self) -> &'static str {
         match self {
+            Screen::Setup => "einrichten",
             Screen::Invoices => "rechnungen",
+            Screen::Invoice => "rechnung",
             Screen::NewInvoice => "neue-rechnung",
             Screen::Bookkeeping => "buchhaltung",
             Screen::Settings => "einstellungen",
@@ -48,7 +76,9 @@ impl Screen {
 
     fn surface(self) -> &'static str {
         match self {
+            Screen::Setup => include_str!("../../surfaces/einrichten.a2ui"),
             Screen::Invoices => include_str!("../../surfaces/rechnungen.a2ui"),
+            Screen::Invoice => include_str!("../../surfaces/rechnung.a2ui"),
             Screen::NewInvoice => include_str!("../../surfaces/neue-rechnung.a2ui"),
             Screen::Bookkeeping => include_str!("../../surfaces/buchhaltung.a2ui"),
             Screen::Settings => include_str!("../../surfaces/einstellungen.a2ui"),
@@ -57,12 +87,16 @@ impl Screen {
 
     /// The surface as A2UI messages.
     pub fn messages(self) -> Result<Vec<Value>, ExpressError> {
-        compile(self.surface(), self.id())
+        let mut messages = compile(self.surface(), self.id())?;
+        messages.iter_mut().for_each(with_problems);
+        Ok(messages)
     }
 
     pub fn routes(self) -> &'static [Route] {
         match self {
+            Screen::Setup => setup::ROUTES,
             Screen::Invoices => invoices::ROUTES,
+            Screen::Invoice => invoice::ROUTES,
             Screen::NewInvoice => new_invoice::ROUTES,
             Screen::Bookkeeping => bookkeeping::ROUTES,
             Screen::Settings => settings::ROUTES,
@@ -72,10 +106,78 @@ impl Screen {
     pub fn route(self, event: &str) -> Option<&'static Route> {
         self.routes().iter().find(|r| r.event == event)
     }
+}
 
-    /// The route that takes files dropped anywhere on the screen.
-    pub fn drop_route(self) -> Option<&'static Route> {
-        self.routes().iter().find(|r| r.ask == Ask::Files)
+/// Where the message of a field bound to `path` is: `/form/customer/city`
+/// reads `/problems/customer.city`, a field of a list's item (`price`) reads
+/// the item's own `problems/price`.
+fn problem_path(path: &str) -> Option<String> {
+    match path.strip_prefix("/form/") {
+        Some(field) => Some(format!("/problems/{}", field.replace('/', "."))),
+        None if !path.starts_with('/') => Some(format!("problems/{path}")),
+        None => None,
+    }
+}
+
+/// Puts each field's message under it.
+fn with_problems(message: &mut Value) {
+    let Some(components) = message
+        .pointer_mut("/createSurface/components")
+        .and_then(Value::as_array_mut)
+    else {
+        return;
+    };
+    let mut wraps = Vec::new();
+    for c in components.iter() {
+        let path = c.pointer("/value/@path").and_then(Value::as_str);
+        if !c["label"].is_string() && c["component"] != "Select" {
+            continue;
+        }
+        let (Some(id), Some(path)) = (c["id"].as_str(), path) else {
+            continue;
+        };
+        if let Some(problem) = problem_path(path) {
+            wraps.push((id.to_string(), problem, c.get("visible").cloned()));
+        }
+    }
+    let wrapped = |id: &mut Value| {
+        if let Some(name) = id.as_str()
+            && wraps.iter().any(|(w, ..)| w == name)
+        {
+            *id = format!("{name}_field").into();
+        }
+    };
+    for c in components.iter_mut() {
+        match &mut c["children"] {
+            Value::Array(ids) => ids.iter_mut().for_each(wrapped),
+            Value::Object(template) => {
+                if let Some(id) = template.get_mut("componentId") {
+                    wrapped(id);
+                }
+            }
+            _ => {
+                if let Some(c) = c.as_object_mut() {
+                    c.remove("children");
+                }
+            }
+        }
+    }
+    for (id, problem, visible) in wraps {
+        let text = json!({"@path": problem});
+        components.push(json!({
+            "id": format!("{id}_problem"), "component": "Text", "variant": "caption",
+            "tone": "danger", "live": "polite", "text": text,
+            "visible": {"@call": "required", "args": {"value": text}},
+        }));
+        let mut field = json!({
+            "id": format!("{id}_field"), "component": "Stack", "gap": "xs",
+            "children": [id, format!("{id}_problem")],
+        });
+        // A hidden field takes its place in the column with it.
+        if let Some(visible) = visible {
+            field["visible"] = visible;
+        }
+        components.push(field);
     }
 }
 
@@ -84,11 +186,71 @@ fn day(date: Option<NaiveDate>) -> Value {
     date.map_or(Value::Null, |d| d.to_string().into())
 }
 
-/// An amount as the surfaces take it, `null` when there is none.
-fn amount(value: Option<Decimal>) -> Value {
-    value
-        .and_then(|v| v.to_f64())
-        .map_or(Value::Null, Value::from)
+/// `28.01.2027`
+fn date(date: NaiveDate) -> String {
+    date.format("%d.%m.%Y").to_string()
+}
+
+/// `1.273,82 €`
+fn money(value: Decimal, currency: &str) -> String {
+    let value = value.to_f64().unwrap_or_default();
+    GermanFormatter.currency(value, currency, NumberOptions::default())
+}
+
+/// A unit price may have more than two decimals: `0,0125 €`
+fn unit_price(value: Decimal, currency: &str) -> String {
+    let value = value.normalize();
+    if value.scale() <= 2 {
+        return money(value, currency);
+    }
+    let options = NumberOptions {
+        decimals: Some(value.scale()),
+        ..NumberOptions::default()
+    };
+    GermanFormatter.currency(value.to_f64().unwrap_or_default(), currency, options)
+}
+
+/// A number with the decimals it has: `2`, `1,5`, `1.250,125`.
+fn number(value: Decimal) -> String {
+    let value = value.normalize();
+    let options = NumberOptions {
+        decimals: Some(value.scale()),
+        ..NumberOptions::default()
+    };
+    GermanFormatter.number(value.to_f64().unwrap_or_default(), options)
+}
+
+/// `19 %`
+fn percent(rate: Decimal) -> String {
+    format!("{}\u{a0}%", number(rate))
+}
+
+/// The UN/ECE units invoices use, in German; any other code as it is.
+fn unit(code: &str) -> &str {
+    match code {
+        "C62" | "H87" | "EA" | "PCE" | "XPP" => "Stück",
+        "HUR" => "Std.",
+        "MIN" => "Min.",
+        "DAY" => "Tage",
+        "WEE" => "Wochen",
+        "MON" => "Monate",
+        "ANN" => "Jahre",
+        "KGM" => "kg",
+        "GRM" => "g",
+        "TNE" => "t",
+        "MTR" => "m",
+        "KMT" => "km",
+        "MTK" => "m²",
+        "MTQ" => "m³",
+        "LTR" => "l",
+        "KWH" => "kWh",
+        "LS" => "pauschal",
+        "P1" => "%",
+        "SET" => "Set",
+        "PR" => "Paar",
+        "XPK" | "XPA" => "Packung",
+        code => code,
+    }
 }
 
 #[cfg(test)]
@@ -96,7 +258,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
-    use crate::router::OPEN;
+    use crate::router::{CHANGE, OPEN};
 
     /// The `event.name` of every action in a compiled surface.
     fn events(value: &Value, found: &mut BTreeSet<String>) {
@@ -118,10 +280,17 @@ mod tests {
             let messages = screen
                 .messages()
                 .unwrap_or_else(|e| panic!("{}: {e}", screen.id()));
-            let mut fired = BTreeSet::from([OPEN.to_string()]);
+            let mut fired = BTreeSet::new();
             messages.iter().for_each(|m| events(m, &mut fired));
-            let routed: BTreeSet<String> = screen.routes().iter().map(|r| r.event.into()).collect();
+            // The shell fires these.
+            let routed: BTreeSet<String> = screen
+                .routes()
+                .iter()
+                .map(|r| r.event.to_string())
+                .filter(|e| e != OPEN && e != CHANGE)
+                .collect();
             assert_eq!(fired, routed, "{}", screen.id());
+            assert!(screen.route(OPEN).is_some());
         }
     }
 
@@ -131,5 +300,24 @@ mod tests {
             assert_eq!(Screen::from_id(screen.id()), Some(screen));
         }
         assert_eq!(Screen::from_id("gibt-es-nicht"), None);
+    }
+
+    #[test]
+    fn problems_belong_to_their_fields() {
+        let path = |p| problem_path(p).unwrap_or_default();
+        assert_eq!(path("/form/customer/city"), "/problems/customer.city");
+        assert_eq!(path("price"), "problems/price");
+        assert_eq!(path("/month"), "");
+    }
+
+    #[test]
+    fn numbers_read_german() {
+        let d = |s: &str| s.parse::<Decimal>().unwrap();
+        assert_eq!(money(d("-1273.8"), "EUR"), "−1.273,80\u{a0}€");
+        assert_eq!(unit_price(d("1234.56780"), "EUR"), "1.234,5678\u{a0}€");
+        assert_eq!(unit_price(d("2.800"), "EUR"), "2,80\u{a0}€");
+        assert_eq!(number(d("1250.500")), "1.250,5");
+        assert_eq!(number(d("3.00")), "3");
+        assert_eq!(percent(d("19.00")), "19\u{a0}%");
     }
 }

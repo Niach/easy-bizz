@@ -10,17 +10,20 @@ pub trait ZugferdPort: Send + Sync {
     fn create(&self, invoice: &Invoice) -> Result<Vec<u8>, String>;
 }
 
-/// No PDF support: every PDF is a PDF without invoice data, and none can be
-/// written.
+/// The bundled implementation: ZUGFeRD in the profile EN 16931.
 #[derive(Debug, Default, Clone, Copy)]
-pub struct NoZugferd;
+pub struct BundledZugferd;
 
-impl ZugferdPort for NoZugferd {
-    fn extract(&self, _: &[u8]) -> Result<Option<Vec<u8>>, String> {
-        Ok(None)
+impl ZugferdPort for BundledZugferd {
+    fn extract(&self, pdf: &[u8]) -> Result<Option<Vec<u8>>, String> {
+        match zugferd::extract(pdf) {
+            Ok(embedded) => Ok(embedded.map(|e| e.xml)),
+            Err(e) => Err(e.to_string()),
+        }
     }
 
-    fn create(&self, _: &Invoice) -> Result<Vec<u8>, String> {
-        Err("ZUGFeRD-Dateien können noch nicht geschrieben werden.".into())
+    fn create(&self, invoice: &Invoice) -> Result<Vec<u8>, String> {
+        zugferd::create(invoice, &zugferd::Options::default())
+            .map_err(|e| format!("Die Rechnung ließ sich nicht als PDF schreiben: {e}"))
     }
 }

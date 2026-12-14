@@ -1,5 +1,6 @@
 //! The Windows `.exe`: icon (resource 1, which gpui also uses for the window)
-//! and version details. Nothing on other systems.
+//! and version details. Windows also gives the main thread 1 MB of stack, the
+//! other systems 8 MB; the app draws there, so it gets the same everywhere.
 
 use std::path::Path;
 use std::{env, fs};
@@ -9,6 +10,9 @@ fn main() {
     // The target's system, not the host's: this also runs in a cross build.
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
+    }
+    if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg-bins=/STACK:8388608");
     }
     let var = |name: &str| env::var(name).unwrap_or_else(|e| panic!("{name}: {e}"));
     let icon = Path::new(&var("CARGO_MANIFEST_DIR")).join("../../packaging/icons/easy-bizz.ico");

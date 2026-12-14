@@ -29,15 +29,13 @@ open-source tool for that.
 | `crates/ext-runtime` | the extension runtime and agent authoring kit: one sandboxed Rhai worker process per run (limits on operations, call depth, data size, time, memory), the host functions over intake's `IntakeHost` (`intake_put`, cursor, `http_fetch` only to declared origins, opaque credential handles, declared hot folders, `imap_fetch` read only from the one mailbox folder a person granted, log) plus CSV/XML/JSON/ZIP/decimal/date helpers, the host API spec as data (`host-api.json`), and the `easy-bizz-ext` CLI (`new`, `test` = the conformance runner, `install`) |
 | `crates/accounting` | the accounting eApp: SKR03 chart with BU tax keys (`charts/skr03.json`, cited against DATEV's official documents), postings and Buchungsstapel with period lock (GoBD), Debitoren/Kreditoren, posting proposals from e-invoices and Z-Bons, the posting hand-off behind intake (feature `intake`: Kassenbelege are linked to their Z-Bon's postings, never booked twice), the monthly close checklist, the Exponential Apps manifest (`app.json`) |
 | `crates/datev` | the DATEV handover, stage 1: EXTF Buchungsstapel (v13, Beleglinks `BEDI "<GUID>"`, Generalumkehr), Debitoren/Kreditoren and Kontenbeschriftungen, the Beleg-ZIP for the DATEV XML-Schnittstelle online (`document.xml` 6.0), and a validator for DATEV-Format files and document packages; the field specs as data in `spec/`, with sources |
-| `crates/app` | the UI-free core the desktop shell drives: a persistent workspace in one folder (vault, settings, books, all sealed; the key in the operating system's key store, plus a recovery key to write down), import of XML and PDF files through intake, invoice list and detail with the check result in plain German |
-| `crates/desktop` | the gpui desktop app: bundled A2UI surfaces (`surfaces/*.a2ui`) painted through `eui-gpui` in easy-bizz's theme (`theme.json`, light and dark), German formats, navigation, and a typed action router (screen + event → handler → data update, off the UI thread). The screens are placeholders over the `Backend` trait (`src/backend.rs`), which is not connected to the other crates yet |
+| `crates/app` | the UI-free core the desktop shell drives: a persistent workspace in one folder (vault, settings, books, all sealed; the key in the operating system's key store, plus a recovery key to write down), import of XML and PDF files through intake, invoice list and detail with the check result in plain German, writing invoices (drafts, number sequence, ZUGFeRD or XRechnung, cancellation), postings to confirm and correct, the DATEV export of a month, backup and restore, and the optional mailbox extension (added by the owner, fetched on a schedule while the app is open) |
+| `crates/desktop` | the gpui desktop app: bundled A2UI surfaces (`surfaces/*.a2ui`) painted through `eui-gpui` in easy-bizz's theme (`theme.json`, light and dark), German formats, navigation, and a typed action router (screen + event → handler → data update, off the UI thread). The screens (first start, invoices, invoice, new invoice, bookkeeping, settings) call the `Backend` trait (`src/backend.rs`); `src/app.rs` is the one over `crates/app` |
 | `docs/extensions/AGENT_GUIDE.md` | how an AI agent writes, tests and installs an intake extension on demand (easy-bizz ships no vendor connectors); as a Claude Code skill in `integrations/claude/skills/easy-bizz-extension/` |
 | `examples/extensions/dsfinvk-import` | reference extension, not bundled: DSFinV-K 2.3/3.0 export ZIPs from a hot folder → Z-Bons with accounting's `CashClosing` + Kassenbelege, on synthetic fixtures |
 | `examples/extensions/imap-intake` | optional extension, not active by default: XML and PDF attachments of an IMAP mailbox → Eingangsrechnungen; IMAP over TLS with user name and (app) password, read only |
 | `tools/kosit-parity` | regenerates the KoSIT reference verdicts (the only place Java is used) |
 | `.exponential/ci.json` | CI: `cargo fmt`, `clippy` and tests on Linux |
-
-Planned next: the desktop app's real screens, with real data behind them.
 
 Validation keeps two things apart, as the German Federal Ministry of Finance
 does in its letters on e-invoicing: a **format error** means the file is not an
@@ -79,16 +77,15 @@ Linux only.
 # all screens, light and dark, into target/screenshots
 cargo run -p easy-bizz-desktop --example screenshot
 
-# one screen
+# one view
 cargo run -p easy-bizz-desktop --example screenshot -- \
-  --screen rechnungen --theme dark --state empty --size 820x600 --out shots
+  --view rechnungen-leer --theme dark --size 960x600 --out shots
 ```
 
 | Option | Values | Default |
 |---|---|---|
-| `--screen` | `rechnungen`, `neue-rechnung`, `buchhaltung`, `einstellungen` | all |
+| `--view` | a screen in one state, such as `rechnungen` or `rechnungen-leer`; `--view liste` names them all | all |
 | `--theme` | `light`, `dark` | both |
-| `--state` | `demo`, `empty`, `error` | `demo` |
 | `--size` | width x height | `1200x800` |
 | `--out` | a folder, or a `.png` file for a single picture | `target/screenshots` |
 

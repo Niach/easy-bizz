@@ -1,51 +1,50 @@
 //! The shell as a person uses it, headless: real clicks, typing and drops on
-//! the painted window, answered by the demo backend.
+//! the painted window, answered by the real app core in a folder of its own.
 
 #[path = "../examples/screenshot/demo.rs"]
 mod demo;
 
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use easy_bizz_desktop::backend::{
-    Backend, InvoiceRow, Month, NewInvoice, Result, Settings, UserError,
-};
+use easy_bizz_app::mail::NetMail;
+use easy_bizz_app::{FixedKeyStore, KeyStore, MasterKey, Runner};
+use easy_bizz_desktop::app::{App, Places};
+use easy_bizz_desktop::backend::{Backend, Filter, InvoiceId, MailAccount};
 use easy_bizz_desktop::init;
+use easy_bizz_desktop::router::Request;
 use easy_bizz_desktop::screens::Screen;
 use easy_bizz_desktop::shell::Shell;
 use easy_bizz_desktop::theme::Appearance;
 use eui_core::theme::Mode;
 use gpui::{
     Entity, ExternalPaths, FileDropEvent, Modifiers, Pixels, Point, TestAppContext,
-    VisualTestContext, WindowAppearance, point, prelude::*, px,
+    VisualTestContext, WindowAppearance, point, prelude::*, px, size,
 };
 use serde_json::{Value, json};
 
-use demo::Demo;
+use demo::{Demo, Mailbox, Received, plain_pdf};
 
-struct App<'a> {
+struct Window<'a> {
     shell: Entity<Shell>,
     cx: &'a mut VisualTestContext,
 }
 
-fn start(cx: &mut TestAppContext, backend: impl Backend) -> App<'_> {
+fn start<'a>(cx: &'a mut TestAppContext, demo: &Demo) -> Window<'a> {
+    let backend = demo.app.clone();
     cx.update(init);
     let mut shell = None;
     let (_, cx) = cx.add_window_view(|window, cx| {
-        let built = cx.new(|cx| {
-            Shell::new(
-                Arc::new(backend),
-                Screen::default(),
-                Appearance::System,
-                window,
-                cx,
-            )
-        });
+        let built =
+            cx.new(|cx| Shell::new(backend, Screen::default(), Appearance::System, window, cx));
         shell = Some(built.clone());
         gpui_component::Root::new(built, window, cx)
     });
-    let mut app = App {
+    // High enough to click without scrolling.
+    cx.simulate_resize(size(px(1200.0), px(1600.0)));
+    let mut app = Window {
         shell: shell.expect("the window was built"),
         cx,
     };
@@ -53,7 +52,16 @@ fn start(cx: &mut TestAppContext, backend: impl Backend) -> App<'_> {
     app
 }
 
-impl App<'_> {
+const ROSES: Received = Received {
+    seller: "Gärtnerei Grün GmbH",
+    number: "G-5521",
+    date: "2026-11-02",
+    due: "2026-11-16",
+    rate: 7,
+    lines: &[("Schnittrosen", "200", "0.85")],
+};
+
+impl Window<'_> {
     fn settle(&mut self) {
         for _ in 0..3 {
             self.cx.run_until_parked();
@@ -65,20 +73,43 @@ impl App<'_> {
         assert!(issues.is_empty(), "{issues:#?}");
     }
 
-    fn at(&mut self, surface: &str, id: &str) -> Point<Pixels> {
+    fn close(self) {
+        self.cx.update(|window, _| window.remove_window());
+        self.cx.run_until_parked();
+    }
+
+    /// A point of a component, `across` its width.
+    fn at(&mut self, surface: &str, id: &str, across: f32) -> Point<Pixels> {
         self.shell.read_with(self.cx, |shell, cx| {
             let view = shell.surface(surface, cx).expect(surface);
             let view = view.read(cx);
             let index = view.index_of(id).unwrap_or_else(|| panic!("no {id}"));
             let frame = view.frame(index).expect("it is laid out");
-            view.origin() + point(px(frame.x + frame.w / 2.0), px(frame.y + frame.h / 2.0))
+            point(px(frame.x + frame.w * across), px(frame.y + frame.h / 2.0))
         })
     }
 
-    fn click(&mut self, surface: &str, id: &str) {
-        let at = self.at(surface, id);
+    fn origin(&mut self, surface: &str) -> Point<Pixels> {
+        self.shell.read_with(self.cx, |shell, cx| {
+            shell.surface(surface, cx).expect(surface).read(cx).origin()
+        })
+    }
+
+    fn press(&mut self, at: Point<Pixels>) {
         self.cx.simulate_click(at, Modifiers::default());
         self.settle();
+    }
+
+    fn click(&mut self, surface: &str, id: &str) {
+        let at = self.origin(surface) + self.at(surface, id, 0.5);
+        self.press(at);
+    }
+
+    /// In a dialog, which starts at the top of the window.
+    fn click_dialog(&mut self, surface: &str, id: &str) {
+        let at = self.at(surface, id, 0.5);
+        let x = self.origin(surface).x;
+        self.press(point(x + at.x, at.y));
     }
 
     fn type_into(&mut self, screen: Screen, id: &str, text: &str) {
@@ -88,9 +119,30 @@ impl App<'_> {
     }
 
     fn go(&mut self, screen: Screen) {
-        let index = Screen::ALL.iter().position(|s| *s == screen).unwrap();
+        let index = Screen::TABS.iter().position(|s| *s == screen).unwrap();
         self.click("leiste", &format!("bar.links.link.{index}"));
         assert_eq!(self.screen(), screen);
+    }
+
+    /// Opens an invoice from the list.
+    fn show(&mut self, id: InvoiceId) {
+        let shell = self.shell.clone();
+        self.cx.update(|_, cx| {
+            shell.update(cx, |shell, cx| {
+                let mut request = Request::new(Screen::Invoices, "zeigen");
+                request.values.insert("id".into(), id.to_string().into());
+                shell.submit(request, cx);
+            })
+        });
+        self.settle();
+        assert_eq!(self.data(Screen::Invoice, "/id"), id.to_string());
+    }
+
+    /// Answers the system's dialog for files or a folder.
+    fn pick(&mut self, paths: Vec<PathBuf>) {
+        assert!(self.cx.did_prompt_for_paths());
+        self.cx.simulate_path_prompt_response(|_| Some(paths));
+        self.settle();
     }
 
     fn screen(&mut self) -> Screen {
@@ -108,9 +160,9 @@ impl App<'_> {
         })
     }
 
-    fn drop_files(&mut self, paths: &[&str]) {
+    fn drop_files(&mut self, paths: &[PathBuf]) {
         let position = point(px(400.0), px(400.0));
-        let paths: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
+        let paths = paths.to_vec();
         self.cx.simulate_event(FileDropEvent::Entered {
             position,
             paths: ExternalPaths(paths.into()),
@@ -121,39 +173,114 @@ impl App<'_> {
 }
 
 #[gpui::test]
-fn the_bar_opens_every_screen(cx: &mut TestAppContext) {
-    let mut app = start(cx, Demo::new());
-    assert_eq!(app.data(Screen::Invoices, "/state"), "liste");
-    assert_eq!(app.data(Screen::Invoices, "/rows/0/total"), 1273.82);
-    assert_eq!(app.data(Screen::Invoices, "/rows/0/date"), "2027-01-28");
-    for screen in Screen::ALL.into_iter().rev() {
-        app.go(screen);
+fn the_first_start_sets_up_and_the_next_one_opens(cx: &mut TestAppContext) {
+    let demo = Demo::fresh();
+    let mut app = start(cx, &demo);
+    let setup = Screen::Setup;
+    assert_eq!(app.screen(), setup);
+    assert_eq!(app.data(setup, "/state"), "neu");
+    // Nothing typed: the fields say what is missing.
+    app.click(setup.id(), "create.submit");
+    assert_eq!(app.data(setup, "/state"), "neu");
+    assert_eq!(app.data(setup, "/problems/name"), "Wie heißt Ihre Firma?");
+    for (field, text) in [
+        ("name", "Blumen Beispiel"),
+        ("street", "Musterweg 1"),
+        ("post_code", "10115"),
+        ("city", "Berlin"),
+        ("vat_id", "DE123456789"),
+        ("iban", "DE02 1203 0000 0000 2020 51"),
+    ] {
+        app.type_into(setup, field, text);
     }
-    assert_eq!(app.data(Screen::Settings, "/form/company"), "Muster GmbH");
+    app.click(setup.id(), "create.submit");
+    assert_eq!(app.data(setup, "/state"), "schluessel");
+    assert_eq!(app.notice(), None);
+    app.click(setup.id(), "key_save");
+    let file = demo.folder.path().join("schluessel.txt");
+    app.cx.simulate_new_path_selection(|_| Some(file.clone()));
+    app.settle();
+    assert_eq!(app.screen(), Screen::Invoices);
+    assert_eq!(app.data(Screen::Invoices, "/state"), "leer");
+    let key = demo.app.recovery_key().unwrap();
+    assert!(std::fs::read_to_string(file).unwrap().contains(&key));
+    assert_eq!(app.data(setup, "/key/first"), "");
+
+    // Another start of the app.
+    app.close();
+    let demo = demo.reopened();
+    let mut app = start(cx, &demo);
+    assert_eq!(app.screen(), Screen::Invoices);
+    app.go(Screen::Settings);
     assert_eq!(
-        app.data(Screen::Bookkeeping, "/months/0/label"),
-        "Januar 2027"
+        app.data(Screen::Settings, "/form/company/name"),
+        "Blumen Beispiel"
     );
 }
 
 #[gpui::test]
-fn picked_files_are_imported(cx: &mut TestAppContext) {
-    let mut app = start(cx, Demo::empty());
-    assert_eq!(app.data(Screen::Invoices, "/state"), "leer");
-    app.click("rechnungen", "import");
-    assert!(app.cx.did_prompt_for_paths());
-    app.cx
-        .simulate_path_prompt_response(|_| Some(vec!["a.xml".into(), "b.pdf".into()]));
-    app.settle();
-    assert_eq!(app.notice().as_deref(), Some("2 Rechnungen importiert"));
+fn data_that_is_gone_is_said_and_can_be_tried_again(cx: &mut TestAppContext) {
+    let demo = Demo::empty();
+    let folder = demo.app.folder().unwrap();
+    let away = demo.folder.path().join("away");
+    std::fs::rename(&folder, &away).unwrap();
+    let demo = demo.reopened();
+    let mut app = start(cx, &demo);
+    assert_eq!(app.data(Screen::Setup, "/state"), "fehler");
+    std::fs::rename(&away, &folder).unwrap();
+    app.click("einrichten", "error_again");
+    assert_eq!(app.screen(), Screen::Invoices);
+}
+
+#[gpui::test]
+fn the_bar_opens_every_screen(cx: &mut TestAppContext) {
+    let demo = Demo::new();
+    let mut app = start(cx, &demo);
+    assert_eq!(app.data(Screen::Invoices, "/state"), "liste");
+    assert_eq!(app.data(Screen::Invoices, "/rows/0/state"), "Entwurf");
+    for screen in Screen::TABS.into_iter().rev() {
+        app.go(screen);
+    }
+    assert_eq!(
+        app.data(Screen::Settings, "/form/company/name"),
+        "Blumen Beispiel"
+    );
+    // The month of the cancellation, which is today's.
+    assert_eq!(app.data(Screen::Bookkeeping, "/state"), "liste");
+}
+
+#[gpui::test]
+fn files_are_imported_and_summed_up(cx: &mut TestAppContext) {
+    let demo = Demo::empty();
+    let mut app = start(cx, &demo);
+    let roses = demo.file("rosen.xml", ROSES.xml());
+    app.click("rechnungen", "empty_import");
+    app.pick(vec![roses.clone(), demo.file("bon.pdf", plain_pdf())]);
+    assert_eq!(
+        app.notice().as_deref(),
+        Some("2 neu (1 davon keine E-Rechnung)")
+    );
     assert_eq!(app.data(Screen::Invoices, "/state"), "liste");
     assert_eq!(app.data(Screen::Invoices, "/busy"), false);
+
+    // Dropped, while another screen is open.
+    app.go(Screen::Settings);
+    app.drop_files(&[roses, demo.file("foto.jpg", "kein Bild")]);
+    assert_eq!(app.screen(), Screen::Invoices);
+    assert_eq!(
+        app.notice().as_deref(),
+        Some("1 schon vorhanden, 1 konnte nicht gelesen werden")
+    );
+    assert_eq!(app.data(Screen::Invoices, "/rows/2"), Value::Null);
+    app.click("hinweis", "close");
+    assert_eq!(app.notice(), None);
 }
 
 #[gpui::test]
 fn a_cancelled_dialog_changes_nothing(cx: &mut TestAppContext) {
-    let mut app = start(cx, Demo::empty());
-    app.click("rechnungen", "import");
+    let demo = Demo::empty();
+    let mut app = start(cx, &demo);
+    app.click("rechnungen", "empty_import");
     app.cx.simulate_path_prompt_response(|_| None);
     app.settle();
     assert_eq!(app.notice(), None);
@@ -161,76 +288,383 @@ fn a_cancelled_dialog_changes_nothing(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn dropped_files_are_imported_once(cx: &mut TestAppContext) {
-    let mut app = start(cx, Demo::empty());
-    app.drop_files(&["a.xml"]);
-    assert_eq!(app.notice().as_deref(), Some("1 Rechnung importiert"));
-    assert_eq!(app.data(Screen::Invoices, "/rows/1"), Value::Null);
-}
-
-#[gpui::test]
-fn an_error_is_shown_and_can_be_closed(cx: &mut TestAppContext) {
-    let mut app = start(cx, Demo::new());
-    app.drop_files(&["urlaub.jpg"]);
-    let shown = app.notice().expect("the error is shown");
-    assert!(shown.contains("urlaub.jpg"), "{shown}");
-    assert_eq!(app.data(Screen::Invoices, "/busy"), false);
-    app.click("hinweis", "close");
-    assert_eq!(app.notice(), None);
-}
-
-#[gpui::test]
-fn a_form_reaches_the_backend(cx: &mut TestAppContext) {
-    let mut app = start(cx, Demo::empty());
-    let form = Screen::NewInvoice;
-    app.go(form);
-    // Empty: the form itself says what is missing.
-    app.click(form.id(), "actions.submit");
-    assert_eq!(app.screen(), form);
-    app.type_into(form, "customer", "Beispiel AG");
-    app.type_into(form, "description", "Beratung");
-    app.type_into(form, "net", "1.250,50");
-    app.click(form.id(), "actions.submit");
+fn the_list_is_searched_while_typing(cx: &mut TestAppContext) {
+    let demo = Demo::new();
+    let mut app = start(cx, &demo);
+    app.type_into(Screen::Invoices, "search", "stadtwerke");
     assert_eq!(
-        app.notice().as_deref(),
-        Some("Rechnung RE-2027-001 erstellt")
+        app.data(Screen::Invoices, "/rows/1/party"),
+        "Stadtwerke Musterstadt"
     );
-    assert_eq!(app.screen(), Screen::Invoices);
-    assert_eq!(app.data(Screen::Invoices, "/rows/0/party"), "Beispiel AG");
-    assert_eq!(app.data(Screen::Invoices, "/rows/0/total"), 1250.5);
-    assert_eq!(app.data(form, "/form/customer"), "");
+    assert_eq!(app.data(Screen::Invoices, "/rows/2"), Value::Null);
 }
 
 #[gpui::test]
-fn what_was_typed_survives_a_visit_elsewhere(cx: &mut TestAppContext) {
-    let mut app = start(cx, Demo::new());
+fn an_invoice_is_written_saved_as_a_draft_and_issued(cx: &mut TestAppContext) {
+    let demo = Demo::empty();
+    let mut app = start(cx, &demo);
     let form = Screen::NewInvoice;
     app.go(form);
-    app.type_into(form, "customer", "Beispiel AG");
+    // Empty: the fields say what is missing.
+    app.click(form.id(), "issue");
+    assert_eq!(app.data(form, "/asking"), false);
+    assert_eq!(
+        app.data(form, "/form/lines/0/problems/price"),
+        "Der Preis fehlt."
+    );
+    app.type_into(form, "customer", "Café Muster");
+    app.type_into(form, "street", "Beispielstraße 2");
+    app.type_into(form, "post_code", "10117");
+    app.type_into(form, "city", "Berlin");
+    let key = app.data(form, "/form/lines/0/key");
+    let key = key.as_str().unwrap();
+    app.type_into(form, &format!("line_name.{key}"), "Tischgesteck");
+    app.type_into(form, &format!("price.{key}"), "1.250,50");
+    assert_eq!(app.data(form, "/sums/gross"), "1.488,10\u{a0}€");
+    // It is safe without being asked for, and survives a visit elsewhere.
+    assert_eq!(demo.app.drafts().unwrap().len(), 1);
     app.go(Screen::Settings);
     app.go(form);
-    assert_eq!(app.data(form, "/form/customer"), "Beispiel AG");
+    assert_eq!(app.data(form, "/form/customer/name"), "Café Muster");
+    app.click(form.id(), "issue");
+    assert_eq!(app.data(form, "/asking"), true, "{:?}", app.notice());
+    app.click_dialog(form.id(), "ask_yes");
+    assert_eq!(app.screen(), Screen::Invoice, "{:?}", app.notice());
+    assert_eq!(app.data(Screen::Invoice, "/invoice/title"), "Café Muster");
+    assert_eq!(app.data(Screen::Invoice, "/invoice/check/kind"), "gut");
+    assert!(demo.app.drafts().unwrap().is_empty());
+
+    // And cancelled.
+    app.click("rechnung", "cancel");
+    app.click_dialog("rechnung", "ask_yes");
+    assert_eq!(app.notice().as_deref(), Some("Stornorechnung erstellt"));
+    assert_eq!(app.data(Screen::Invoice, "/invoice/to_cancel"), false);
+    let invoices = demo.app.invoices(&Filter::default()).unwrap();
+    assert_eq!(invoices.len(), 2);
+    app.go(form);
+    assert_eq!(app.data(form, "/form/customer/name"), "");
 }
 
 #[gpui::test]
-fn the_export_asks_for_a_folder(cx: &mut TestAppContext) {
-    let mut app = start(cx, Demo::new());
-    app.go(Screen::Bookkeeping);
-    app.click("buchhaltung", "export");
-    app.cx
-        .simulate_path_prompt_response(|_| Some(vec!["Export".into()]));
-    app.settle();
-    let file = Path::new("Export").join("DATEV_2027-01.zip");
-    assert_eq!(
-        app.notice(),
-        Some(format!("Gespeichert: {}", file.display()))
+fn a_month_is_booked_exported_and_closed(cx: &mut TestAppContext) {
+    let demo = Demo::empty();
+    let roses = demo.file("rosen.xml", ROSES.xml());
+    demo.app.import(&[roses]).unwrap();
+    let mut app = start(cx, &demo);
+    let books = Screen::Bookkeeping;
+    app.go(books);
+    assert_eq!(app.data(books, "/open/0/party"), "Gärtnerei Grün GmbH");
+    let id = app.data(books, "/open/0/id");
+    let id = id.as_str().unwrap();
+    app.click(books.id(), &format!("open_press.{id}"));
+    assert_eq!(app.data(books, "/asking"), true);
+    app.click_dialog(books.id(), "book");
+    assert_eq!(app.data(books, "/refused"), "");
+    assert_eq!(app.notice().as_deref(), Some("Gebucht"));
+    assert_eq!(app.data(books, "/open"), json!([]));
+    assert_eq!(app.data(books, "/rows/0/total"), "181,90\u{a0}€");
+
+    // The tax adviser's numbers are missing: the way there.
+    app.click(books.id(), "export");
+    assert_eq!(app.screen(), Screen::Settings);
+    assert_eq!(app.data(Screen::Settings, "/tab"), "steuerberatung");
+    app.type_into(Screen::Settings, "consultant", "1001");
+    app.type_into(Screen::Settings, "client", "456");
+    app.click("einstellungen", "advisor_save.submit");
+    assert_eq!(app.notice().as_deref(), Some("Einstellungen gespeichert"));
+
+    app.go(books);
+    app.click(books.id(), "export");
+    assert_eq!(app.data(books, "/exporting"), true);
+    app.click_dialog(books.id(), "export_yes");
+    let folder = demo.folder.path().join("export");
+    std::fs::create_dir(&folder).unwrap();
+    app.pick(vec![folder.clone()]);
+    assert!(std::fs::read_dir(folder).unwrap().count() > 0);
+    let closed = app.data(books, "/closed");
+    assert!(
+        closed.as_str().unwrap().starts_with("Abgeschlossen am"),
+        "{closed}"
     );
+}
+
+#[gpui::test]
+fn a_backup_is_made_and_opened_again(cx: &mut TestAppContext) {
+    let demo = Demo::new();
+    let mut app = start(cx, &demo);
+    app.go(Screen::Settings);
+    let backup = app.origin("einstellungen") + app.at("einstellungen", "tabs", 0.62);
+    app.press(backup);
+    assert_eq!(app.data(Screen::Settings, "/tab"), "sicherung");
+    app.click("einstellungen", "backup");
+    let file = demo.folder.path().join("sicherung.zip");
+    app.cx.simulate_new_path_selection(|_| Some(file.clone()));
+    app.settle();
+    assert!(file.exists(), "{:?}", app.notice());
+    let before = demo.app.folder().unwrap();
+    app.click("einstellungen", "restore");
+    app.click_dialog("einstellungen", "restore_yes");
+    app.pick(vec![file]);
+    assert_eq!(app.screen(), Screen::Invoices);
+    assert_ne!(demo.app.folder().unwrap(), before);
+    assert!(before.exists(), "the data from before stays");
+    assert_eq!(app.data(Screen::Invoices, "/state"), "liste");
+}
+
+/// The key store of another computer: empty until something is kept there.
+#[derive(Default)]
+struct OtherComputer(Mutex<HashMap<String, MasterKey>>);
+
+impl KeyStore for OtherComputer {
+    fn load(&self, id: &str) -> easy_bizz_app::Result<Option<MasterKey>> {
+        Ok(self.0.lock().unwrap().get(id).cloned())
+    }
+
+    fn save(&self, id: &str, key: &MasterKey) -> easy_bizz_app::Result<()> {
+        self.0.lock().unwrap().insert(id.into(), key.clone());
+        Ok(())
+    }
+}
+
+#[gpui::test]
+fn a_backup_opens_on_another_computer_with_the_recovery_key(cx: &mut TestAppContext) {
+    let here = Demo::empty();
+    let file = here.folder.path().join("sicherung.zip");
+    here.app.backup(&file).unwrap();
+    let key = here.app.recovery_key().unwrap();
+
+    let mut there = Demo::fresh();
+    let places = Places::inside(there.folder.path());
+    there.app = Arc::new(App::new(places, Box::new(OtherComputer::default())));
+    let mut app = start(cx, &there);
+    let setup = Screen::Setup;
+    app.click(setup.id(), "from_backup");
+    app.pick(vec![file]);
+    assert_eq!(app.data(setup, "/state"), "entsperren");
+    app.type_into(setup, "unlock_key", "ABCD");
+    app.click(setup.id(), "unlock_actions.submit");
+    assert_eq!(app.screen(), setup);
+    assert_ne!(app.data(setup, "/problems/key"), Value::Null);
+    app.click(setup.id(), "unlock_back");
+    assert_eq!(app.data(setup, "/state"), "neu");
+
+    app.click(setup.id(), "from_backup");
+    app.pick(vec![here.folder.path().join("sicherung.zip")]);
+    app.type_into(setup, "unlock_key", &key);
+    app.click(setup.id(), "unlock_actions.submit");
+    assert_eq!(app.screen(), Screen::Invoices, "{:?}", app.notice());
+    assert_eq!(
+        there.app.settings().unwrap().company.name,
+        "Blumen Beispiel"
+    );
+}
+
+#[gpui::test]
+fn invoices_are_fetched_from_a_mailbox(cx: &mut TestAppContext) {
+    let mut demo = Demo::empty();
+    let places = Places::inside(demo.folder.path());
+    // The script runs where it does in the app: in a process of its own.
+    let runner = Runner::process(env!("CARGO_BIN_EXE_easy-bizz"));
+    demo.app = Arc::new(
+        App::new(places, Box::new(FixedKeyStore::new([7; 32])))
+            .with_outside(runner, Box::new(Mailbox)),
+    );
+    let mut app = start(cx, &demo);
+    let (settings, id) = (Screen::Settings, "einstellungen");
+    app.go(settings);
+    let tab = app.origin(id) + app.at(id, "tabs", 0.95);
+    app.press(tab);
+    assert_eq!(app.data(settings, "/tab"), "erweiterungen");
+    assert_eq!(app.data(settings, "/extension/state"), "neu");
+    app.click(id, "mail_add");
+    assert_eq!(app.data(settings, "/extension/state"), "zugang");
+    app.click(id, "mail_save.submit");
+    assert_eq!(
+        app.data(settings, "/problems/mail.server"),
+        "Der Server fehlt."
+    );
+    app.type_into(settings, "mail_server", "imap.example.org");
+    app.type_into(settings, "mail_user", "laden@example.org");
+    app.type_into(settings, "mail_password", "falsch");
+    app.click(id, "mail_save.submit");
+    assert_eq!(app.data(settings, "/extension/state"), "bereit");
+    let problem = app.data(settings, "/extension/problem");
+    let problem = problem.as_str().unwrap();
+    assert!(
+        problem.starts_with("Die Anmeldung wurde abgelehnt."),
+        "{problem}"
+    );
+    // Put right.
+    app.click(id, "mail_change");
+    assert_eq!(app.data(settings, "/form/mail/password"), "");
+    app.type_into(settings, "mail_password", demo::PASSWORD);
+    app.click(id, "mail_save.submit");
+    assert_eq!(app.data(settings, "/extension/problem"), "");
+    assert_eq!(app.notice().as_deref(), Some("2 neue Rechnungen"));
+    assert_eq!(app.data(settings, "/extension/remarks/1/text"), Value::Null);
+    app.click(id, "mail_fetch");
+    assert_eq!(app.notice().as_deref(), Some("Keine neuen Rechnungen"));
+    assert_eq!(demo.app.invoices(&Filter::default()).unwrap().len(), 2);
+
+    app.click(id, "mail_remove");
+    app.click_dialog(id, "mail_yes");
+    assert_eq!(app.data(settings, "/extension/state"), "neu");
+    assert_eq!(app.data(settings, "/removing"), false);
+    app.go(Screen::Invoices);
+    assert_eq!(app.data(Screen::Invoices, "/state"), "liste");
+}
+
+#[gpui::test]
+fn what_waits_is_found_and_settled_among_the_invoices(cx: &mut TestAppContext) {
+    let demo = Demo::empty();
+    let receipt = demo.file("Kassenbon.pdf", plain_pdf());
+    demo.app.import(&[receipt]).unwrap();
+    let copy = demo.take_in_twice();
+    let first = demo.app.invoice(copy).unwrap().row.duplicate_of.unwrap();
+    let mut app = start(cx, &demo);
+    let (list, one, books) = (Screen::Invoices, Screen::Invoice, Screen::Bookkeeping);
+    assert_eq!(app.data(list, "/waiting"), 4);
+    let tab = app.origin(list.id()) + app.at(list.id(), "shown", 0.9);
+    app.press(tab);
+    assert_eq!(app.data(list, "/shown"), "klaeren");
+    let rows = app.data(list, "/rows");
+    let rows = rows.as_array().unwrap();
+    assert_eq!(rows.len(), 4);
+    let row = |id: InvoiceId| rows.iter().find(|r| r["id"] == id.to_string()).unwrap();
+    let receipt = rows.iter().find(|r| r["party"] == "Kassenbon.pdf").unwrap();
+    assert_eq!(receipt["state"], "Zu klären");
+    assert_eq!(receipt["variant"], "outline");
+    assert_eq!(row(copy)["state"], "Doppelt");
+    assert_eq!(row(first)["state"], "Zu klären");
+
+    // The copy: says so, leads to the first one, and is put aside.
+    app.show(copy);
+    let reason = app.data(one, "/invoice/reasons/0/text");
+    assert!(reason.as_str().unwrap().contains("Nummer K-2291"));
+    app.click(one.id(), "reason_first");
+    assert_eq!(app.data(one, "/id"), first.to_string());
+    app.go(list);
+    app.show(copy);
+    app.click(one.id(), "reason_aside");
+    assert_eq!(app.screen(), list);
+    assert_eq!(app.data(list, "/waiting"), 3);
+    assert_eq!(app.data(list, "/rows").as_array().unwrap().len(), 3);
+    assert_eq!(app.data(list, "/shown"), "klaeren");
+
+    // The first one is booked, and the person is back at the invoice.
+    app.show(first);
+    app.click(one.id(), "reason_book");
+    assert_eq!(app.screen(), books);
+    app.click_dialog(books.id(), "book");
+    assert_eq!(
+        app.notice().as_deref(),
+        Some("2 Rechnungen dieses Lieferanten gebucht")
+    );
+    assert_eq!(app.screen(), one);
+    assert_eq!(app.data(one, "/invoice/open"), false);
+
+    // What is put aside is still found, and can be taken back.
+    app.click(one.id(), "back");
+    let tab = app.origin(list.id()) + app.at(list.id(), "shown", 0.1);
+    app.press(tab);
+    assert_eq!(app.data(list, "/rows").as_array().unwrap().len(), 3);
+    app.type_into(list, "search", "K-2291");
+    assert_eq!(app.data(list, "/rows").as_array().unwrap().len(), 2);
+    assert_eq!(app.data(list, "/rows/1/state"), "Beiseitegelegt");
+    app.show(copy);
+    assert_eq!(app.data(one, "/invoice/aside"), true);
+}
+
+/// Against a real mail server, started by `ext-runtime`'s
+/// `tests/dovecot.sh --app`.
+#[gpui::test]
+#[ignore = "needs tests/dovecot.sh --app"]
+fn invoices_arrive_from_a_real_mail_server(cx: &mut TestAppContext) {
+    use rustls::pki_types::{CertificateDer, pem::PemObject};
+    let port = std::env::var("IMAP_TEST_PORT").expect("set by dovecot.sh");
+    let ca = std::env::var("IMAP_TEST_CA").expect("set by dovecot.sh");
+    let open = |demo: &mut Demo| {
+        let mut roots = rustls::RootCertStore::empty();
+        let ca = CertificateDer::from_pem_file(&ca).expect("the certificate");
+        roots.add(ca).expect("a certificate authority");
+        let places = Places::inside(demo.folder.path());
+        let runner = Runner::process(env!("CARGO_BIN_EXE_easy-bizz"));
+        demo.app = Arc::new(
+            App::new(places, Box::new(FixedKeyStore::new([7; 32])))
+                .with_outside(runner, Box::new(NetMail::with_roots(roots))),
+        );
+    };
+    let mut demo = Demo::empty();
+    open(&mut demo);
+    let mut app = start(cx, &demo);
+    let (settings, id) = (Screen::Settings, "einstellungen");
+    app.go(settings);
+    let tab = app.origin(id) + app.at(id, "tabs", 0.95);
+    app.press(tab);
+    app.click(id, "mail_add");
+    app.type_into(settings, "mail_server", &format!("localhost:{port}"));
+    app.type_into(settings, "mail_user", "rechnung@muster.example");
+    app.type_into(settings, "mail_password", "falsch");
+    app.click(id, "mail_save.submit");
+    let problem = app.data(settings, "/extension/problem");
+    assert!(problem.as_str().unwrap().contains("abgelehnt"), "{problem}");
+    // The password and the folder put right.
+    app.click(id, "mail_change");
+    app.shell.update(app.cx, |s, cx| {
+        s.put(id, "/form/mail/folder", "Büro".into(), cx)
+    });
+    app.type_into(settings, "mail_password", "app \"pässwort\\ 1");
+    app.click(id, "mail_save.submit");
+    assert_eq!(app.data(settings, "/extension/problem"), "");
+    // Four attachments, two of them the same files as the others.
+    assert_eq!(app.notice().as_deref(), Some("2 neue Rechnungen"));
+    app.go(Screen::Invoices);
+    assert_ne!(app.data(Screen::Invoices, "/rows/1"), Value::Null);
+    assert_eq!(app.data(Screen::Invoices, "/rows/2"), Value::Null);
+
+    // Closed and opened again: the account is kept, nothing comes twice.
+    app.close();
+    let mut demo = demo.reopened();
+    open(&mut demo);
+    let mut app = start(cx, &demo);
+    app.go(settings);
+    app.shell.update(app.cx, |s, cx| {
+        s.put(id, "/tab", "erweiterungen".into(), cx)
+    });
+    app.settle();
+    assert_eq!(app.data(settings, "/extension/state"), "bereit");
+    app.click(id, "mail_fetch");
+    assert_eq!(app.data(settings, "/extension/problem"), "");
+    assert_eq!(app.notice().as_deref(), Some("Keine neuen Rechnungen"));
+    assert_eq!(demo.app.invoices(&Filter::default()).unwrap().len(), 2);
+}
+
+#[gpui::test]
+fn the_app_fetches_on_its_own(cx: &mut TestAppContext) {
+    let demo = Demo::empty();
+    let id = demo.app.extensions().unwrap()[0].id.clone();
+    demo.app.add_extension(&id).unwrap();
+    let account = MailAccount {
+        server: "imap.example.org".into(),
+        folder: "INBOX".into(),
+        username: "laden@example.org".into(),
+    };
+    demo.app
+        .set_mail_account(&id, &account, demo::PASSWORD)
+        .unwrap();
+    let mut app = start(cx, &demo);
+    assert_eq!(app.data(Screen::Invoices, "/state"), "leer");
+    app.cx.executor().advance_clock(Duration::from_secs(60));
+    app.settle();
+    assert_eq!(app.notice().as_deref(), Some("2 neue Rechnungen"));
+    assert_eq!(app.data(Screen::Invoices, "/state"), "liste");
 }
 
 #[gpui::test]
 fn dark_mode_follows_the_system(cx: &mut TestAppContext) {
-    let mut app = start(cx, Demo::new());
-    let mode = |app: &mut App| app.shell.read_with(app.cx, |s, _| s.mode());
+    let demo = Demo::empty();
+    let mut app = start(cx, &demo);
+    let mode = |app: &mut Window| app.shell.read_with(app.cx, |s, _| s.mode());
     assert_eq!(mode(&mut app), Mode::Light);
     app.shell
         .update(app.cx, |s, cx| s.follow(WindowAppearance::Dark, cx));
@@ -242,51 +676,4 @@ fn dark_mode_follows_the_system(cx: &mut TestAppContext) {
         view.read(cx).surface().mode()
     });
     assert_eq!(painted, Mode::Dark);
-}
-
-/// Fails every way a backend can.
-struct Broken;
-
-impl Backend for Broken {
-    fn invoices(&self) -> Result<Vec<InvoiceRow>> {
-        Err(UserError::new("Die Rechnungen lassen sich nicht laden."))
-    }
-    fn import(&self, _: &[PathBuf]) -> Result<usize> {
-        panic!("a bug")
-    }
-    fn create_invoice(&self, _: &NewInvoice) -> Result<String> {
-        unimplemented!()
-    }
-    fn months(&self) -> Result<Vec<String>> {
-        unimplemented!()
-    }
-    fn month(&self, _: &str) -> Result<Month> {
-        unimplemented!()
-    }
-    fn export_datev(&self, _: &str, _: &Path) -> Result<PathBuf> {
-        unimplemented!()
-    }
-    fn settings(&self) -> Result<Settings> {
-        Ok(Settings::default())
-    }
-    fn save_settings(&self, _: &Settings) -> Result<()> {
-        unimplemented!()
-    }
-}
-
-#[gpui::test]
-fn a_broken_backend_is_an_error_not_a_crash(cx: &mut TestAppContext) {
-    let mut app = start(cx, Broken);
-    assert_eq!(
-        app.notice().as_deref(),
-        Some("Die Rechnungen lassen sich nicht laden.")
-    );
-    app.drop_files(&["a.xml"]);
-    assert_eq!(
-        app.notice().as_deref(),
-        Some("Das hat leider nicht geklappt.")
-    );
-    app.go(Screen::Settings);
-    assert_eq!(app.notice(), None);
-    assert_eq!(app.data(Screen::Settings, "/form/company"), json!(""));
 }

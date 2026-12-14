@@ -3,10 +3,10 @@
 //!
 //! ```text
 //! cargo run -p easy-bizz-desktop --example screenshot -- \
-//!     [--screen rechnungen|neue-rechnung|buchhaltung|einstellungen]  (default: all)
-//!     [--theme light|dark]                                           (default: both)
-//!     [--state demo|empty|error]                                     (default: demo)
-//!     [--size 1200x800] [--out <folder or file.png>]                 (default: target/screenshots)
+//!     [--view <name>]              (default: all; `--view liste` prints them)
+//!     [--theme light|dark]         (default: both)
+//!     [--size 1200x800]
+//!     [--out <folder or file.png>] (default: target/screenshots)
 //! ```
 //!
 //! Needs Vulkan on Linux; Mesa's software driver will do.
@@ -16,29 +16,336 @@ mod demo;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
+use std::time::Duration;
 
 use easy_bizz_desktop::backend::Backend;
 use easy_bizz_desktop::router::Request;
-use easy_bizz_desktop::screens::Screen;
+use easy_bizz_desktop::screens::{IMPORT, Screen};
+use easy_bizz_desktop::shell::Shell;
 use easy_bizz_desktop::theme::Appearance;
 use easy_bizz_desktop::{icons, init, root};
-use gpui::{HeadlessAppContext, Size, px, size};
+use gpui::{Context, HeadlessAppContext, Size, px, size};
+use serde_json::{Value, json};
 
 use demo::Demo;
 
+/// What a picture starts from.
+#[derive(Clone, Copy, PartialEq)]
+enum Data {
+    Fresh,
+    Empty,
+    Filled,
+}
+
+/// What happens on the screen before the picture is taken.
+type Steps = fn(&Demo, &mut Shell, &mut Context<Shell>);
+
+struct View {
+    name: &'static str,
+    data: Data,
+    screen: Screen,
+    steps: &'static [Steps],
+}
+
+const fn view(name: &'static str, data: Data, screen: Screen, steps: &'static [Steps]) -> View {
+    View {
+        name,
+        data,
+        screen,
+        steps,
+    }
+}
+
+fn press(shell: &mut Shell, event: &str, values: Value, cx: &mut Context<Shell>) {
+    let mut request = Request::new(shell.screen(), event);
+    if let Value::Object(values) = values {
+        request.values = values;
+    }
+    shell.submit(request, cx);
+}
+
+fn look_at(demo: &Demo, shell: &mut Shell, number: &str, cx: &mut Context<Shell>) {
+    let id = demo.find(number).to_string();
+    press(shell, "zeigen", json!({"id": id}), cx);
+}
+
+const VIEWS: &[View] = &[
+    view("einrichten", Data::Fresh, Screen::Setup, &[]),
+    view(
+        "einrichten-fehler",
+        Data::Fresh,
+        Screen::Setup,
+        &[|_, s, cx| press(s, "anlegen", json!({}), cx)],
+    ),
+    view(
+        "schluessel",
+        Data::Fresh,
+        Screen::Setup,
+        &[
+            |_, s, cx| {
+                let c = demo::company();
+                let form = json!({"name": c.name, "street": c.street, "post_code": c.post_code,
+                "city": c.city, "vat_id": c.vat_id, "iban": c.iban, "key": ""});
+                s.put("einrichten", "/form", form, cx)
+            },
+            |_, s, cx| press(s, "anlegen", json!({}), cx),
+        ],
+    ),
+    view("rechnungen-leer", Data::Empty, Screen::Invoices, &[]),
+    view("rechnungen", Data::Filled, Screen::Invoices, &[]),
+    view(
+        "import",
+        Data::Filled,
+        Screen::Invoices,
+        &[|demo, s, cx| {
+            let new = demo::Received {
+                seller: "Gärtnerei Grün GmbH",
+                number: "G-5521",
+                date: "2026-12-02",
+                due: "2026-12-16",
+                rate: 7,
+                lines: &[("Schnittrosen, 60 cm", "200", "0.85")],
+            };
+            let known = demo.folder.path().join("strom-november.xml");
+            let mut request = Request::new(Screen::Invoices, IMPORT);
+            request.paths = vec![
+                demo.file("G-5521.xml", new.xml()),
+                known,
+                demo.file("Urlaubsfoto.jpg", [0xff, 0xd8, 0xff]),
+            ];
+            s.submit(request, cx);
+        }],
+    ),
+    view(
+        "rechnung",
+        Data::Filled,
+        Screen::Invoices,
+        &[|d, s, cx| look_at(d, s, "RE-88123", cx)],
+    ),
+    view(
+        "rechnung-hinweise",
+        Data::Filled,
+        Screen::Invoices,
+        &[|d, s, cx| look_at(d, s, "R-2026-017", cx)],
+    ),
+    view(
+        "rechnung-keine",
+        Data::Filled,
+        Screen::Invoices,
+        &[|d, s, cx| look_at(d, s, "Kassenbon Großmarkt.pdf", cx)],
+    ),
+    view(
+        "rechnung-doppelt",
+        Data::Filled,
+        Screen::Invoices,
+        &[|d, s, cx| {
+            let copy = d.take_in_twice().to_string();
+            press(s, "zeigen", json!({"id": copy}), cx)
+        }],
+    ),
+    view(
+        "rechnungen-klaeren",
+        Data::Filled,
+        Screen::Invoices,
+        &[
+            |d, s, cx| {
+                d.take_in_twice();
+                s.put("rechnungen", "/shown", "klaeren".into(), cx)
+            },
+            |_, s, cx| s.open(Screen::Invoices, cx),
+        ],
+    ),
+    view(
+        "rechnung-gestellt",
+        Data::Filled,
+        Screen::Invoices,
+        &[|d, s, cx| look_at(d, s, "RE-2026-0004", cx)],
+    ),
+    view(
+        "storno",
+        Data::Filled,
+        Screen::Invoices,
+        &[
+            |d, s, cx| look_at(d, s, "RE-2026-0004", cx),
+            |_, s, cx| s.put("rechnung", "/asking", true.into(), cx),
+        ],
+    ),
+    view("neue-rechnung", Data::Filled, Screen::NewInvoice, &[]),
+    view(
+        "neue-rechnung-entwurf",
+        Data::Filled,
+        Screen::Invoices,
+        &[|d, s, cx| {
+            let id = d.app.drafts().expect("the drafts")[0].id;
+            press(s, "zeigen", json!({"id": format!("entwurf:{id}")}), cx)
+        }],
+    ),
+    view(
+        "neue-rechnung-fehler",
+        Data::Filled,
+        Screen::NewInvoice,
+        &[
+            |_, s, cx| s.put("neue-rechnung", "/form/format", "xrechnung".into(), cx),
+            |_, s, cx| {
+                let key = s.data("neue-rechnung", cx).expect("the form")["form"]["lines"][0]["key"]
+                    .clone();
+                press(s, "steuersatz", json!({"key": key, "rate": "0"}), cx)
+            },
+            |_, s, cx| press(s, "pruefen", json!({}), cx),
+        ],
+    ),
+    view(
+        "rechnung-storniert",
+        Data::Filled,
+        Screen::Invoices,
+        &[|d, s, cx| look_at(d, s, "RE-2026-0002", cx)],
+    ),
+    view("buchhaltung-leer", Data::Empty, Screen::Bookkeeping, &[]),
+    view(
+        "buchhaltung",
+        Data::Filled,
+        Screen::Bookkeeping,
+        &[|_, s, cx| {
+            s.put("buchhaltung", "/month", "2026-11".into(), cx);
+            press(s, "monat", json!({}), cx)
+        }],
+    ),
+    view(
+        "buchung",
+        Data::Filled,
+        Screen::Bookkeeping,
+        &[|d, s, cx| {
+            let id = d.find("RE-88123").to_string();
+            press(s, "klaeren", json!({"id": id}), cx)
+        }],
+    ),
+    view(
+        "buchung-angaben",
+        Data::Filled,
+        Screen::Bookkeeping,
+        &[|d, s, cx| {
+            let id = d.find("Kassenbon Großmarkt.pdf").to_string();
+            press(s, "klaeren", json!({"id": id}), cx)
+        }],
+    ),
+    view(
+        "datev-export",
+        Data::Filled,
+        Screen::Bookkeeping,
+        &[
+            |_, s, cx| {
+                s.put("buchhaltung", "/month", "2026-10".into(), cx);
+                press(s, "monat", json!({}), cx)
+            },
+            |_, s, cx| press(s, "export-pruefen", json!({}), cx),
+        ],
+    ),
+    view(
+        "datev-export-bestaetigen",
+        Data::Filled,
+        Screen::Bookkeeping,
+        &[
+            |d, s, cx| {
+                d.book_proposed("2026-003977");
+                s.put("buchhaltung", "/month", "2026-10".into(), cx);
+                press(s, "monat", json!({}), cx)
+            },
+            |_, s, cx| press(s, "export-pruefen", json!({}), cx),
+        ],
+    ),
+    view(
+        "viele",
+        Data::Filled,
+        Screen::Invoices,
+        &[|d, s, cx| {
+            d.take_in_many();
+            s.open(Screen::Invoices, cx)
+        }],
+    ),
+    view(
+        "viele-rechnung",
+        Data::Filled,
+        Screen::Invoices,
+        &[|d, s, cx| {
+            d.take_in_many();
+            look_at(d, s, demo::LONG_NUMBER, cx)
+        }],
+    ),
+    view(
+        "viele-buchhaltung",
+        Data::Filled,
+        Screen::Bookkeeping,
+        &[|d, s, cx| {
+            d.take_in_many();
+            s.put("buchhaltung", "/month", "2026-11".into(), cx);
+            press(s, "monat", json!({}), cx)
+        }],
+    ),
+    view("einstellungen", Data::Filled, Screen::Settings, &[]),
+    view(
+        "einstellungen-steuerberatung",
+        Data::Filled,
+        Screen::Settings,
+        &[|_, s, cx| s.put("einstellungen", "/tab", "steuerberatung".into(), cx)],
+    ),
+    view(
+        "einstellungen-sicherung",
+        Data::Filled,
+        Screen::Settings,
+        &[|_, s, cx| s.put("einstellungen", "/tab", "sicherung".into(), cx)],
+    ),
+    view(
+        "erweiterung",
+        Data::Empty,
+        Screen::Settings,
+        &[|_, s, cx| s.put("einstellungen", "/tab", "erweiterungen".into(), cx)],
+    ),
+    view(
+        "erweiterung-zugang",
+        Data::Empty,
+        Screen::Settings,
+        &[
+            |_, s, cx| s.put("einstellungen", "/tab", "erweiterungen".into(), cx),
+            |_, s, cx| press(s, "erweiterung-hinzufuegen", json!({}), cx),
+        ],
+    ),
+    view(
+        "erweiterung-bereit",
+        Data::Empty,
+        Screen::Settings,
+        &[
+            |d, s, cx| {
+                d.add_mailbox(demo::PASSWORD);
+                s.open(Screen::Settings, cx)
+            },
+            |_, s, cx| s.put("einstellungen", "/tab", "erweiterungen".into(), cx),
+        ],
+    ),
+    view(
+        "erweiterung-fehler",
+        Data::Empty,
+        Screen::Settings,
+        &[
+            |d, s, cx| {
+                d.add_mailbox("falsch");
+                s.open(Screen::Settings, cx)
+            },
+            |_, s, cx| s.put("einstellungen", "/tab", "erweiterungen".into(), cx),
+        ],
+    ),
+];
+
 struct Args {
-    screens: Vec<Screen>,
+    views: Vec<&'static View>,
     themes: Vec<Appearance>,
-    state: String,
     size: (u16, u16),
     out: PathBuf,
 }
 
 fn args() -> Result<Args, String> {
     let mut args = Args {
-        screens: Screen::ALL.to_vec(),
+        views: VIEWS.iter().collect(),
         themes: vec![Appearance::Light, Appearance::Dark],
-        state: "demo".into(),
         size: (1200, 800),
         out: "target/screenshots".into(),
     };
@@ -47,7 +354,13 @@ fn args() -> Result<Args, String> {
         let value = given.next().ok_or(format!("{flag} needs a value"))?;
         let unknown = || format!("{flag}: unknown value {value}");
         match flag.as_str() {
-            "--screen" => args.screens = vec![Screen::from_id(&value).ok_or_else(unknown)?],
+            "--view" => {
+                args.views.retain(|v| v.name == value);
+                if args.views.is_empty() {
+                    let names: Vec<_> = VIEWS.iter().map(|v| v.name).collect();
+                    return Err(format!("the views: {}", names.join(", ")));
+                }
+            }
             "--theme" => {
                 args.themes = match value.as_str() {
                     "light" => vec![Appearance::Light],
@@ -55,7 +368,6 @@ fn args() -> Result<Args, String> {
                     _ => return Err(unknown()),
                 }
             }
-            "--state" if ["demo", "empty", "error"].contains(&value.as_str()) => args.state = value,
             "--size" => {
                 let parts = value.split_once('x').ok_or_else(unknown)?;
                 let side = |s: &str| s.parse::<u16>().map_err(|_| unknown());
@@ -65,14 +377,14 @@ fn args() -> Result<Args, String> {
             _ => return Err(format!("unknown option {flag} {value}")),
         }
     }
-    let single = args.screens.len() * args.themes.len() == 1;
+    let single = args.views.len() * args.themes.len() == 1;
     if args.out.extension().is_some() && !single {
-        return Err("--out names one file: give --screen and --theme too".into());
+        return Err("--out names one file: give --view and --theme too".into());
     }
     Ok(args)
 }
 
-fn capture(screen: Screen, theme: Appearance, args: &Args) -> Result<PathBuf, String> {
+fn capture(view: &View, theme: Appearance, args: &Args) -> Result<PathBuf, String> {
     // Only the bundled fonts, so a picture is the same on every machine.
     let text = Arc::new(gpui_wgpu::CosmicTextSystem::new_without_system_fonts(
         "Inter",
@@ -83,36 +395,35 @@ fn capture(screen: Screen, theme: Appearance, args: &Args) -> Result<PathBuf, St
         gpui_platform::current_headless_renderer,
     );
     cx.update(init);
-    let backend: Arc<dyn Backend> = match args.state.as_str() {
-        "empty" => Arc::new(Demo::empty()),
-        _ => Arc::new(Demo::new()),
+    let demo = match view.data {
+        Data::Fresh => Demo::fresh(),
+        Data::Empty => Demo::empty(),
+        Data::Filled => Demo::new(),
     };
     let window_size: Size<_> = size(px(args.size.0.into()), px(args.size.1.into()));
     let mut shell = None;
     let window = cx
         .open_window(window_size, |window, cx| {
-            let (root, built) = root(backend, screen, theme, window, cx);
+            let (root, built) = root(demo.app.clone(), view.screen, theme, window, cx);
             shell = Some(built);
             root
         })
         .map_err(|e| format!("{e:#}"))?;
     let shell = shell.expect("the window was built");
-    cx.run_until_parked();
-    if args.state == "error" {
-        cx.update(|cx| {
-            shell.update(cx, |shell, cx| {
-                let mut request = Request::new(Screen::Invoices, "importieren");
-                request.paths = vec!["Urlaubsfoto.jpg".into()];
-                shell.submit(request, cx);
-            })
-        });
-    }
     // Layout settles over a few frames (measured texts, entrance motion).
-    for _ in 0..4 {
-        cx.run_until_parked();
-        cx.advance_clock(std::time::Duration::from_millis(500));
-        cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
-            .map_err(|e| format!("{e:#}"))?;
+    let settle = |cx: &mut HeadlessAppContext| {
+        for _ in 0..4 {
+            cx.run_until_parked();
+            cx.advance_clock(Duration::from_millis(300));
+            cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+                .map_err(|e| format!("{e:#}"))?;
+        }
+        Ok::<_, String>(())
+    };
+    settle(&mut cx)?;
+    for step in view.steps {
+        cx.update(|cx| shell.update(cx, |shell, cx| step(&demo, shell, cx)));
+        settle(&mut cx)?;
     }
     let image = cx
         .capture_screenshot(window.into())
@@ -126,11 +437,7 @@ fn capture(screen: Screen, theme: Appearance, args: &Args) -> Result<PathBuf, St
         } else {
             "light"
         };
-        let state = match args.state.as_str() {
-            "demo" => String::new(),
-            state => format!("-{state}"),
-        };
-        args.out.join(format!("{}{state}-{theme}.png", screen.id()))
+        args.out.join(format!("{}-{theme}.png", view.name))
     };
     if let Some(folder) = file.parent() {
         std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
@@ -141,9 +448,9 @@ fn capture(screen: Screen, theme: Appearance, args: &Args) -> Result<PathBuf, St
 
 fn main() -> ExitCode {
     let shots = args().and_then(|args| {
-        for &screen in &args.screens {
+        for view in &args.views {
             for &theme in &args.themes {
-                println!("{}", capture(screen, theme, &args)?.display());
+                println!("{}", capture(view, theme, &args)?.display());
             }
         }
         Ok(())

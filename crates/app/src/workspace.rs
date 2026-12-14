@@ -4,7 +4,8 @@
 //! |---|---|
 //! | `workspace.json` | format version, workspace id, the state key wrapped with the workspace key |
 //! | `vault/` | the vault: sealed originals and the hash-chained event log |
-//! | `state.bin` | settings and books, sealed |
+//! | `state.bin` | settings, books, drafts and counters, sealed |
+//! | `cursors.json` | where intake extensions stopped |
 //! | `lock` | held while the workspace is open |
 //!
 //! The vault is written first, then the state. After a crash in between,
@@ -34,40 +35,66 @@ use crate::reading::{Container, Reading, format_label, stored_profile};
 use crate::reasons;
 use crate::settings::Settings;
 use crate::stages::{self, Posting};
-use crate::state::{State, StateFile, write_atomic};
+use crate::state::{Desk, State, StateFile, write_atomic};
 use crate::view::{
-    Content, FileInfo, Filter, Imported, InvoiceDetail, InvoiceId, InvoiceKind, InvoiceRow, Reason,
-    Status,
+    Content, FileInfo, Filter, Imported, InvoiceDetail, InvoiceId, InvoiceKind, InvoiceRow, Status,
 };
-use crate::zugferd::{NoZugferd, ZugferdPort};
+use crate::zugferd::{BundledZugferd, ZugferdPort};
 
-const HEADER: &str = "workspace.json";
-const VAULT: &str = "vault";
-const LOCK: &str = "lock";
+pub(crate) const HEADER: &str = "workspace.json";
+pub(crate) const VAULT: &str = "vault";
+pub(crate) const LOCK: &str = "lock";
+/// The source of invoices issued here. It goes through intake like any other.
+pub(crate) const ISSUE: &str = "easybizz.issue";
+/// The `source_ref` of a cancellation: this and the cancelled invoice's id.
+pub(crate) const CANCEL: &str = "cancel:";
+const ISSUE_MANIFEST: &str = r#"{
+  "id": "easybizz.issue",
+  "name": "Rechnung schreiben",
+  "version": "0.1.0",
+  "bundled": true,
+  "produces": ["ausgangsrechnung"],
+  "trigger": { "kind": "manual" },
+  "sandbox": { "runtime": "native" }
+}"#;
 /// The folder format this version reads and writes.
 const FORMAT: u32 = 1;
+/// SKR03: Steuerfreie Erlöse Kleinunternehmer nach § 19 Abs. 1 UStG.
+const SMALL_BUSINESS_REVENUE: u32 = 8192;
 /// The largest file an import takes.
-const MAX_FILE: u64 = 100 * 1024 * 1024;
+pub(crate) const MAX_FILE: u64 = 100 * 1024 * 1024;
 
 #[derive(Debug, Serialize, Deserialize)]
-struct Header {
+pub(crate) struct Header {
     format: u32,
-    id: SpaceId,
+    pub id: SpaceId,
     /// The state key, wrapped with the workspace key (hex).
     state_key: String,
+}
+
+impl Header {
+    /// The state key; [`Error::WrongKey`] if `key` is not this workspace's.
+    pub fn state_key(&self, key: &MasterKey) -> Result<ContentKey> {
+        let wrapped =
+            hex::decode(&self.state_key).map_err(|e| Error::Damaged(format!("{HEADER}: {e}")))?;
+        key.ekey()
+            .unwrap(&wrapped, self.id)
+            .map_err(|_| Error::WrongKey)
+    }
 }
 
 /// An open workspace. `Send`, so the shell may move it to a worker thread;
 /// commands take `&mut self` and finish with everything on disk.
 pub struct Workspace {
-    dir: PathBuf,
+    pub(crate) dir: PathBuf,
     key: MasterKey,
-    space: SpaceId,
-    intake: Intake,
-    accounting: Accounting,
-    settings: Settings,
+    pub(crate) space: SpaceId,
+    pub(crate) intake: Intake,
+    pub(crate) accounting: Accounting,
+    pub(crate) settings: Settings,
+    pub(crate) desk: Desk,
     state: StateFile,
-    zugferd: Arc<dyn ZugferdPort>,
+    pub(crate) zugferd: Arc<dyn ZugferdPort>,
     /// Check results by SHA-256: an original never changes.
     checks: Mutex<BTreeMap<Sha256, CheckResult>>,
     _lock: File,
@@ -95,21 +122,29 @@ fn lock(dir: &Path) -> Result<File> {
     }
 }
 
-fn string(fields: &Fields, name: &str) -> Option<String> {
+pub(crate) fn string(fields: &Fields, name: &str) -> Option<String> {
     match fields.get(name)? {
         FieldValue::String(s) if !s.trim().is_empty() => Some(s.clone()),
         _ => None,
     }
 }
 
-fn date(fields: &Fields, name: &str) -> Option<chrono::NaiveDate> {
+/// Supplier and number of a received invoice: no two have the same.
+pub(crate) fn number_key(doc_type: &str, fields: &Fields) -> Option<(String, String)> {
+    let text = |name| Some(string(fields, name)?.trim().to_lowercase());
+    (doc_type == "eingangsrechnung")
+        .then(|| Some((text("seller_name")?, text("invoice_number")?)))
+        .flatten()
+}
+
+pub(crate) fn date(fields: &Fields, name: &str) -> Option<chrono::NaiveDate> {
     match fields.get(name)? {
         FieldValue::Date(d) => Some(*d),
         _ => None,
     }
 }
 
-fn money<'a>(fields: &'a Fields, name: &str) -> Option<&'a Money> {
+pub(crate) fn money<'a>(fields: &'a Fields, name: &str) -> Option<&'a Money> {
     match fields.get(name)? {
         FieldValue::Money(m) => Some(m),
         _ => None,
@@ -121,7 +156,7 @@ fn amount(fields: &Fields, name: &str) -> Option<Decimal> {
 }
 
 /// Received or issued; `None` for a document that is not an invoice.
-fn direction(d: &Document) -> Option<Direction> {
+pub(crate) fn direction(d: &Document) -> Option<Direction> {
     match d.doc_type.as_str() {
         "eingangsrechnung" => Some(Direction::Incoming),
         "ausgangsrechnung" => Some(Direction::Outgoing),
@@ -152,10 +187,10 @@ impl Workspace {
     /// Creates a workspace in `dir` (created if missing) and keeps its new
     /// key in `keys`.
     pub fn create(dir: &Path, keys: &dyn KeyStore) -> Result<Self> {
-        Self::create_with(dir, keys, Arc::new(NoZugferd))
+        Self::create_with(dir, keys, Arc::new(BundledZugferd))
     }
 
-    /// [`Workspace::create`] with a ZUGFeRD implementation.
+    /// [`Workspace::create`] with another ZUGFeRD implementation.
     pub fn create_with(
         dir: &Path,
         keys: &dyn KeyStore,
@@ -206,6 +241,7 @@ impl Workspace {
             vault,
             books,
             Settings::default(),
+            Desk::default(),
             StateFile::new(dir, &name, state_key),
             zugferd,
             lock,
@@ -222,10 +258,10 @@ impl Workspace {
     /// [`Error::KeyMissing`] on another computer: ask for the recovery key
     /// and call [`Workspace::open_with_recovery_key`].
     pub fn open(dir: &Path, keys: &dyn KeyStore) -> Result<Self> {
-        Self::open_with(dir, keys, Arc::new(NoZugferd))
+        Self::open_with(dir, keys, Arc::new(BundledZugferd))
     }
 
-    /// [`Workspace::open`] with a ZUGFeRD implementation.
+    /// [`Workspace::open`] with another ZUGFeRD implementation.
     pub fn open_with(
         dir: &Path,
         keys: &dyn KeyStore,
@@ -260,31 +296,30 @@ impl Workspace {
             }
             Err(e) => return Err(e.into()),
         };
+        Self::parse_header(&bytes)
+    }
+
+    pub(crate) fn parse_header(bytes: &[u8]) -> Result<Header> {
         #[derive(Deserialize)]
         struct Version {
             format: u32,
         }
         let damaged = |e: serde_json::Error| Error::Damaged(format!("{HEADER}: {e}"));
-        let v: Version = serde_json::from_slice(&bytes).map_err(damaged)?;
+        let v: Version = serde_json::from_slice(bytes).map_err(damaged)?;
         if v.format > FORMAT {
             return Err(Error::NewerFormat);
         }
-        serde_json::from_slice(&bytes).map_err(damaged)
+        serde_json::from_slice(bytes).map_err(damaged)
     }
 
-    fn open_header(
+    pub(crate) fn open_header(
         dir: &Path,
         header: &Header,
         key: MasterKey,
         zugferd: Arc<dyn ZugferdPort>,
     ) -> Result<Self> {
         let lock = lock(dir)?;
-        let wrapped =
-            hex::decode(&header.state_key).map_err(|e| Error::Damaged(format!("{HEADER}: {e}")))?;
-        let state_key = key
-            .ekey()
-            .unwrap(&wrapped, header.id)
-            .map_err(|_| Error::WrongKey)?;
+        let state_key = header.state_key(&key)?;
         let file = StateFile::new(dir, &header.id.to_string(), state_key);
         let state = file.load()?;
         let vault = Vault::open(
@@ -304,10 +339,12 @@ impl Workspace {
             vault,
             Books::restore(Chart::skr03(), state.books),
             state.settings,
+            state.desk,
             file,
             zugferd,
             lock,
         )?;
+        ws.load_extensions()?;
         ws.catch_up()?;
         Ok(ws)
     }
@@ -320,6 +357,7 @@ impl Workspace {
         vault: Vault,
         books: Books,
         settings: Settings,
+        desk: Desk,
         state: StateFile,
         zugferd: Arc<dyn ZugferdPort>,
         lock: File,
@@ -334,6 +372,8 @@ impl Workspace {
                 zugferd: zugferd.clone(),
             }));
         bundled::install(&mut intake, space)?;
+        let issue = intake::Manifest::parse(ISSUE_MANIFEST, intake.vault().types())?;
+        intake.install(issue, space)?;
         Ok(Self {
             dir: dir.into(),
             key,
@@ -341,6 +381,7 @@ impl Workspace {
             intake,
             accounting,
             settings,
+            desk,
             state,
             zugferd,
             checks: Mutex::default(),
@@ -370,14 +411,15 @@ impl Workspace {
         Ok(())
     }
 
-    fn save(&self) -> Result<()> {
+    pub(crate) fn save(&self) -> Result<()> {
         self.state.save(&State {
             settings: self.settings.clone(),
             books: self.accounting.books().snapshot(),
+            desk: self.desk.clone(),
         })
     }
 
-    fn vault(&self) -> &Vault {
+    pub(crate) fn vault(&self) -> &Vault {
         self.intake.vault()
     }
 
@@ -408,6 +450,10 @@ impl Workspace {
         if !problems.is_empty() {
             return Err(Error::Invalid(problems));
         }
+        self.accounting.books().rules.small_business_revenue = settings
+            .company
+            .small_business
+            .then_some(SMALL_BUSINESS_REVENUE);
         let old = std::mem::replace(&mut self.settings, settings);
         if let Err(e) = self.save() {
             self.settings = old;
@@ -494,18 +540,20 @@ impl Workspace {
 
     // ---- reading ---------------------------------------------------------
 
-    fn document(&self, id: InvoiceId) -> Result<&Document> {
+    pub(crate) fn document(&self, id: InvoiceId) -> Result<&Document> {
         self.vault()
             .document(id)
             .filter(|d| direction(d).is_some())
             .ok_or(Error::NoInvoice)
     }
 
-    fn row(&self, d: &Document, books: &Books) -> Option<InvoiceRow> {
+    pub(crate) fn row(&self, d: &Document, books: &Books) -> Option<InvoiceRow> {
         let direction = direction(d)?;
         let f = &d.fields;
         let postings = books.postings_of(d.guid);
-        let status = if d.inbox.is_some() {
+        let status = if self.desk.set_aside.contains(&d.guid) {
+            Status::SetAside
+        } else if d.inbox.is_some() {
             Status::Review
         } else if postings.is_empty() {
             Status::Filed
@@ -538,9 +586,36 @@ impl Workspace {
             e_invoice: is_e_invoice(d),
             format: stored_profile(f).map(|p| format_label(&p, container(d))),
             status,
+            cancelled_by: self.cancelled_by(d.guid),
+            cancels: d
+                .provenance
+                .source_ref
+                .as_deref()
+                .filter(|_| d.provenance.source == ISSUE)
+                .and_then(|r| r.strip_prefix(CANCEL)?.parse().ok()),
+            duplicate_of: self.first_copy(d),
             file_name: d.provenance.original_name.clone(),
             received_at: d.provenance.received_at,
         })
+    }
+
+    /// The invoice `d` seems to be a copy of, while it waits.
+    fn first_copy(&self, d: &Document) -> Option<InvoiceId> {
+        d.inbox.as_ref()?;
+        let of = number_key(&d.doc_type, &d.fields);
+        let same = self.vault().documents().filter(|o| {
+            o.sha256 == d.sha256
+                || (of.is_some()
+                    && of == number_key(&o.doc_type, &o.fields)
+                    && !self.desk.set_aside.contains(&o.guid))
+        });
+        // What is booked is the first one, whenever it came.
+        let first = same.min_by_key(|o| (o.inbox.is_some(), o.provenance.received_at))?;
+        Some(first.guid).filter(|id| *id != d.guid)
+    }
+
+    pub(crate) fn cancelled_by(&self, id: InvoiceId) -> Option<InvoiceId> {
+        self.vault().find_by_source(ISSUE, &format!("{CANCEL}{id}"))
     }
 
     /// The invoices that match, newest first.
@@ -576,16 +651,27 @@ impl Workspace {
             .or_insert_with(|| check::check(&reading))
             .clone();
         let books = self.accounting.books();
+        let row = self.row(d, &books).ok_or(Error::NoInvoice)?;
+        let mut why = match (&d.inbox, books.reviews.get(&id.uuid())) {
+            (None, _) => Vec::new(),
+            (Some(_), Some(review)) => review.reasons.iter().map(reasons::german).collect(),
+            (Some(text), None) => vec![reasons::inbox(text)],
+        };
+        // Comes first, whatever else is the matter with the file.
+        if let Some(first) = row.duplicate_of {
+            let twice = if self.document(first)?.sha256 == d.sha256 {
+                reasons::DUPLICATE.into()
+            } else {
+                let text = |s: &Option<String>| s.clone().unwrap_or_default();
+                reasons::same_number(&text(&row.partner), &text(&row.number))
+            };
+            let twice = reasons::inbox(&twice);
+            why.retain(|r| *r != twice);
+            why.insert(0, twice);
+        }
         Ok(InvoiceDetail {
-            row: self.row(d, &books).ok_or(Error::NoInvoice)?,
-            reasons: match (&d.inbox, books.reviews.get(&id.uuid())) {
-                (None, _) => Vec::new(),
-                (Some(_), Some(review)) => review.reasons.iter().map(reasons::german).collect(),
-                (Some(text), None) => vec![Reason {
-                    text: text.clone(),
-                    original: None,
-                }],
-            },
+            row,
+            reasons: why,
             check,
             content: reading.invoice.as_ref().map(Content::from),
             file: FileInfo {
@@ -611,7 +697,7 @@ impl Workspace {
 }
 
 /// The name to export a document under.
-fn file_name(d: &Document) -> String {
+pub(crate) fn file_name(d: &Document) -> String {
     if let Some(n) = &d.provenance.original_name {
         return n.clone();
     }

@@ -5,22 +5,24 @@
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
+use std::time::Duration;
 
 use eui_core::theme::{Mode, ResolvedTheme};
-use eui_gpui::host::{ActionEvent, HostPlugin, UploadEvent};
+use eui_gpui::host::{ActionEvent, HostPlugin, InputEvent};
 use eui_gpui::runtime::{ExponentialHost, HostIssue, HostOptions};
 use eui_gpui::view::SurfaceView;
+use futures::channel::oneshot;
 use gpui::{
-    App, Context, Entity, ExternalPaths, PathPromptOptions, SharedString, WeakEntity, Window,
+    App, Context, Div, Entity, ExternalPaths, PathPromptOptions, SharedString, WeakEntity, Window,
     WindowAppearance, div, prelude::*, px,
 };
 use serde_json::{Map, Value, json};
 
-use crate::backend::{Backend, Result, UserError};
+use crate::backend::{Backend, Fetched, Result, UserError};
 use crate::format::GermanFormatter;
-use crate::router::{self, Ask, OPEN, Request, Update};
-use crate::screens::Screen;
+use crate::router::{self, Ask, CHANGE, Go, Notice, OPEN, Request, Tone, Update};
+use crate::screens::{IMPORT, Screen, fetch_summary};
 use crate::theme::{self, Appearance};
 use crate::{icons, strings};
 
@@ -32,6 +34,22 @@ const NOTICE_SURFACE: &str = include_str!("../surfaces/hinweis.a2ui");
 /// The content column: its widest extent and the space around it.
 const CONTENT_WIDTH: f32 = 1080.0;
 const CONTENT_PADDING: f32 = 32.0;
+/// The notice: its width, its distance from the window's edge, and the room
+/// the content leaves for it at its end.
+const NOTICE_WIDTH: f32 = 600.0;
+const NOTICE_SPACE: f32 = 24.0;
+const NOTICE_ROOM: f32 = 136.0;
+
+/// How long a notice about something that worked stays.
+const NOTICE_TIME: Duration = Duration::from_secs(8);
+
+/// How often the app looks whether an extension's next fetch is due.
+const FETCH_TICK: Duration = Duration::from_secs(60);
+
+/// Something the person did, and waits for.
+fn is_action(request: &Request) -> bool {
+    request.event != OPEN && request.event != CHANGE
+}
 
 /// Where surface events enter the shell.
 struct Events(WeakEntity<Shell>);
@@ -56,16 +74,22 @@ impl HostPlugin for Events {
         self.send(cx, move |shell, cx| shell.action(&event, cx));
     }
 
-    fn on_upload(&self, event: &UploadEvent, cx: &mut App) {
-        let event = event.clone();
+    fn on_input(&self, event: &InputEvent, cx: &mut App) {
+        let surface = event.surface_id.clone();
         self.send(cx, move |shell, cx| {
-            if let Some(screen) = Screen::from_id(&event.surface_id) {
-                let mut request = Request::new(screen, event.name);
-                request.paths = event.paths;
-                shell.submit(request, cx);
+            if let Some(screen) = Screen::from_id(&surface)
+                && screen.route(CHANGE).is_some()
+            {
+                shell.enqueue(Request::new(screen, CHANGE), cx);
             }
         });
     }
+}
+
+/// What a system dialog gives back.
+enum Answer {
+    Paths(oneshot::Receiver<gpui::Result<Option<Vec<PathBuf>>>>),
+    File(oneshot::Receiver<gpui::Result<Option<PathBuf>>>),
 }
 
 /// A screen's requests run one after the other, so an older answer never
@@ -79,8 +103,11 @@ struct Queue {
 impl Queue {
     /// Whether `request` is the second half of a double click.
     fn repeats(&self, request: &Request) -> bool {
-        self.waiting.contains(request)
-            || (request.event != OPEN && self.running.as_ref() == Some(request))
+        let same = |r: &Request| {
+            r.event == request.event && r.values == request.values && r.paths == request.paths
+        };
+        let again = request.event == OPEN || request.event == CHANGE;
+        self.waiting.iter().any(same) || (!again && self.running.as_ref().is_some_and(same))
     }
 }
 
@@ -91,7 +118,13 @@ pub struct Shell {
     appearance: Appearance,
     mode: Mode,
     screen: Screen,
+    /// Where the app goes once its data is open.
+    home: Screen,
+    /// Counts the visits that start at the top.
+    visit: usize,
     notice: bool,
+    /// Counts the notices, so a timer closes only its own.
+    notices: usize,
     queues: HashMap<Screen, Queue>,
 }
 
@@ -129,16 +162,64 @@ impl Shell {
             theme,
             appearance,
             mode,
-            screen,
+            screen: Screen::Setup,
+            home: screen,
+            visit: 0,
             notice: false,
+            notices: 0,
             queues: HashMap::new(),
         };
         for (id, source) in [(BAR, BAR_SURFACE), (NOTICE, NOTICE_SURFACE)] {
             let messages = eui_core::express::compile(source, id);
             shell.create(id, messages.unwrap_or_else(|e| panic!("{id}: {e}")), cx);
         }
-        shell.open(screen, cx);
+        shell.open(Screen::Setup, cx);
+        shell.fetch_on_time(cx);
         shell
+    }
+
+    /// Fetches in the background as long as the window is open. New invoices
+    /// are said; so is what the person has to put right.
+    fn fetch_on_time(&self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(FETCH_TICK).await;
+                let Ok(backend) = this.update(cx, |this, _| this.backend.clone()) else {
+                    return;
+                };
+                let due = cx.background_spawn(async move { backend.fetch_due() });
+                let fetched = due.await;
+                let told = this.update(cx, |this, cx| match fetched {
+                    Ok(fetched) => fetched.iter().for_each(|f| this.tell_fetched(f, cx)),
+                    Err(e) => eprintln!("fetch: {} {}", e.title, e.detail),
+                });
+                if told.is_err() {
+                    return;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn tell_fetched(&mut self, fetched: &Fetched, cx: &mut Context<Self>) {
+        if fetched.new > 0 {
+            if self.screen == Screen::Invoices {
+                self.enqueue(Request::new(Screen::Invoices, OPEN), cx);
+            }
+            let notice = Notice {
+                tone: Tone::Done,
+                title: fetch_summary(fetched),
+                detail: "Aus Ihrem E-Mail-Postfach".into(),
+            };
+            self.notify(notice, cx);
+        } else if let Some(problem) = fetched.problem.as_ref().filter(|p| p.permanent) {
+            let notice = Notice {
+                tone: Tone::Warning,
+                title: "Das E-Mail-Postfach wird nicht mehr abgerufen.".into(),
+                detail: problem.text.clone(),
+            };
+            self.notify(notice, cx);
+        }
     }
 
     pub fn screen(&self) -> Screen {
@@ -158,13 +239,51 @@ impl Shell {
             let messages = messages.unwrap_or_else(|e| panic!("{}: {e}", screen.id()));
             self.create(screen.id(), messages, cx);
         }
-        self.set(BAR, "/screen", screen.id().into(), cx);
-        let mut request = Request::new(screen, OPEN);
-        if let Some(Value::Object(data)) = self.data(screen.id(), cx) {
-            request.values = data;
-        }
-        self.enqueue(request, cx);
+        let tab = match screen {
+            Screen::Invoice => self.data(screen.id(), cx).and_then(|d| {
+                let from = d.get("back")?.as_str()?;
+                Screen::from_id(from)
+            }),
+            _ => None,
+        };
+        self.set(BAR, "/screen", tab.unwrap_or(screen).id().into(), cx);
+        self.enqueue(Request::new(screen, OPEN), cx);
         cx.notify();
+    }
+
+    /// Opens a screen with data of its own, from the top.
+    pub fn go(&mut self, go: Go, cx: &mut Context<Self>) {
+        let leaving_setup = self.screen == Screen::Setup;
+        let screen = if leaving_setup { self.home } else { go.screen };
+        if !go.data.is_empty() {
+            self.visit += 1;
+            if self.host.read(cx).surface(screen.id()).is_none() {
+                let messages = screen.messages();
+                let messages = messages.unwrap_or_else(|e| panic!("{}: {e}", screen.id()));
+                self.create(screen.id(), messages, cx);
+            }
+            for (path, value) in go.data {
+                self.set(screen.id(), &path, value, cx);
+            }
+        }
+        self.open(screen, cx);
+    }
+
+    /// Starts over with the data that is open now.
+    fn restart(&mut self, cx: &mut Context<Self>) {
+        // A surface lives as long as the window; its data starts over.
+        for screen in Screen::ALL {
+            if self.host.read(cx).surface(screen.id()).is_some() {
+                let messages = screen.messages().unwrap_or_default();
+                let empty = messages
+                    .iter()
+                    .find_map(|m| m.pointer("/createSurface/dataModel").cloned());
+                self.set(screen.id(), "/", empty.unwrap_or_default(), cx);
+            }
+        }
+        self.queues.clear();
+        self.home = Screen::default();
+        self.open(Screen::Setup, cx);
     }
 
     /// The painted surface of a screen, of the bar or of the notice.
@@ -200,14 +319,29 @@ impl Shell {
             self.enqueue(request, cx);
             return;
         }
-        let answer = cx.prompt_for_paths(PathPromptOptions {
-            files: ask == Ask::Files,
-            directories: ask == Ask::Folder,
-            multiple: ask == Ask::Files,
-            prompt: None,
-        });
+        let answer = if ask == Ask::Save {
+            let folder = dirs::document_dir().or_else(dirs::home_dir);
+            let name = request.text("name");
+            let answer = cx.prompt_for_new_path(
+                &folder.unwrap_or_default(),
+                Some(name).filter(|n| !n.is_empty()),
+            );
+            Answer::File(answer)
+        } else {
+            Answer::Paths(cx.prompt_for_paths(PathPromptOptions {
+                files: ask != Ask::Folder,
+                directories: ask == Ask::Folder,
+                multiple: ask == Ask::Files,
+                prompt: Some("Auswählen".into()),
+            }))
+        };
         cx.spawn(async move |this, cx| {
-            let answer = answer.await;
+            let answer = match answer {
+                Answer::Paths(paths) => paths.await,
+                Answer::File(file) => file
+                    .await
+                    .map(|file| file.map(|file| file.map(|file| vec![file]))),
+            };
             let _ = this.update(cx, |this, cx| match answer {
                 Ok(Ok(Some(paths))) if !paths.is_empty() => {
                     this.enqueue(Request { paths, ..request }, cx);
@@ -217,7 +351,7 @@ impl Shell {
                 Ok(Err(e)) => {
                     eprintln!("file dialog: {e:#}");
                     let error = UserError::new("Die Dateiauswahl lässt sich nicht öffnen.");
-                    this.notify_about(Err(error), cx);
+                    this.fail(error, cx);
                 }
             });
         })
@@ -228,10 +362,6 @@ impl Shell {
         let mut values = Map::new();
         if let Value::Object(context) = &event.context {
             values.extend(context.clone());
-        }
-        // A form's submit brings its fields.
-        if let Some(Value::Object(fields)) = event.payload.as_ref().and_then(|p| p.get("values")) {
-            values.extend(fields.clone());
         }
         match event.surface_id.as_str() {
             BAR => {
@@ -269,8 +399,12 @@ impl Shell {
         let Some(request) = queue.waiting.pop_front() else {
             return;
         };
+        // As it is now: an answer before this one may have changed it.
+        let data = self.data(screen.id(), cx).unwrap_or_default();
+        let request = Request { data, ..request };
+        let queue = self.queues.entry(screen).or_default();
         queue.running = Some(request.clone());
-        if request.event != OPEN {
+        if is_action(&request) {
             self.set(screen.id(), "/busy", true.into(), cx);
         }
         let backend = self.backend.clone();
@@ -287,41 +421,83 @@ impl Shell {
 
     fn finish(&mut self, request: &Request, answer: Result<Update>, cx: &mut Context<Self>) {
         let screen = request.screen;
+        let action = is_action(request);
         self.queues.entry(screen).or_default().running = None;
-        if request.event != OPEN {
+        if action {
             self.set(screen.id(), "/busy", false.into(), cx);
+            self.set(screen.id(), "/problems", json!({}), cx);
         }
         match answer {
             Ok(update) => {
                 for (path, value) in update.data {
-                    self.set(screen.id(), path, value, cx);
+                    self.set(screen.id(), &path, value, cx);
                 }
-                match update.done {
-                    Some(done) => self.notify_about(Ok(done), cx),
+                match update.notice {
+                    Some(notice) => self.notify(notice, cx),
                     // It worked now: an error from before is history.
-                    None if request.event != OPEN => self.close_notice(cx),
+                    None if action => self.close_notice(cx),
                     None => {}
                 }
-                if let Some(next) = update.go
+                if let Some(file) = update.show {
+                    cx.open_with_system(&file);
+                }
+                if update.restart {
+                    self.restart(cx);
+                    return;
+                }
+                if let Some(go) = update.go
                     && self.screen == screen
                 {
-                    self.open(next, cx);
+                    self.go(go, cx);
                 }
             }
-            Err(error) => self.notify_about(Err(error), cx),
+            Err(error) => {
+                let problems = router::problems(&error.fields);
+                self.set(screen.id(), "/problems", problems, cx);
+                self.fail(error, cx);
+            }
         }
         self.run_next(screen, cx);
     }
 
-    /// The one place where the app says what worked and what did not.
-    fn notify_about(&mut self, what: Result<String>, cx: &mut Context<Self>) {
-        let (kind, title, detail) = match what {
-            Ok(done) => ("done", done, String::new()),
-            Err(error) => ("error", error.title, error.detail),
+    fn fail(&mut self, error: UserError, cx: &mut Context<Self>) {
+        let notice = Notice {
+            tone: Tone::Error,
+            title: error.title,
+            detail: error.detail,
+        };
+        self.notify(notice, cx);
+    }
+
+    /// The one place where the app says what worked and what did not. What
+    /// worked goes away on its own.
+    fn notify(&mut self, notice: Notice, cx: &mut Context<Self>) {
+        let kind = match notice.tone {
+            Tone::Done => "done",
+            Tone::Warning => "warning",
+            Tone::Error => "error",
         };
         self.notice = true;
-        for (path, value) in [("/kind", kind), ("/title", &title), ("/detail", &detail)] {
+        self.notices += 1;
+        for (path, value) in [
+            ("/kind", kind),
+            ("/title", &notice.title),
+            ("/detail", &notice.detail),
+        ] {
             self.set(NOTICE, path, value.into(), cx);
+        }
+        if notice.tone == Tone::Done {
+            let mine = self.notices;
+            let timer = cx.background_executor().timer(NOTICE_TIME);
+            cx.spawn(async move |this, cx| {
+                timer.await;
+                let _ = this.update(cx, |this, cx| {
+                    if this.notices == mine {
+                        this.close_notice(cx);
+                    }
+                });
+            })
+            .detach();
         }
         cx.notify();
     }
@@ -331,13 +507,16 @@ impl Shell {
         cx.notify();
     }
 
+    /// Files dropped anywhere are invoices to import.
     fn drop_files(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
-        if let Some(route) = self.screen.drop_route()
-            && !paths.is_empty()
-        {
-            let request = Request::new(self.screen, route.event);
-            self.submit(Request { paths, ..request }, cx);
+        if self.screen == Screen::Setup || paths.is_empty() {
+            return;
         }
+        if self.screen != Screen::Invoices {
+            self.open(Screen::Invoices, cx);
+        }
+        let request = Request::new(Screen::Invoices, IMPORT);
+        self.submit(Request { paths, ..request }, cx);
     }
 
     /// The system turned light or dark.
@@ -370,6 +549,11 @@ impl Shell {
         });
     }
 
+    /// Puts a value into a surface's data, as a field would.
+    pub fn put(&mut self, surface: &str, path: &str, value: Value, cx: &mut Context<Self>) {
+        self.set(surface, path, value, cx);
+    }
+
     fn set(&self, surface: &str, path: &str, value: Value, cx: &mut Context<Self>) {
         let message = json!({"version": "1.0", "updateDataModel": {"surfaceId": surface, "path": path, "value": value}});
         self.host
@@ -377,66 +561,106 @@ impl Shell {
     }
 }
 
+impl Shell {
+    /// A column as wide as the content.
+    fn column() -> Div {
+        div()
+            .w_full()
+            .max_w(px(CONTENT_WIDTH + 2.0 * CONTENT_PADDING))
+            .px(px(CONTENT_PADDING))
+    }
+}
+
 impl Render for Shell {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        static SCROLL: LazyLock<HashMap<Screen, SharedString>> = LazyLock::new(|| {
-            let id = |s: Screen| (s, SharedString::from(format!("inhalt-{}", s.id())));
-            Screen::ALL.into_iter().map(id).collect()
-        });
         let color = |token| theme::color(&self.theme, self.mode, token);
         let host = self.host.read(cx);
-        let takes_files = self.screen.drop_route().is_some();
-        let accent = color("accent");
+        let setup = self.screen == Screen::Setup;
+        // One scroller per screen, so each keeps its place.
+        let visit = if self.screen == Screen::Invoice {
+            self.visit
+        } else {
+            0
+        };
+        let place = SharedString::from(format!("inhalt-{}-{visit}", self.screen.id()));
+        let bar = div()
+            .flex_none()
+            .w_full()
+            .flex()
+            .justify_center()
+            .border_b_1()
+            .border_color(color("border"))
+            .child(Self::column().children(host.surface(BAR)));
+        // Over the content, so nothing moves under the pointer when it comes
+        // or goes; the content gets room to scroll clear of it.
+        let notice = div()
+            .absolute()
+            .bottom(px(NOTICE_SPACE))
+            .left_0()
+            .w_full()
+            .flex()
+            .justify_center()
+            .child(
+                div()
+                    .w(px(NOTICE_WIDTH))
+                    .rounded(px(12.0))
+                    .shadow_lg()
+                    .children(host.surface(NOTICE)),
+            );
+        let content = div()
+            .id(place)
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .items_center()
+            .child(
+                Self::column()
+                    .pt(px(CONTENT_PADDING))
+                    .pb(px(if self.notice {
+                        NOTICE_ROOM
+                    } else {
+                        CONTENT_PADDING
+                    }))
+                    .children(host.surface(self.screen.id())),
+            );
+        let drop_here = div()
+            .id("ablage")
+            .absolute()
+            .inset_0()
+            .p(px(CONTENT_PADDING))
+            .opacity(0.0)
+            .drag_over::<ExternalPaths>(|style, _, _, _| style.opacity(0.96))
+            .on_drop(cx.listener(|this, files: &ExternalPaths, _, cx| {
+                this.drop_files(files.paths().to_vec(), cx)
+            }))
+            .child(
+                div()
+                    .size_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(12.0))
+                    .border_2()
+                    .border_dashed()
+                    .border_color(color("primary"))
+                    .bg(color("accent"))
+                    .text_color(color("accentForeground"))
+                    .text_size(px(20.0))
+                    .child("Zum Importieren loslassen"),
+            );
         div()
             .size_full()
+            .relative()
             .flex()
             .flex_col()
             .bg(color("background"))
             .text_color(color("foreground"))
-            .child(
-                div()
-                    .flex_none()
-                    .w_full()
-                    .flex()
-                    .justify_center()
-                    .border_b_1()
-                    .border_color(color("border"))
-                    .child(
-                        div()
-                            .w_full()
-                            .max_w(px(CONTENT_WIDTH + 2.0 * CONTENT_PADDING))
-                            .px(px(CONTENT_PADDING))
-                            .children(host.surface(BAR)),
-                    ),
-            )
-            .child(
-                // One scroller per screen, so each keeps its place.
-                div()
-                    .id(SCROLL[&self.screen].clone())
-                    .flex_1()
-                    .min_h_0()
-                    .w_full()
-                    .overflow_y_scroll()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .when(takes_files, |el| {
-                        el.drag_over::<ExternalPaths>(move |style, _, _, _| style.bg(accent))
-                            .on_drop(cx.listener(|this, files: &ExternalPaths, _, cx| {
-                                this.drop_files(files.paths().to_vec(), cx)
-                            }))
-                    })
-                    .child(
-                        div()
-                            .w_full()
-                            .max_w(px(CONTENT_WIDTH + 2.0 * CONTENT_PADDING))
-                            .p(px(CONTENT_PADDING))
-                            .flex()
-                            .flex_col()
-                            .gap(px(24.0))
-                            .when(self.notice, |el| el.children(host.surface(NOTICE)))
-                            .children(host.surface(self.screen.id())),
-                    ),
-            )
+            .when(!setup, |el| el.child(bar))
+            .child(content)
+            .when(self.notice, |el| el.child(notice))
+            .when(!setup, |el| el.child(drop_here))
     }
 }

@@ -6,25 +6,33 @@
 //! model, a notice, the next screen. Its one way to fail is a [`UserError`],
 //! which the shell shows above the screen.
 
+use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
-use crate::backend::{Backend, Result, UserError};
+use crate::backend::{Backend, FieldProblem, Result, UserError};
 use crate::screens::Screen;
 
 /// The event every screen answers: it was opened, so load its data.
 pub const OPEN: &str = "open";
+
+/// The event a screen may answer: something was typed or chosen in a field.
+/// Of several in a row only the last one runs.
+pub const CHANGE: &str = "change";
 
 /// One thing that happened on a screen.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Request {
     pub screen: Screen,
     pub event: String,
-    /// The event's context and, from a form, its fields by name. [`OPEN`]
-    /// brings the surface's data as it was left.
+    /// The event's context.
     pub values: Map<String, Value>,
+    /// The surface's whole data as it was when the event happened: what was
+    /// typed lives under `form`.
+    pub data: Value,
     /// The files or the folder the person picked or dropped.
     pub paths: Vec<PathBuf>,
 }
@@ -35,13 +43,33 @@ impl Request {
             screen,
             event: event.into(),
             values: Map::new(),
+            data: Value::Null,
             paths: Vec::new(),
         }
     }
 
-    /// The values as the handler's own type.
-    pub fn parse<T: DeserializeOwned>(&self) -> Result<T> {
-        serde_json::from_value(Value::Object(self.values.clone())).map_err(|e| {
+    /// A text of the event's context.
+    pub fn text(&self, name: &str) -> &str {
+        self.values.get(name).and_then(Value::as_str).unwrap_or("")
+    }
+
+    /// A value of the surface's data, by JSON pointer.
+    pub fn at(&self, path: &str) -> &Value {
+        self.data.pointer(path).unwrap_or(&Value::Null)
+    }
+
+    /// The form as the handler's own type.
+    pub fn form<T: DeserializeOwned>(&self) -> Result<T> {
+        self.read(self.at("/form"))
+    }
+
+    /// An id or another value of the event's context.
+    pub fn value<T: DeserializeOwned>(&self, name: &str) -> Result<T> {
+        self.read(self.values.get(name).unwrap_or(&Value::Null))
+    }
+
+    fn read<T: DeserializeOwned>(&self, value: &Value) -> Result<T> {
+        T::deserialize(value).map_err(|e| {
             eprintln!("{:?} {}: {e}", self.screen, self.event);
             UserError::new("Einige Angaben fehlen oder sind ungültig.")
                 .detail("Bitte prüfen Sie die Eingaben.")
@@ -49,12 +77,53 @@ impl Request {
     }
 }
 
+/// How a notice looks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tone {
+    Done,
+    Warning,
+    Error,
+}
+
+/// Something the app says above the screen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Notice {
+    pub tone: Tone,
+    pub title: String,
+    pub detail: String,
+}
+
 /// What a handler changes.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Update {
-    pub data: Vec<(&'static str, Value)>,
-    pub done: Option<String>,
-    pub go: Option<Screen>,
+    pub data: Vec<(Cow<'static, str>, Value)>,
+    pub notice: Option<Notice>,
+    pub go: Option<Go>,
+    /// A file for the system's own program to show.
+    pub show: Option<PathBuf>,
+    /// Other data is open now: forget what every screen showed.
+    pub restart: bool,
+}
+
+/// Another screen, and what it starts with.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Go {
+    pub screen: Screen,
+    pub data: Vec<(Cow<'static, str>, Value)>,
+}
+
+impl Go {
+    pub fn to(screen: Screen) -> Self {
+        Go {
+            screen,
+            data: Vec::new(),
+        }
+    }
+
+    pub fn with(mut self, path: impl Into<Cow<'static, str>>, value: impl Into<Value>) -> Self {
+        self.data.push((path.into(), value.into()));
+        self
+    }
 }
 
 impl Update {
@@ -63,22 +132,49 @@ impl Update {
     }
 
     /// Writes `value` at a JSON pointer of the screen's data model.
-    pub fn set(mut self, path: &'static str, value: impl Into<Value>) -> Self {
-        self.data.push((path, value.into()));
+    pub fn set(mut self, path: impl Into<Cow<'static, str>>, value: impl Into<Value>) -> Self {
+        self.data.push((path.into(), value.into()));
         self
     }
 
     /// Says that it worked.
-    pub fn done(mut self, text: impl Into<String>) -> Self {
-        self.done = Some(text.into());
+    pub fn done(self, text: impl Into<String>) -> Self {
+        self.say(Tone::Done, text, "")
+    }
+
+    pub fn say(mut self, tone: Tone, title: impl Into<String>, detail: impl Into<String>) -> Self {
+        self.notice = Some(Notice {
+            tone,
+            title: title.into(),
+            detail: detail.into(),
+        });
         self
     }
 
     /// Opens another screen.
-    pub fn go(mut self, screen: Screen) -> Self {
-        self.go = Some(screen);
+    pub fn go(mut self, go: Go) -> Self {
+        self.go = Some(go);
         self
     }
+
+    pub fn restart(mut self) -> Self {
+        self.restart = true;
+        self
+    }
+
+    pub fn show(mut self, file: PathBuf) -> Self {
+        self.show = Some(file);
+        self
+    }
+}
+
+/// `/problems` as the fields read it: the message under the field's path.
+pub fn problems(fields: &[FieldProblem]) -> Value {
+    let mut by_field = BTreeMap::new();
+    for p in fields {
+        by_field.entry(p.field.clone()).or_insert(&p.message);
+    }
+    serde_json::to_value(by_field).expect("texts by text")
 }
 
 pub type Handler = fn(&dyn Backend, &Request) -> Result<Update>;
@@ -87,10 +183,14 @@ pub type Handler = fn(&dyn Backend, &Request) -> Result<Update>;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ask {
     Nothing,
-    /// Files, from the system's dialog or dropped on the screen.
+    /// Files, from the system's dialog or dropped on the window.
     Files,
-    /// A folder to write to.
+    /// One file.
+    File,
+    /// A folder.
     Folder,
+    /// A file to write; the event's `name` is the name to suggest.
+    Save,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -102,27 +202,11 @@ pub struct Route {
 
 impl Route {
     pub const fn new(event: &'static str, run: Handler) -> Self {
-        Route {
-            event,
-            ask: Ask::Nothing,
-            run,
-        }
+        Route::asking(event, Ask::Nothing, run)
     }
 
-    pub const fn files(event: &'static str, run: Handler) -> Self {
-        Route {
-            event,
-            ask: Ask::Files,
-            run,
-        }
-    }
-
-    pub const fn folder(event: &'static str, run: Handler) -> Self {
-        Route {
-            event,
-            ask: Ask::Folder,
-            run,
-        }
+    pub const fn asking(event: &'static str, ask: Ask, run: Handler) -> Self {
+        Route { event, ask, run }
     }
 }
 

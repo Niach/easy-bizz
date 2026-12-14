@@ -1,6 +1,7 @@
 //! The workspace's own state next to the vault: settings and books, in one
 //! file sealed with the state key, replaced atomically on every save.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -9,14 +10,35 @@ use accounting::handoff::BooksSnapshot;
 use serde::{Deserialize, Serialize};
 use vault::keys::ContentKey;
 
+use crate::drafts::{Counters, Customer, Draft};
 use crate::error::{Error, Result};
+use crate::export::ExportRecord;
+use crate::extensions::Added;
 use crate::settings::Settings;
+use crate::view::InvoiceId;
 
 /// What a workspace remembers besides its documents.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct State {
     pub settings: Settings,
     pub books: BooksSnapshot,
+    #[serde(default)]
+    pub desk: Desk,
+}
+
+/// What lies on the desk: work in progress and records of the workspace.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Desk {
+    pub drafts: Vec<Draft>,
+    pub counters: Counters,
+    /// The customers of issued invoices, by name.
+    pub customers: Vec<Customer>,
+    /// Documents the owner set aside: kept, but not invoices to handle.
+    pub set_aside: BTreeSet<InvoiceId>,
+    pub exports: Vec<ExportRecord>,
+    /// The optional extensions the owner added.
+    pub extensions: Vec<Added>,
 }
 
 /// Writes a file so that a crash leaves the old or the new one, never half.

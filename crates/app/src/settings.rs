@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::FieldProblem;
 
 /// The settings of a workspace.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     /// The own company: the seller of issued invoices, the buyer of received
@@ -14,6 +14,20 @@ pub struct Settings {
     pub company: Company,
     /// For the DATEV export.
     pub datev: Datev,
+    /// How the numbers of issued invoices look: `{JJJJ}` or `{JJ}` is the
+    /// year, `{MM}` the month, `{NNNN}` the running number with at least that
+    /// many digits. Counting starts again when year or month change.
+    pub invoice_number: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            company: Company::default(),
+            datev: Datev::default(),
+            invoice_number: "RE-{JJJJ}-{NNNN}".into(),
+        }
+    }
 }
 
 /// The own company. Empty strings mean: not entered.
@@ -164,6 +178,10 @@ impl Settings {
                 "datev.fiscal_year_start",
                 "Das Wirtschaftsjahr muss in einem Monat von 1 bis 12 beginnen.",
             );
+        }
+        self.invoice_number = self.invoice_number.trim().to_owned();
+        if let Err(message) = crate::drafts::check_pattern(&self.invoice_number) {
+            bad("invoice_number", message);
         }
         problems
     }

@@ -65,6 +65,8 @@ pub enum Status {
     Booked,
     /// Booked, and its month is handed to the tax adviser and locked.
     Locked,
+    /// Set aside by the owner: kept, but not an invoice to handle.
+    SetAside,
 }
 
 /// Invoice, credit note or cancellation.
@@ -120,13 +122,20 @@ pub struct InvoiceRow {
     pub format: Option<String>,
     /// Where it stands.
     pub status: Status,
+    /// The invoice that cancels this one.
+    pub cancelled_by: Option<InvoiceId>,
+    /// The invoice this one cancels.
+    pub cancels: Option<InvoiceId>,
+    /// While this one waits: the invoice that seems to be the same, from the
+    /// same file or with the same supplier and number.
+    pub duplicate_of: Option<InvoiceId>,
     /// The file name it came with.
     pub file_name: Option<String>,
     /// When it arrived.
     pub received_at: DateTime<Utc>,
 }
 
-/// Which invoices to list; the default lists all.
+/// Which invoices to list; the default lists all but those set aside.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Filter {
@@ -147,7 +156,9 @@ impl Filter {
         let day = r.date.unwrap_or_else(|| r.received_at.date_naive());
         let text = self.text.as_deref().unwrap_or("").trim().to_lowercase();
         self.direction.is_none_or(|d| d == r.direction)
-            && self.status.is_none_or(|s| s == r.status)
+            && self
+                .status
+                .map_or(r.status != Status::SetAside, |s| s == r.status)
             && self.from.is_none_or(|d| d <= day)
             && self.to.is_none_or(|d| day <= d)
             && (text.is_empty()

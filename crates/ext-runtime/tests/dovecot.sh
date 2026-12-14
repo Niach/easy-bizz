@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks the IMAP client against a real Dovecot in a throw-away container:
-# runs the ignored test in tests/imap.rs, then checks that the mailbox is
+# runs the ignored tests in tests/imap.rs and, with --app, of the desktop app
+# (set up, fetch, restart, fetch again), then checks that the mailbox is
 # byte for byte what it was (no flag set, nothing moved). Needs docker,
 # openssl and python3. Everything is synthetic and local.
 set -euo pipefail
@@ -113,6 +114,10 @@ if ! IMAP_TEST_PORT=$port IMAP_TEST_CA=$work/cert.pem \
   cargo test -p ext-runtime --test imap -- --ignored --nocapture; then
   docker logs "$name" 2>&1 | tail -20
   exit 1
+fi
+if [ "${1:-}" = --app ]; then
+  IMAP_TEST_PORT=$port IMAP_TEST_CA=$work/cert.pem \
+    cargo test -p easy-bizz-desktop --test shell -- --ignored --nocapture
 fi
 docker cp "$name:/srv/mail/.B&APw-ro/." "$work/after" >/dev/null
 diff -r "$work/folder/cur" "$work/after/cur"

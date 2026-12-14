@@ -1771,8 +1771,10 @@ version = "0.1.0"
 dependencies = [
  "accounting",
  "chrono",
+ "datev",
  "einvoice",
  "einvoice-validate",
+ "ext-runtime",
  "getrandom 0.4.3",
  "hex",
  "intake",
@@ -1785,6 +1787,8 @@ dependencies = [
  "thiserror 2.0.21",
  "uuid",
  "vault",
+ "zip",
+ "zugferd",
 ]
 
 [[package]]
@@ -1792,9 +1796,13 @@ name = "easy-bizz-desktop"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "dirs 6.0.0",
+ "easy-bizz-app",
+ "einvoice",
  "embed-resource",
  "eui-core",
  "eui-gpui",
+ "futures",
  "gpui-component",
  "gpui-kit-assets",
  "gpui-pre",
@@ -1802,8 +1810,13 @@ dependencies = [
  "gpui-pre-wgpu",
  "indexmap",
  "rust_decimal",
+ "rustls",
  "serde",
  "serde_json",
+ "tempfile",
+ "uuid",
+ "x11rb",
+ "zugferd",
 ]
 
 [[package]]

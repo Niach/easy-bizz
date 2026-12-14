@@ -9,7 +9,8 @@
 //! - Texts for the owner (errors, check results, review reasons) are German
 //!   sentences; the technical original is kept next to them.
 //! - Ports: the workspace key ([`KeyStore`]) and invoices in PDFs
-//!   ([`ZugferdPort`]).
+//!   ([`ZugferdPort`]). Optional extensions reach a mail server through a
+//!   [`mail::MailTransport`] and run in a [`Runner`].
 //!
 //! ```
 //! use easy_bizz_app::{Filter, FixedKeyStore, Imported, Workspace};
@@ -27,8 +28,14 @@
 //! # Ok::<(), easy_bizz_app::Error>(())
 //! ```
 
+mod backup;
+mod bookings;
 mod check;
+mod drafts;
 mod error;
+mod export;
+mod extensions;
+mod issue;
 mod keys;
 mod reading;
 mod reasons;
@@ -39,12 +46,22 @@ pub mod view;
 mod workspace;
 mod zugferd;
 
+pub use crate::zugferd::{BundledZugferd, ZugferdPort};
+pub use accounting::{Period, Side};
+pub use bookings::{
+    AccountInfo, Booking, BookingLine, Details, PostingRow, PostingState, Proposal,
+};
 pub use check::{CheckResult, FindingLevel, FormatProblem, RuleFinding, Verdict};
+pub use drafts::{Customer, Draft, DraftLine, IssueFormat, TaxFree};
 pub use error::{Error, FieldProblem, Result};
+pub use export::{ExportRecord, Month};
+pub use extensions::{
+    Access, Extension, FetchJob, FetchProblem, Fetched, MailAccount, Runner, mail, worker_main,
+};
+pub use issue::Preview;
 pub use keys::{FixedKeyStore, KeyStore, MasterKey, OsKeyStore};
 pub use settings::{Company, Datev, Settings};
 pub use view::{
     Direction, Filter, Imported, InvoiceDetail, InvoiceId, InvoiceKind, InvoiceRow, Reason, Status,
 };
 pub use workspace::{Workspace, warm_up};
-pub use zugferd::{NoZugferd, ZugferdPort};

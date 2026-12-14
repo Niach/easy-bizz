@@ -1,9 +1,11 @@
 use std::path::PathBuf;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+
+use crate::check::CheckResult;
 
 /// Something wrong in what a person entered, by field.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FieldProblem {
     /// The field, as its path in the struct (`company.vat_id`).
     pub field: String,
@@ -22,6 +24,14 @@ impl FieldProblem {
 
 fn list(problems: &[FieldProblem]) -> String {
     let texts: Vec<&str> = problems.iter().map(|p| p.message.as_str()).collect();
+    texts.join(" ")
+}
+
+fn not_issued(check: &CheckResult) -> String {
+    let rules = check.rule_errors().map(|f| f.text.as_str());
+    let format = check.format_errors.iter().map(|f| f.text.as_str());
+    let mut texts: Vec<&str> = format.chain(rules).collect();
+    texts.dedup();
     texts.join(" ")
 }
 
@@ -61,6 +71,10 @@ pub enum Error {
     /// No such invoice.
     #[error("Die Rechnung wurde nicht gefunden.")]
     NoInvoice,
+    /// The invoice was not issued: the check found errors. Nothing was
+    /// archived and no number used.
+    #[error("Die Rechnung wurde nicht ausgestellt. {}", not_issued(.0))]
+    NotIssued(Box<CheckResult>),
     /// Anything the state of the workspace does not allow.
     #[error("{0}")]
     Refused(String),

@@ -1,213 +1,486 @@
 //! Made-up data behind the screens, for screenshots and tests only: it is
-//! not part of the app.
+//! not part of the app. The app core is the real one, over a folder that
+//! goes away with the [`Demo`].
 
-use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::path::PathBuf;
+use std::sync::Arc;
 
-use chrono::NaiveDate;
-use easy_bizz_desktop::backend::{
-    Backend, Check, InvoiceRow, Month, NewInvoice, PostingRow, Result, Settings, UserError,
+use easy_bizz_app::mail::{
+    MailAttachment, MailBatch, MailError, MailMessage, MailRequest, MailTransport, Skipped,
 };
+use easy_bizz_app::{FixedKeyStore, Runner};
+use easy_bizz_desktop::app::{App, Places};
+use easy_bizz_desktop::backend::{
+    Backend, Booking, Company, Customer, Draft, DraftLine, Filter, InvoiceId, MailAccount,
+};
+use rust_decimal::{Decimal, RoundingStrategy};
+use tempfile::TempDir;
 
 pub struct Demo {
-    invoices: Mutex<Vec<InvoiceRow>>,
-    settings: Mutex<Settings>,
+    pub app: Arc<App>,
+    /// For files the demo takes in and gives out.
+    pub folder: TempDir,
 }
 
-fn day(text: &str) -> NaiveDate {
-    text.parse().expect("a date")
+fn decimal(text: &str) -> Decimal {
+    text.parse().expect("a number")
 }
 
-fn invoice(line: (&str, &str, &str, &str, Option<&str>, Check)) -> InvoiceRow {
-    let (party, number, date, due, total, check) = line;
-    InvoiceRow {
-        id: number.into(),
-        party: party.into(),
-        number: number.into(),
-        date: Some(day(date)),
-        due: (!due.is_empty()).then(|| day(due)),
-        total: total.map(|t| t.parse().expect("an amount")),
-        check,
+pub fn company() -> Company {
+    Company {
+        name: "Blumen Beispiel".into(),
+        street: "Musterweg 1".into(),
+        post_code: "10115".into(),
+        city: "Berlin".into(),
+        vat_id: "DE123456789".into(),
+        iban: "DE02120300000000202051".into(),
+        contact_name: "Laden".into(),
+        phone: "030 1234567".into(),
+        email: "laden@example.org".into(),
+        ..Company::default()
+    }
+}
+
+fn line(name: &str, quantity: &str, unit: &str, price: &str, rate: u32) -> DraftLine {
+    DraftLine {
+        name: name.into(),
+        quantity: decimal(quantity),
+        unit: unit.into(),
+        price: decimal(price),
+        vat_rate: rate.into(),
+        ..DraftLine::default()
+    }
+}
+
+/// An invoice of a supplier, as XRechnung.
+pub struct Received<'a> {
+    pub seller: &'a str,
+    pub number: &'a str,
+    pub date: &'a str,
+    pub due: &'a str,
+    pub rate: u32,
+    /// What, how many, the price of one.
+    pub lines: &'a [(&'a str, &'a str, &'a str)],
+}
+
+impl Received<'_> {
+    pub fn xml(&self) -> String {
+        let cents = |d: Decimal| {
+            let mut d = d.round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero);
+            d.rescale(2);
+            d
+        };
+        let own = company();
+        let mut net = Decimal::ZERO;
+        let mut lines = String::new();
+        for (i, (name, quantity, price)) in self.lines.iter().enumerate() {
+            let total = cents(decimal(quantity) * decimal(price));
+            net += total;
+            lines += &format!(
+                r#"<cac:InvoiceLine><cbc:ID>{id}</cbc:ID><cbc:InvoicedQuantity unitCode="C62">{quantity}</cbc:InvoicedQuantity><cbc:LineExtensionAmount currencyID="EUR">{total}</cbc:LineExtensionAmount><cac:Item><cbc:Name>{name}</cbc:Name><cac:ClassifiedTaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>{rate}</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:ClassifiedTaxCategory></cac:Item><cac:Price><cbc:PriceAmount currencyID="EUR">{price}</cbc:PriceAmount></cac:Price></cac:InvoiceLine>"#,
+                id = i + 1,
+                rate = self.rate,
+            );
+        }
+        let vat = cents(net * Decimal::from(self.rate) / Decimal::from(100));
+        let gross = net + vat;
+        let Received {
+            seller,
+            number,
+            date,
+            due,
+            rate,
+            ..
+        } = self;
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+<cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0</cbc:CustomizationID>
+<cbc:ProfileID>urn:fdc:peppol.eu:2017:poacc:billing:01:1.0</cbc:ProfileID>
+<cbc:ID>{number}</cbc:ID><cbc:IssueDate>{date}</cbc:IssueDate><cbc:DueDate>{due}</cbc:DueDate>
+<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode><cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode><cbc:BuyerReference>Laden</cbc:BuyerReference>
+<cac:AccountingSupplierParty><cac:Party><cbc:EndpointID schemeID="EM">rechnung@example.com</cbc:EndpointID>
+<cac:PostalAddress><cbc:StreetName>Beispielallee 20</cbc:StreetName><cbc:CityName>Musterstadt</cbc:CityName><cbc:PostalZone>12345</cbc:PostalZone><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country></cac:PostalAddress>
+<cac:PartyTaxScheme><cbc:CompanyID>DE111111125</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>
+<cac:PartyLegalEntity><cbc:RegistrationName>{seller}</cbc:RegistrationName></cac:PartyLegalEntity>
+<cac:Contact><cbc:Name>Kundendienst</cbc:Name><cbc:Telephone>0800 1234567</cbc:Telephone><cbc:ElectronicMail>rechnung@example.com</cbc:ElectronicMail></cac:Contact></cac:Party></cac:AccountingSupplierParty>
+<cac:AccountingCustomerParty><cac:Party><cbc:EndpointID schemeID="EM">{own_email}</cbc:EndpointID>
+<cac:PostalAddress><cbc:StreetName>{own_street}</cbc:StreetName><cbc:CityName>{own_city}</cbc:CityName><cbc:PostalZone>{own_post_code}</cbc:PostalZone><cac:Country><cbc:IdentificationCode>DE</cbc:IdentificationCode></cac:Country></cac:PostalAddress>
+<cac:PartyTaxScheme><cbc:CompanyID>{own_vat_id}</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>
+<cac:PartyLegalEntity><cbc:RegistrationName>{own_name}</cbc:RegistrationName></cac:PartyLegalEntity></cac:Party></cac:AccountingCustomerParty>
+<cac:Delivery><cbc:ActualDeliveryDate>{date}</cbc:ActualDeliveryDate></cac:Delivery>
+<cac:PaymentMeans><cbc:PaymentMeansCode>58</cbc:PaymentMeansCode><cac:PayeeFinancialAccount><cbc:ID>DE75512108001245126199</cbc:ID></cac:PayeeFinancialAccount></cac:PaymentMeans>
+<cac:TaxTotal><cbc:TaxAmount currencyID="EUR">{vat}</cbc:TaxAmount><cac:TaxSubtotal><cbc:TaxableAmount currencyID="EUR">{net}</cbc:TaxableAmount><cbc:TaxAmount currencyID="EUR">{vat}</cbc:TaxAmount><cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>{rate}</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal></cac:TaxTotal>
+<cac:LegalMonetaryTotal><cbc:LineExtensionAmount currencyID="EUR">{net}</cbc:LineExtensionAmount><cbc:TaxExclusiveAmount currencyID="EUR">{net}</cbc:TaxExclusiveAmount><cbc:TaxInclusiveAmount currencyID="EUR">{gross}</cbc:TaxInclusiveAmount><cbc:PayableAmount currencyID="EUR">{gross}</cbc:PayableAmount></cac:LegalMonetaryTotal>
+{lines}
+</Invoice>"#,
+            own_name = own.name,
+            own_street = own.street,
+            own_city = own.city,
+            own_post_code = own.post_code,
+            own_vat_id = own.vat_id,
+            own_email = own.email,
+        )
+    }
+}
+
+/// A PDF without an invoice inside: an empty page.
+pub fn plain_pdf() -> Vec<u8> {
+    let objects = [
+        "<</Type/Catalog/Pages 2 0 R>>",
+        "<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        "<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>",
+    ];
+    let mut pdf = String::from("%PDF-1.7\n");
+    let mut offsets = Vec::new();
+    for (i, object) in objects.iter().enumerate() {
+        offsets.push(pdf.len());
+        pdf += &format!("{} 0 obj\n{object}\nendobj\n", i + 1);
+    }
+    let start = pdf.len();
+    pdf += "xref\n0 4\n0000000000 65535 f \n";
+    for offset in offsets {
+        pdf += &format!("{offset:010} 00000 n \n");
+    }
+    pdf += &format!("trailer\n<</Size 4/Root 1 0 R>>\nstartxref\n{start}\n%%EOF\n");
+    pdf.into_bytes()
+}
+
+pub fn customer(name: &str, street: &str, post_code: &str, city: &str) -> Customer {
+    Customer {
+        name: name.into(),
+        street: street.into(),
+        post_code: post_code.into(),
+        city: city.into(),
+        ..Customer::default()
+    }
+}
+
+fn mailed(number: &str, price: &str) -> String {
+    let invoice = Received {
+        seller: "Kaffeerösterei Beispiel",
+        number,
+        date: "2026-11-30",
+        due: "2026-12-14",
+        rate: 7,
+        lines: &[("Röstkaffee, 1 kg", "6", price)],
+    };
+    invoice.xml()
+}
+
+/// A mail server that knows one password and holds three mails.
+pub struct Mailbox;
+
+#[allow(dead_code)]
+pub const LONG_NUMBER: &str = "2026/NIEDERLASSUNG-NORD/0000000123456789-ABCDEF-KORREKTUR-2";
+
+/// What [`Mailbox`] lets in.
+pub const PASSWORD: &str = "geheim";
+
+impl MailTransport for Mailbox {
+    fn fetch(&mut self, request: &MailRequest) -> Result<MailBatch, MailError> {
+        if request.password != PASSWORD {
+            return Err(MailError(format!(
+                "{} refused the login: [AUTHENTICATIONFAILED] Invalid credentials",
+                request.host
+            )));
+        }
+        let attachment = |filename: &str, content| MailAttachment {
+            filename: filename.into(),
+            media_type: "application/xml",
+            content,
+        };
+        let invoice = |number: &str, price: &str| {
+            let xml = mailed(number, price);
+            attachment(&format!("{number}.xml"), Ok(xml.into_bytes()))
+        };
+        let messages = [
+            ("Ihre Rechnung K-2291", invoice("K-2291", "18.90")),
+            ("Ihre Rechnung K-2304", invoice("K-2304", "19.40")),
+            ("Baupläne", attachment("plaene.pdf", Err(Skipped::TooLarge))),
+        ];
+        let after = request.after.map_or(0, |p| p.uid);
+        let messages: Vec<MailMessage> = (1..)
+            .zip(messages)
+            .filter(|(uid, _)| *uid > after)
+            .map(|(uid, (subject, attachment))| MailMessage {
+                uid,
+                subject: subject.into(),
+                date: Some("2026-11-30T09:12:00+01:00".into()),
+                skipped: None,
+                attachments: vec![attachment],
+            })
+            .collect();
+        Ok(MailBatch {
+            uid_validity: 1,
+            last_uid: 3,
+            pending: 0,
+            messages,
+        })
     }
 }
 
 impl Demo {
-    pub fn new() -> Self {
-        let invoices = [
-            (
-                "Stadtwerke Musterstadt",
-                "2027-004812",
-                "2027-01-28",
-                "2027-02-11",
-                Some("1273.82"),
-                Check::Notes,
-            ),
-            (
-                "Bürobedarf Beispiel KG",
-                "RE-88123",
-                "2027-01-27",
-                "2027-02-10",
-                Some("342.17"),
-                Check::Valid,
-            ),
-            (
-                "Telefon und Netz AG",
-                "9000 1234 5678",
-                "2027-01-26",
-                "2027-02-09",
-                Some("89.90"),
-                Check::Valid,
-            ),
-            (
-                "Malerbetrieb Muster",
-                "R-2027-017",
-                "2027-01-23",
-                "2027-02-06",
-                Some("2150.00"),
-                Check::Invalid,
-            ),
-            (
-                "Onlinehandel Beispiel",
-                "DE7Q1-2027",
-                "2027-01-19",
-                "",
-                None,
-                Check::NoData,
-            ),
-        ];
+    /// Nothing set up yet.
+    pub fn fresh() -> Self {
+        Demo::over(tempfile::tempdir().expect("a temporary folder"))
+    }
+
+    /// The same data after the app was closed and started again.
+    #[allow(dead_code)]
+    pub fn reopened(self) -> Self {
+        drop(self.app);
+        Demo::over(self.folder)
+    }
+
+    fn over(folder: TempDir) -> Self {
+        let places = Places::inside(folder.path());
+        let app = App::new(places, Box::new(FixedKeyStore::new([7; 32])))
+            .with_outside(Runner::InProcess, Box::new(Mailbox));
         Demo {
-            invoices: Mutex::new(invoices.into_iter().map(invoice).collect()),
-            settings: Mutex::new(Settings {
-                company: "Muster GmbH".into(),
-                vat_id: "DE123456789".into(),
-                iban: "DE02 1203 0000 0000 2020 51".into(),
-                advisor_number: "1001".into(),
-                client_number: "456".into(),
-            }),
+            app: Arc::new(app),
+            folder,
         }
     }
 
-    /// A fresh installation.
+    /// Set up, without any invoice.
     pub fn empty() -> Self {
-        Demo {
-            invoices: Mutex::default(),
-            settings: Mutex::default(),
-        }
-    }
-}
-
-impl Backend for Demo {
-    fn invoices(&self) -> Result<Vec<InvoiceRow>> {
-        Ok(self.invoices.lock().unwrap().clone())
+        let demo = Demo::fresh();
+        demo.app.create(&company()).expect("set up");
+        demo
     }
 
-    /// Takes XML and PDF files, refuses the rest.
-    fn import(&self, files: &[PathBuf]) -> Result<usize> {
-        let mut invoices = self.invoices.lock().unwrap();
-        for file in files {
-            let name = file.file_name().unwrap_or_default().to_string_lossy();
-            if !name.ends_with(".xml") && !name.ends_with(".pdf") {
-                return Err(
-                    UserError::new(format!("„{name}“ konnte nicht importiert werden."))
-                        .detail("Unterstützt werden XRechnung (XML), ZUGFeRD und PDF."),
-                );
-            }
-            invoices.insert(
-                0,
-                InvoiceRow {
-                    id: name.to_string(),
-                    party: "Neuer Absender".into(),
-                    number: name.to_string(),
-                    date: Some(day("2027-01-29")),
-                    due: None,
-                    total: None,
-                    check: Check::Valid,
+    /// Writes a file to import.
+    pub fn file(&self, name: &str, content: impl AsRef<[u8]>) -> PathBuf {
+        let file = self.folder.path().join(name);
+        std::fs::write(&file, content).expect("write the file");
+        file
+    }
+
+    /// Fetches invoices from [`Mailbox`].
+    #[allow(dead_code)]
+    pub fn add_mailbox(&self, password: &str) {
+        let id = &self.app.extensions().expect("the extensions")[0].id;
+        self.app.add_extension(id).expect("add it");
+        let account = MailAccount {
+            server: "imap.example.org".into(),
+            folder: "INBOX".into(),
+            username: "laden@example.org".into(),
+        };
+        self.app
+            .set_mail_account(id, &account, password)
+            .expect("set it up");
+        self.app.fetch(id).expect("fetch");
+    }
+
+    /// Invoices by mail, and one of them once more in another file. Gives
+    /// back the copy.
+    #[allow(dead_code)]
+    pub fn take_in_twice(&self) -> InvoiceId {
+        self.add_mailbox(PASSWORD);
+        let again = mailed("K-2291", "18.90") + "\n";
+        self.take(self.file("Rechnung K-2291.xml", again));
+        let all = self.app.invoices(&Filter::default()).expect("the invoices");
+        let copy = all.iter().find(|r| r.duplicate_of.is_some());
+        copy.expect("a copy").id
+    }
+
+    pub fn issue(&self, draft: Draft) -> InvoiceId {
+        let id = self.app.save_draft(&draft).expect("save the draft");
+        self.app.issue(id).expect("issue the invoice")
+    }
+
+    /// A shop with a few weeks of business.
+    pub fn new() -> Self {
+        let demo = Demo::empty();
+        let app = &demo.app;
+        let mut settings = app.settings().expect("settings");
+        settings.datev.consultant = Some(1001);
+        settings.datev.client = Some(456);
+        app.save_settings(&settings).expect("save settings");
+
+        let cafe = customer("Café Sonnenschein", "Hauptstraße 8", "10117", "Berlin");
+        let hotel = customer("Hotel am Park GmbH", "Parkallee 3", "14467", "Potsdam");
+        let draft = |customer: &Customer, date: &str, lines: Vec<DraftLine>| Draft {
+            customer: customer.clone(),
+            date: date.parse().ok(),
+            delivery_date: date.parse().ok(),
+            payment_days: Some(14),
+            lines,
+            ..Draft::default()
+        };
+        demo.issue(draft(
+            &cafe,
+            "2026-10-12",
+            vec![line("Tischgesteck", "12", "C62", "9.50", 7)],
+        ));
+        demo.take_in(
+            "strom-oktober.xml",
+            Received {
+                seller: "Stadtwerke Musterstadt",
+                number: "2026-003977",
+                date: "2026-10-28",
+                due: "2026-11-11",
+                rate: 19,
+                lines: &[("Strom Oktober", "1", "198.40")],
+            },
+        );
+        let wrong = demo.issue(draft(
+            &hotel,
+            "2026-11-06",
+            vec![line("Dekoration Empfang", "1", "LS", "480.00", 19)],
+        ));
+        app.cancel(wrong).expect("cancel it");
+        demo.issue(draft(
+            &hotel,
+            "2026-11-09",
+            vec![
+                line(
+                    "Dekoration Empfang und Frühstücksraum",
+                    "1",
+                    "LS",
+                    "520.00",
+                    19,
+                ),
+                line("Schnittblumen", "40", "C62", "2.80", 7),
+                line("Aufbau vor Ort", "3.5", "HUR", "48.00", 19),
+            ],
+        ));
+        demo.take_in(
+            "netz.xml",
+            Received {
+                seller: "Telefon und Netz AG",
+                number: "9000 1234 5678",
+                date: "2026-11-16",
+                due: "2026-11-30",
+                rate: 19,
+                lines: &[("Telefon und Internet November", "1", "75.55")],
+            },
+        );
+        demo.take_in(
+            "RE-88123.xml",
+            Received {
+                seller: "Bürobedarf Beispiel KG",
+                number: "RE-88123",
+                date: "2026-11-19",
+                due: "2026-12-03",
+                rate: 19,
+                lines: &[
+                    ("Kopierpapier A4, 2.500 Blatt", "4", "23.90"),
+                    ("Kassenrollen 80 mm, 50 Stück", "2", "41.50"),
+                    ("Etiketten", "6", "7.25"),
+                ],
+            },
+        );
+        // A sum that does not add up: a valid e-invoice with remarks.
+        let sloppy = Received {
+            seller: "Malerbetrieb Muster",
+            number: "R-2026-017",
+            date: "2026-11-23",
+            due: "2026-12-07",
+            rate: 19,
+            lines: &[("Anstrich Verkaufsraum", "1", "1806.72")],
+        };
+        let sloppy = sloppy.xml().replace(
+            r#"<cbc:Telephone>0800 1234567</cbc:Telephone>"#,
+            r#"<cbc:Telephone>auf Anfrage</cbc:Telephone>"#,
+        );
+        let sloppy = sloppy.replace("<cbc:BuyerReference>Laden</cbc:BuyerReference>", "");
+        demo.take(demo.file("R-2026-017.xml", sloppy));
+        demo.take(demo.file("Kassenbon Großmarkt.pdf", plain_pdf()));
+        demo.take_in(
+            "strom-november.xml",
+            Received {
+                seller: "Stadtwerke Musterstadt",
+                number: "2026-004812",
+                date: "2026-11-28",
+                due: "2026-12-12",
+                rate: 19,
+                lines: &[
+                    ("Strom November", "1", "211.30"),
+                    ("Grundpreis", "1", "14.90"),
+                ],
+            },
+        );
+        app.save_draft(&Draft {
+            date: None,
+            ..draft(
+                &cafe,
+                "2026-12-01",
+                vec![
+                    line("Adventskranz", "6", "C62", "34.00", 7),
+                    line("Lieferung", "1", "LS", "15.00", 19),
+                ],
+            )
+        })
+        .expect("save the draft");
+        demo
+    }
+
+    /// Books an invoice the way the app proposes.
+    #[allow(dead_code)]
+    pub fn book_proposed(&self, number: &str) {
+        let id = self.find(number);
+        let proposal = self.app.proposal(id).expect("a proposal");
+        let booking = Booking {
+            date: Some(proposal.date),
+            lines: proposal.lines,
+            ..Booking::default()
+        };
+        self.app.book(id, &booking).expect("book it");
+    }
+
+    /// More than fits on the screen, and names longer than usual.
+    #[allow(dead_code)]
+    pub fn take_in_many(&self) {
+        for i in 1..=60 {
+            let number = format!("S-{i:03}");
+            self.take_in(
+                &format!("{number}.xml"),
+                Received {
+                    seller: "Obst und Gemüse Beispiel",
+                    number: &number,
+                    date: &format!("2026-11-{:02}", i % 28 + 1),
+                    due: "2026-12-31",
+                    rate: 7,
+                    lines: &[("Ware", "1", "21.45")],
                 },
             );
         }
-        Ok(files.len())
-    }
-
-    fn create_invoice(&self, new: &NewInvoice) -> Result<String> {
-        let number = "RE-2027-001".to_string();
-        self.invoices.lock().unwrap().insert(
-            0,
-            InvoiceRow {
-                id: number.clone(),
-                party: new.customer.clone(),
-                number: number.clone(),
-                date: Some(new.date),
-                due: None,
-                total: Some(new.net),
-                check: Check::Valid,
+        self.take_in(
+            "lang.xml",
+            Received {
+                seller: "Erste Musterstädter Großhandelsgesellschaft für Floristikbedarf, Gartenbau und Dekoration mbH und Co. KG",
+                number: LONG_NUMBER,
+                date: "2026-11-29",
+                due: "2026-12-29",
+                rate: 19,
+                lines: &[
+                    (
+                        "Steckschaum für Frischblumen, Ziegelform, 23 x 11 x 8 cm, Karton mit 20 Stück, Farbe grün, für Gestecke und Kränze in jeder Größe, lebensmittelecht und biologisch abbaubar",
+                        "12500",
+                        "1234.5678",
+                    ),
+                    ("Donaudampfschifffahrtsgesellschaftskapitänsmützenhalterung", "1", "0.01"),
+                ],
             },
         );
-        Ok(number)
     }
 
-    fn months(&self) -> Result<Vec<String>> {
-        if self.invoices.lock().unwrap().is_empty() {
-            return Ok(Vec::new());
-        }
-        Ok(vec!["2027-01".into(), "2026-12".into()])
+    fn take(&self, file: PathBuf) {
+        self.app.import(&[file]).expect("import the file");
     }
 
-    fn month(&self, id: &str) -> Result<Month> {
-        let lines: &[(&str, &str, &str, &str, &str)] = if id == "2027-01" {
-            &[
-                (
-                    "2027-01-28",
-                    "Stadtwerke Musterstadt, Strom",
-                    "6325",
-                    "70001",
-                    "1273.82",
-                ),
-                (
-                    "2027-01-27",
-                    "Bürobedarf Beispiel KG",
-                    "4930",
-                    "70002",
-                    "342.17",
-                ),
-                (
-                    "2027-01-26",
-                    "Telefon und Netz AG",
-                    "4920",
-                    "70003",
-                    "89.90",
-                ),
-                ("2027-01-25", "Tageseinnahmen", "1000", "8400", "1846.50"),
-            ]
-        } else {
-            &[("2026-12-30", "Tageseinnahmen", "1000", "8400", "2210.00")]
-        };
-        let postings = lines.iter().map(|(date, text, account, contra, amount)| {
-            let (text, amount) = (text.to_string(), amount.parse().expect("an amount"));
-            PostingRow {
-                id: format!("{date} {account}"),
-                date: day(date),
-                text,
-                account: account.to_string(),
-                contra_account: contra.to_string(),
-                amount,
-            }
+    fn take_in(&self, name: &str, invoice: Received) {
+        self.take(self.file(name, invoice.xml()));
+    }
+
+    #[allow(dead_code)]
+    pub fn find(&self, number: &str) -> InvoiceId {
+        let all = self.app.invoices(&Filter::default()).expect("the invoices");
+        let found = all.iter().find(|r| {
+            r.number.as_deref() == Some(number) || r.file_name.as_deref() == Some(number)
         });
-        Ok(Month {
-            id: id.into(),
-            postings: postings.collect(),
-        })
-    }
-
-    fn export_datev(&self, month: &str, folder: &Path) -> Result<PathBuf> {
-        Ok(folder.join(format!("DATEV_{month}.zip")))
-    }
-
-    fn settings(&self) -> Result<Settings> {
-        Ok(self.settings.lock().unwrap().clone())
-    }
-
-    fn save_settings(&self, settings: &Settings) -> Result<()> {
-        *self.settings.lock().unwrap() = settings.clone();
-        Ok(())
+        found.unwrap_or_else(|| panic!("no {number}")).id
     }
 }

@@ -11,8 +11,10 @@ authors.workspace = true
 [dependencies]
 accounting = { path = "../accounting", features = ["intake"] }
 chrono = { version = "0.4.45", default-features = false, features = ["std", "clock", "serde"] }
+datev = { path = "../datev" }
 einvoice = { path = "../einvoice" }
 einvoice-validate = { path = "../einvoice-validate" }
+ext-runtime = { path = "../ext-runtime" }
 getrandom = "0.4.3"
 hex = "0.4.3"
 intake = { path = "../intake" }
@@ -26,6 +28,8 @@ serde_json = "1"
 thiserror = "2.0.21"
 uuid = { version = "1.29.3", features = ["v4", "serde"] }
 vault = { path = "../vault" }
+zip = { version = "9", default-features = false }
+zugferd = { path = "../zugferd" }
 
 [dev-dependencies]
 tempfile = "3.27.0"

@@ -1,15 +1,88 @@
 $/busy = false
 $/state = ""
+$/wanted = ""
 $/month = ""
+$/month_name = ""
 $/months = []
+$/open = []
 $/rows = []
+$/booked = false
+$/nothing = false
+$/closed = ""
+$/returning = false
+$/asking = false
+$/exporting = false
+$/refused = ""
+$/accounts = []
+$/asked = {}
+$/form = {lines: [], remember: false, details: {}}
+$/problems = {}
 title = Heading(text="Buchhaltung", level="h2")
-month = Select(name="month", value=$/month, options=$/months, style={width: 200}, visible=eq(a=$/state, b="liste"), on={change: Event("monat", {month: $/month})})
-export = Button(label="DATEV-Export speichern", icon="ui-download", disabled=$/busy, visible=eq(a=$/state, b="liste"), on={press: Event("exportieren", {month: $/month})})
-tools = Stack(direction="horizontal", gap="sm", align="center", children=[month, export])
+month = Select(name="month", value=$/month, options=$/months, popupMinWidth=200, on={change: Event("monat")})
+month_box = Stack(style={width: 200}, children=[month])
+export = Button(label="DATEV-Export", disabled=$/busy, visible=eq(a=$/closed, b=""), on={press: Event("export-pruefen")})
+export_again = Button(label="Erneut exportieren", disabled=$/busy, visible=required(value=$/closed), on={press: Event("exportieren")})
+tools = Stack(direction="horizontal", gap="sm", align="center", visible=eq(a=$/state, b="liste"), children=[month_box, export, export_again])
 head = Stack(direction="horizontal", justify="between", align="center", style={minHeight: 40}, children=[title, tools])
-list = Table(columns=[{key: "date", label: "Datum", type: "date", width: 130}, {key: "text", label: "Beschreibung", truncate: true}, {key: "account", label: "Konto", width: 110}, {key: "contra", label: "Gegenkonto", width: 130}, {key: "amount", label: "Betrag", type: "currency", currency: "EUR", align: "end", width: 140}], rows=$/rows, rowKey="id", emptyText="Keine Buchungen in diesem Monat")
-list_card = Card(padded=false, children=[list], visible=eq(a=$/state, b="liste"))
-empty = EmptyState(icon="ui-docs", title="Noch keine Buchungen", description="Buchungen entstehen aus den importierten und erstellten Rechnungen.")
-empty_card = Card(children=[empty], visible=eq(a=$/state, b="leer"))
-root = Stack(gap="xl", children=[head, list_card, empty_card])
+closed_icon = Icon(name="lock", size="sm", tone="neutral")
+closed_text = Text(text=$/closed, variant="muted")
+closed = Stack(direction="horizontal", gap="sm", align="center", children=[closed_icon, closed_text], visible=required(value=$/closed))
+open_head = Heading(text="Zu klären", level="h4")
+open_party = Text(text=$party, variant="label", lines=1)
+open_reason = Text(text=$reason, variant="muted")
+open_words = Stack(gap="none", children=[open_party, open_reason], style={flexGrow: 1, flexShrink: 1, minWidth: 0})
+open_total = Text(text=$total, style={flexShrink: 0})
+open_press = Button(label="Klären", variant="outline", size="sm", on={press: Event("klaeren", {id: $id})})
+open_row = Stack(direction="horizontal", gap="lg", align="center", children=[open_words, open_total, open_press], style={paddingVertical: "$spacing.md", paddingHorizontal: "$spacing.lg"})
+open_list = List(divided=true, gap="none", children=_template($/open, open_row, key="id"))
+open_card = Card(padded=false, children=[open_list])
+open = Stack(gap="md", children=[open_head, open_card], visible=lt(a=0, b=len(value=$/open)))
+booked_head = Heading(text="Gebucht", level="h4", visible=lt(a=0, b=len(value=$/open)))
+account_name = Text(text=$account, truncate="end")
+posting_state = Text(text=$state, variant="caption", visible=required(value=$state), style={color: "$color.mutedForeground"})
+posting = Stack(gap="none", style={minWidth: 0, paddingVertical: 6}, children=[account_name, posting_state])
+list = Table(columns=[{key: "date", label: "Datum", type: "date", width: 104}, {key: "party", label: "Name", truncate: true}, {key: "number", label: "Rechnung", width: 140, truncate: true}, {key: "account", label: "Konto", type: "slot", slot: "posting"}, {key: "total", label: "Betrag", align: "end", width: 144}], rows=$/rows, rowKey="id", slots={posting: posting}, emptyText="Noch nichts gebucht", on={rowPress: Event("klaeren", {id: $document})})
+list_card = Card(padded=false, style={paddingHorizontal: 8}, children=[list])
+booked = Stack(gap="md", children=[booked_head, list_card])
+filled = Stack(gap="xl", children=[closed, open, booked], visible=eq(a=$/state, b="liste"))
+empty_text = Text(text="Importieren Sie unter „Rechnungen“ eine Rechnung oder stellen Sie eine neue aus.", align="center")
+empty_stack = Stack(gap="lg", align="center", style={paddingVertical: 72}, children=[empty_text])
+empty_card = Card(children=[empty_stack], visible=eq(a=$/state, b="leer"))
+asked_party = Text(text=$/asked/party, variant="label")
+asked_line = Text(text=$/asked/line, variant="muted")
+asked_names = Stack(gap="none", children=[asked_party, asked_line], style={flexGrow: 1, flexShrink: 1, minWidth: 0})
+
+reason = Text(text=$text)
+reasons = Stack(gap="xs", children=_template($/asked/reasons, reason), visible=lt(a=0, b=len(value=$/asked/reasons)))
+partner = Input(name="partner", label="Lieferant", value=$/form/details/partner)
+number = Input(name="number", label="Rechnungsnummer", value=$/form/details/number)
+details_date = DatePicker(name="date", label="Rechnungsdatum", value=$/form/details/date)
+net = Input(name="net", label="Netto in €", placeholder="0,00", value=$/form/details/net)
+vat = Input(name="vat", label="Umsatzsteuer in €", placeholder="0,00", value=$/form/details/vat)
+details_one = FieldGroup(children=[number, details_date])
+details_two = FieldGroup(children=[net, vat])
+details = Stack(gap="md", children=[partner, details_one, details_two], visible=$/asked/incomplete)
+line_label = Text(text=$label, variant="muted", visible=required(value=$label))
+account = Select(name="account", label="Konto", value=$account, options=$/accounts, searchable=true, placeholder="Konto suchen", searchPlaceholder="Name oder Nummer", emptyText="Kein Konto gefunden")
+rate = Select(name="rate", label="Umsatzsteuer", value=$rate, options=[{value: "19", label: "19 %"}, {value: "7", label: "7 %"}, {value: "0", label: "0 %"}], visible=$/asked/free)
+booking_line = Stack(gap="sm", children=[line_label, account, rate])
+booking_lines = Stack(gap="md", children=_template($/form/lines, booking_line), visible=not(value=$/asked/incomplete))
+remember = Checkbox(name="remember", label="Künftig immer so buchen", checked=$/form/remember, visible=not(value=$/asked/incomplete))
+refused = Text(text=$/refused, tone="danger", visible=required(value=$/refused))
+form = Stack(gap="lg", children=[asked_names, reasons, details, booking_lines, remember, refused])
+skip = Button(label="Beiseitelegen", variant="ghost", disabled=$/busy, visible=not(value=or(values=[$/asked/booked, $/asked/aside, $/asked/copy])), on={press: Event("ablegen")})
+skip_copy = Button(label="Beiseitelegen", disabled=$/busy, visible=$/asked/prefer_skip, on={press: Event("ablegen")})
+next = Button(label="Weiter", disabled=$/busy, visible=and(values=[$/asked/incomplete, not(value=$/asked/prefer_skip)]), on={press: Event("angaben")})
+next_copy = Button(label="Weiter", variant="outline", disabled=$/busy, visible=and(values=[$/asked/incomplete, $/asked/prefer_skip]), on={press: Event("angaben")})
+book = Button(label=cond(if=$/asked/copy, then="Trotzdem buchen", else="Buchen"), disabled=$/busy, visible=not(value=or(values=[$/asked/incomplete, $/asked/prefer_skip])), on={press: Event("buchen")})
+book_copy = Button(label="Trotzdem buchen", variant="outline", disabled=$/busy, visible=and(values=[$/asked/prefer_skip, not(value=$/asked/incomplete)]), on={press: Event("buchen")})
+look = Button(label="Ansehen", variant="outline", disabled=$/busy, on={press: Event("ansehen")})
+form_go = Stack(direction="horizontal", gap="sm", children=[skip, next, next_copy, book, book_copy, skip_copy])
+form_actions = Stack(direction="horizontal", gap="sm", justify="between", style={width: "100%"}, children=[look, form_go])
+ask = Dialog(title="Buchung", open=$/asking, children=[form], slots={footer: form_actions})
+export_text = Text(text=concat(values=["Mit dem DATEV-Export schließen Sie ", $/month_name, " ab. Spätere Änderungen werden im nächsten Monat gebucht."]))
+export_no = Button(label="Abbrechen", variant="outline", on={press: set(path="/exporting", value=false)})
+export_yes = Button(label="Ordner wählen", disabled=$/busy, on={press: Event("exportieren")})
+export_actions = Stack(direction="horizontal", gap="sm", justify="end", children=[export_no, export_yes])
+export_ask = Dialog(title="Monat abschließen?", open=$/exporting, children=[export_text], slots={footer: export_actions})
+root = Stack(gap="xl", children=[head, filled, empty_card, ask, export_ask])

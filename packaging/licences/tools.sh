@@ -24,6 +24,7 @@ licence_tool() {
   [ "$triple" = x86_64-pc-windows-msvc ] && exe="$tool.exe"
   fetch "https://github.com/EmbarkStudios/$tool/releases/download/$version/$name.tar.gz" \
     "$sha" "$WORK/tools/$name.tar.gz"
-  [ -x "$WORK/tools/$name/$exe" ] || tar -xzf "$WORK/tools/$name.tar.gz" -C "$WORK/tools"
+  # Read from stdin: Git Bash's tar takes the "D:" of a Windows path for a host.
+  [ -x "$WORK/tools/$name/$exe" ] || tar -xzf - -C "$WORK/tools" < "$WORK/tools/$name.tar.gz" || return 1
   echo "$WORK/tools/$name/$exe"
 }

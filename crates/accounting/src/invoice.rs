@@ -46,6 +46,29 @@ struct RateLine {
     tax: Decimal,
 }
 
+/// The EU without Germany.
+const EU: [&str; 26] = [
+    "AT", "BE", "BG", "CY", "CZ", "DK", "EE", "ES", "FI", "FR", "GR", "HR", "HU", "IE", "IT", "LT",
+    "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK",
+];
+
+/// The automatic account for a VAT category without VAT on the invoice: a
+/// draft for the review, as the case (goods, services, 7 %) is not certain.
+fn special_account(category: &str, direction: Direction, invoice: &Invoice) -> Option<u32> {
+    let seller = invoice.seller.address.as_ref();
+    let country = seller.map_or("DE", |a| a.country_code.as_str());
+    Some(match (category, direction) {
+        ("K", Direction::Outgoing) => 8125,
+        ("G", Direction::Outgoing) => 8120,
+        ("AE", Direction::Outgoing) => 8337,
+        ("K", Direction::Incoming) => 3425,
+        ("AE", Direction::Incoming) if country == "DE" => 3120,
+        ("AE", Direction::Incoming) if EU.contains(&country) => 3123,
+        ("AE", Direction::Incoming) => 3125,
+        _ => return None,
+    })
+}
+
 /// Proposes the postings for `invoice`, read from the vault document
 /// `source_document`. Assigns the party a personal account in `parties` if
 /// it has none yet.
@@ -122,8 +145,16 @@ pub fn propose(
         match category {
             "S" if !rate.is_zero() => {}
             "Z" | "E" if rate.is_zero() => {
-                // Tax-free: only sure when a supplier rule names the account.
-                if !matches!(supplier_rule, Some(SupplierAccount::Account(_))) {
+                // Tax-free: only sure when a rule names the account.
+                let sure = match direction {
+                    Direction::Incoming => {
+                        matches!(supplier_rule, Some(SupplierAccount::Account(_)))
+                    }
+                    Direction::Outgoing => {
+                        category == "E" && rules.small_business_revenue.is_some()
+                    }
+                };
+                if !sure {
                     reasons.push(ReviewReason::TaxFree {
                         category: category.to_owned(),
                         reason: vb.exemption_reason.clone(),
@@ -188,10 +219,18 @@ pub fn propose(
         if rounded != gross {
             reasons.push(ReviewReason::Precision { amount: gross });
         }
+        let special = match line.categories.as_slice() {
+            [c] => special_account(c, direction, invoice),
+            _ => None,
+        };
         let contra = match (direction, supplier_rule) {
+            _ if special.is_some() => special,
             (Direction::Incoming, Some(SupplierAccount::Account(n))) => Some(n),
             (Direction::Incoming, _) => chart.goods_account(line.rate),
-            (Direction::Outgoing, _) => chart.revenue_account(line.rate),
+            (Direction::Outgoing, _) => rules
+                .small_business_revenue
+                .filter(|_| line.categories.iter().all(|c| c == "E"))
+                .or_else(|| chart.revenue_account(line.rate)),
         };
         let Some(contra) = contra else {
             reasons.push(ReviewReason::VatRate { rate: line.rate });

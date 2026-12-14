@@ -167,6 +167,48 @@
       "note": "F"
     },
     {
+      "number": 3100,
+      "name": "Fremdleistungen",
+      "verified": true,
+      "source": "SKR03 2026 (Art.-Nr. 11174) p. 19"
+    },
+    {
+      "number": 3120,
+      "name": "Bauleistungen eines im Inland ansässigen Unternehmers 19 % Vorsteuer und 19 % Umsatzsteuer",
+      "automatic": {
+        "function": "AV",
+        "rate": "0",
+        "tax_account": null
+      },
+      "verified": true,
+      "source": "SKR03 2026 (Art.-Nr. 11174) p. 19",
+      "note": "U AV. DATEV computes 19 % input and output VAT on top of the amount; the posting carries none, hence rate 0."
+    },
+    {
+      "number": 3123,
+      "name": "Sonstige Leistungen eines im anderen EU-Land ansässigen Unternehmers 19 % Vorsteuer und 19 % Umsatzsteuer",
+      "automatic": {
+        "function": "AV",
+        "rate": "0",
+        "tax_account": null
+      },
+      "verified": true,
+      "source": "SKR03 2026 (Art.-Nr. 11174) p. 19",
+      "note": "U AV. DATEV computes 19 % input and output VAT on top of the amount; the posting carries none, hence rate 0."
+    },
+    {
+      "number": 3125,
+      "name": "Leistungen eines im Ausland ansässigen Unternehmers 19 % Vorsteuer und 19 % Umsatzsteuer",
+      "automatic": {
+        "function": "AV",
+        "rate": "0",
+        "tax_account": null
+      },
+      "verified": true,
+      "source": "SKR03 2026 (Art.-Nr. 11174) p. 19",
+      "note": "U AV. DATEV computes 19 % input and output VAT on top of the amount; the posting carries none, hence rate 0."
+    },
+    {
       "number": 3200,
       "name": "Wareneingang",
       "verified": true,
@@ -198,6 +240,36 @@
       "note": "AV (3400-09). Which tax account the automatic posts to is not printed in the chart; taken from the account names, not verified."
     },
     {
+      "number": 3420,
+      "name": "Innergemeinschaftlicher Erwerb 7 % Vorsteuer und 7 % Umsatzsteuer",
+      "automatic": {
+        "function": "AV",
+        "rate": "0",
+        "tax_account": null
+      },
+      "verified": true,
+      "source": "SKR03 2026 (Art.-Nr. 11174) p. 20",
+      "note": "U AV. DATEV computes 7 % input and output VAT on top of the amount; the posting carries none, hence rate 0."
+    },
+    {
+      "number": 3425,
+      "name": "Innergemeinschaftlicher Erwerb 19 % Vorsteuer und 19 % Umsatzsteuer",
+      "automatic": {
+        "function": "AV",
+        "rate": "0",
+        "tax_account": null
+      },
+      "verified": true,
+      "source": "SKR03 2026 (Art.-Nr. 11174) p. 20",
+      "note": "U AV. DATEV computes 19 % input and output VAT on top of the amount; the posting carries none, hence rate 0."
+    },
+    {
+      "number": 3800,
+      "name": "Bezugsnebenkosten",
+      "verified": true,
+      "source": "SKR03 2026 (Art.-Nr. 11174) p. 21"
+    },
+    {
       "number": 4210,
       "name": "Miete (unbewegliche Wirtschaftsgüter)",
       "verified": true,
@@ -205,10 +277,88 @@
       "note": "G K"
     },
     {
+      "number": 4240,
+      "name": "Gas, Strom, Wasser",
+      "verified": true,
+      "source": "SKR03 2026 (Art.-Nr. 11174) p. 23"
+    },
+    {
+      "number": 4250,
+      "name": "Reinigung",
+      "verified": true,
+      "source": "SKR03 2026 (Art.-Nr. 11174) p. 23"
+    },
+    {
+      "number": 4260,
+      "name": "Instandhaltung betrieblicher Räume",
+      "verified": true,
+      "source": "SKR03 2026 (Art.-Nr. 11174) p. 23"
+    },
+    {
+      "number": 4360,
+      "name": "Versicherungen",
+      "verified": true,
+      "source": "SKR03 2026 (Art.-Nr. 11174) p. 23"
+    },
+    {
+      "number": 4380,
+      "name": "Beiträge",
+      "verified": true,
+      "source": "SKR03 2026 (Art.-Nr. 11174) p. 23"
+    },
+    {
+      "number": 4390,
+      "name": "Sonstige Abgaben",
+      "verified": true,
+      "source": "SKR03 2026 (Art.-Nr. 11174) p. 23"
+    },
+    {
+      "number": 4530,
+      "name": "Laufende Fahrzeug-Betriebskosten",
+      "verified": true,
+      "source": "SKR03 2026 (Art.-Nr. 11174) p. 23"
+    },
+    {
+      "number": 4540,
+      "name": "Fahrzeug-Reparaturen",
+      "verified": true,
+      "source": "SKR03 2026 (Art.-Nr. 11174) p. 23"
+    },
+    {
+      "number": 4580,
+      "name": "Sonstige Fahrzeugkosten",
+      "verified": true,
+      "source": "SKR03 2026 (Art.-Nr. 11174) p. 23"
+    },
+    {
       "number": 4600,
       "name": "Werbekosten",
       "verified": true,
       "source": "SKR03 2026 (Art.-Nr. 11174) p. 23"
+    },
+    {
+      "number": 4670,
+      "name": "Reisekosten Unternehmer",
+      "verified": true,
+      "source": "SKR03 2026 (Art.-Nr. 11174) p. 23"
+    },
+    {
+      "number": 4710,
+      "name": "Verpackungsmaterial",
+      "verified": true,
+      "source": "SKR03 2026 (Art.-Nr. 11174) p. 23"
+    },
+    {
+      "number": 4730,
+      "name": "Ausgangsfrachten",
+      "verified": true,
+      "source": "SKR03 2026 (Art.-Nr. 11174) p. 23"
+    },
+    {
+      "number": 4806,
+      "name": "Wartungskosten für Hard- und Software",
+      "verified": true,
+      "source": "SKR03 2026 (Art.-Nr. 11174) p. 24"
     },
     {
       "number": 4900,
@@ -235,8 +385,50 @@
       "source": "SKR03 2026 (Art.-Nr. 11174) p. 25"
     },
     {
+      "number": 4940,
+      "name": "Zeitschriften, Bücher, digitale Medien (Fachliteratur)",
+      "verified": true,
+      "source": "SKR03 2026 (Art.-Nr. 11174) p. 25"
+    },
+    {
+      "number": 4945,
+      "name": "Fortbildungskosten",
+      "verified": true,
+      "source": "SKR03 2026 (Art.-Nr. 11174) p. 25"
+    },
+    {
+      "number": 4950,
+      "name": "Rechts- und Beratungskosten",
+      "verified": true,
+      "source": "SKR03 2026 (Art.-Nr. 11174) p. 25"
+    },
+    {
+      "number": 4955,
+      "name": "Buchführungskosten",
+      "verified": true,
+      "source": "SKR03 2026 (Art.-Nr. 11174) p. 25"
+    },
+    {
+      "number": 4964,
+      "name": "Aufwendungen für die zeitlich befristete Überlassung von Rechten (Lizenzen, Konzessionen)",
+      "verified": true,
+      "source": "SKR03 2026 (Art.-Nr. 11174) p. 25"
+    },
+    {
       "number": 4970,
       "name": "Nebenkosten des Geldverkehrs",
+      "verified": true,
+      "source": "SKR03 2026 (Art.-Nr. 11174) p. 25"
+    },
+    {
+      "number": 4980,
+      "name": "Sonstiger Betriebsbedarf",
+      "verified": true,
+      "source": "SKR03 2026 (Art.-Nr. 11174) p. 25"
+    },
+    {
+      "number": 4985,
+      "name": "Werkzeuge und Kleingeräte",
       "verified": true,
       "source": "SKR03 2026 (Art.-Nr. 11174) p. 25"
     },
@@ -277,6 +469,18 @@
       "note": "U AM, tax-free (intra-EU)."
     },
     {
+      "number": 8192,
+      "name": "Steuerfreie Erlöse Kleinunternehmer nach § 19 Abs. 1 UStG",
+      "automatic": {
+        "function": "AM",
+        "rate": "0",
+        "tax_account": null
+      },
+      "verified": true,
+      "source": "SKR03 2026 (Art.-Nr. 11174) p. 26",
+      "note": "U AM, tax-free."
+    },
+    {
       "number": 8200,
       "name": "Erlöse",
       "verified": true,
@@ -306,6 +510,18 @@
       "verified": true,
       "source": "SKR03 2026 (Art.-Nr. 11174) p. 27",
       "note": "U AM (8300-09). Which tax account the automatic posts to is not printed in the chart; taken from the account names, not verified."
+    },
+    {
+      "number": 8337,
+      "name": "Erlöse aus Leistungen, für die der Leistungsempfänger die Umsatzsteuer nach § 13b UStG schuldet",
+      "automatic": {
+        "function": "AM",
+        "rate": "0",
+        "tax_account": null
+      },
+      "verified": true,
+      "source": "SKR03 2026 (Art.-Nr. 11174) p. 27",
+      "note": "U AM, no VAT on the invoice."
     },
     {
       "number": 8400,

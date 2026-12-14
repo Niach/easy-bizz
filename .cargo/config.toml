@@ -1,3 +1,8 @@
+# Debug builds of the desktop surfaces need more stack than the 2 MB a test
+# thread has; the app itself draws on the main thread.
+[env]
+RUST_MIN_STACK = "8388608"
+
 # Link the C runtime into the Windows binary: the installer then needs no
 # Visual C++ redistributable.
 [target.x86_64-pc-windows-msvc]

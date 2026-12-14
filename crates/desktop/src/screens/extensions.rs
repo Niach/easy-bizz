@@ -1,0 +1,138 @@
+//! Einstellungen, tab „Erweiterungen“: the mailbox that invoices are fetched
+//! from. It is off until the owner adds it and enters a mail account.
+
+use chrono::{DateTime, Local, NaiveDate, Utc};
+use serde_json::{Value, json};
+
+use super::date;
+use crate::backend::{Backend, Extension, Fetched, MailAccount, Result, UserError};
+use crate::router::{Request, Tone, Update};
+
+/// The extension on show: the app offers one.
+fn offered(backend: &dyn Backend) -> Result<Extension> {
+    let mut all = backend.extensions()?.into_iter();
+    all.next()
+        .ok_or_else(|| UserError::new("Es gibt keine Erweiterungen."))
+}
+
+/// `heute um 14:05`, `am 28.01.2027 um 14:05`
+fn moment(at: DateTime<Utc>, today: NaiveDate) -> String {
+    let at = at.with_timezone(&Local);
+    let time = at.format("%H:%M");
+    match at.date_naive() {
+        day if day == today => format!("heute um {time}"),
+        day => format!("am {} um {time}", date(day)),
+    }
+}
+
+/// `3 neue Rechnungen`
+pub(crate) fn summary(fetched: &Fetched) -> String {
+    match fetched.new {
+        0 => "Keine neuen Rechnungen".into(),
+        1 => "1 neue Rechnung".into(),
+        n => format!("{n} neue Rechnungen"),
+    }
+}
+
+/// What the tab shows.
+fn view(e: &Extension) -> Value {
+    let text = |t: &String| json!({"text": t});
+    let today = Local::now().date_naive();
+    let account = e.account.as_ref();
+    let last = e.last.as_ref();
+    let stopped = last
+        .and_then(|l| l.problem.as_ref())
+        .is_some_and(|p| p.permanent);
+    json!({
+        "id": e.id,
+        "name": e.name,
+        "description": e.description,
+        "access": e.access.iter().map(text).collect::<Vec<_>>(),
+        "state": match (e.added, account) {
+            (false, _) => "neu",
+            (true, None) => "zugang",
+            (true, Some(_)) => "bereit",
+        },
+        "username": account.map_or("", |a| &a.username),
+        "place": account.map_or(String::new(), |a| format!("{} · Ordner {}", a.server, a.folder)),
+        "when": last.map_or("Noch nicht abgerufen".into(), |l| {
+            format!("Zuletzt abgerufen {}", moment(l.at, today))
+        }),
+        "result": last.filter(|l| l.problem.is_none() || l.new > 0).map_or(String::new(), summary),
+        "problem": last.and_then(|l| l.problem.as_ref()).map_or("", |p| &p.text),
+        "original": last.and_then(|l| l.problem.as_ref()).map_or("", |p| &p.original),
+        "remarks": last.map_or(Vec::new(), |l| l.remarks.iter().map(text).collect()),
+        "rhythm": e.every_minutes.filter(|_| !stopped).map_or(String::new(), |m| {
+            format!("Solange easy-bizz offen ist, wird alle {m} Minuten abgerufen.")
+        }),
+    })
+}
+
+fn form(e: &Extension) -> Value {
+    let account = e.account.clone().unwrap_or(MailAccount {
+        folder: "INBOX".into(),
+        ..MailAccount::default()
+    });
+    json!({
+        "server": account.server, "folder": account.folder,
+        "username": account.username, "password": "",
+    })
+}
+
+pub(super) fn show(backend: &dyn Backend, update: Update) -> Result<Update> {
+    let e = offered(backend)?;
+    Ok(update
+        .set("/extension", view(&e))
+        .set("/form/mail", form(&e))
+        .set("/editing", false)
+        .set("/removing", false))
+}
+
+pub(super) fn add(backend: &dyn Backend, _: &Request) -> Result<Update> {
+    backend.add_extension(&offered(backend)?.id)?;
+    show(backend, Update::new())
+}
+
+pub(super) fn remove(backend: &dyn Backend, _: &Request) -> Result<Update> {
+    let e = offered(backend)?;
+    backend.remove_extension(&e.id)?;
+    Ok(show(backend, Update::new())?.done(format!("{} entfernt", e.name)))
+}
+
+/// Back to the account as it is stored.
+pub(super) fn discard(backend: &dyn Backend, _: &Request) -> Result<Update> {
+    show(backend, Update::new())
+}
+
+/// Keeps the account and tries it at once.
+pub(super) fn connect(backend: &dyn Backend, request: &Request) -> Result<Update> {
+    let typed = |name: &str| {
+        let text = request.at(&format!("/form/mail/{name}")).as_str();
+        text.unwrap_or("").to_string()
+    };
+    let account = MailAccount {
+        server: typed("server"),
+        folder: typed("folder"),
+        username: typed("username"),
+    };
+    let id = offered(backend)?.id;
+    backend
+        .set_mail_account(&id, &account, &typed("password"))
+        .map_err(|mut e| {
+            for p in &mut e.fields {
+                p.field = format!("mail.{}", p.field);
+            }
+            e
+        })?;
+    fetch(backend, request)
+}
+
+pub(super) fn fetch(backend: &dyn Backend, _: &Request) -> Result<Update> {
+    let fetched = backend.fetch(&offered(backend)?.id)?;
+    let update = show(backend, Update::new())?;
+    Ok(match &fetched.problem {
+        // The tab says what is wrong, next to what helps.
+        Some(_) => update,
+        None => update.say(Tone::Done, summary(&fetched), ""),
+    })
+}

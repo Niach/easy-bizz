@@ -24,6 +24,11 @@ pub struct PostingRules {
     /// Payment type → account, overriding the chart's defaults
     /// ([`crate::cash`] lists them).
     pub payments: BTreeMap<PaymentType, AccountNumber>,
+    /// The revenue account of a Kleinunternehmer (§ 19 UStG): outgoing
+    /// invoices of VAT category `E` are booked there. `None`: a tax-free
+    /// outgoing invoice goes to review.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub small_business_revenue: Option<AccountNumber>,
 }
 
 /// Where a supplier's invoices go.

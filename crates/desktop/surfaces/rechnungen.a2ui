@@ -1,13 +1,24 @@
 $/busy = false
 $/state = ""
+$/shown = "alle"
+$/waiting = 0
+$/search = ""
 $/rows = []
 title = Heading(text="Rechnungen", level="h2")
-import = Button(label="Importieren", icon="ui-download", disabled=$/busy, on={press: Event("importieren")})
+import = Button(label=cond(if=$/busy, then="Import läuft …", else="Importieren"), disabled=$/busy, visible=eq(a=$/state, b="liste"), on={press: Event("importieren")})
 head = Stack(direction="horizontal", justify="between", align="center", style={minHeight: 40}, children=[title, import])
-badge = Badge(text=$check, variant=$variant)
-check = Box(style={display: "flex", alignItems: "center", height: 24}, children=[badge])
-list = Table(columns=[{key: "party", label: "Von", width: 240, truncate: true}, {key: "number", label: "Nummer", truncate: true}, {key: "date", label: "Datum", type: "date", width: 130, sortable: true}, {key: "due", label: "Fällig", type: "date", width: 130, sortable: true}, {key: "total", label: "Betrag", type: "currency", currency: "EUR", align: "end", width: 140}, {key: "check", label: "Prüfung", type: "slot", slot: "check", width: 150}], rows=$/rows, rowKey="id", slots={check: check})
-list_card = Card(padded=false, children=[list], visible=eq(a=$/state, b="liste"))
-empty = EmptyState(icon="ui-file", title="Noch keine Rechnungen", description="Dateien hierher ziehen oder importieren: XRechnung, ZUGFeRD oder PDF.")
-empty_card = Card(children=[empty], visible=eq(a=$/state, b="leer"))
-root = Stack(gap="xl", children=[head, list_card, empty_card])
+shown = Segmented(items=[{label: "Alle", value: "alle"}, {label: "Erhalten", value: "erhalten", icon: "arrow-down-left"}, {label: "Gestellt", value: "gestellt", icon: "arrow-up-right"}, {label: cond(if=lt(a=0, b=$/waiting), then=concat(values=["Zu klären (", $/waiting, ")"]), else="Zu klären"), value: "klaeren"}], value=$/shown)
+search = Input(name="search", label="Suchen", placeholder="Name oder Nummer suchen", variant="box", type="search", value=$/search)
+search_box = Stack(style={width: 280, marginTop: -6}, children=[search])
+tools = Stack(direction="horizontal", justify="between", align="center", gap="md", children=[shown, search_box])
+way = Icon(name=$icon, size="sm", tone="neutral")
+badge = Badge(text=$state, variant=$variant, visible=required(value=$state))
+state = Box(style={display: "flex", alignItems: "center", minHeight: 24}, children=[badge])
+list = Table(columns=[{key: "icon", label: "", type: "slot", slot: "way", width: 40}, {key: "party", label: "Name", truncate: true}, {key: "number", label: "Nummer", width: 150, truncate: true}, {key: "date", label: "Datum", type: "date", width: 104}, {key: "due", label: "Fällig", type: "date", width: 104}, {key: "total", label: "Betrag", align: "end", width: 144}, {key: "state", label: "", type: "slot", slot: "state", width: 142}], rows=$/rows, rowKey="id", emptyText="Nichts gefunden", slots={way: way, state: state}, on={rowPress: Event("zeigen", {id: $id})})
+list_card = Card(padded=false, style={paddingHorizontal: 8}, children=[list])
+filled = Stack(gap="md", children=[tools, list_card], visible=eq(a=$/state, b="liste"))
+empty_text = Text(text="Ziehen Sie Rechnungen hierher oder wählen Sie Dateien aus.", align="center")
+empty_import = Button(label=cond(if=$/busy, then="Import läuft …", else="Dateien auswählen"), disabled=$/busy, on={press: Event("importieren")})
+empty_stack = Stack(gap="lg", align="center", style={paddingVertical: 72}, children=[empty_text, empty_import])
+empty_card = Card(children=[empty_stack], visible=eq(a=$/state, b="leer"))
+root = Stack(gap="xl", children=[head, filled, empty_card])

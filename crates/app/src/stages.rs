@@ -13,6 +13,8 @@ use intake::{
 use vault::{Fields, Vault};
 
 use crate::reading::Reading;
+use crate::reasons;
+use crate::workspace::{number_key, string};
 use crate::zugferd::ZugferdPort;
 
 fn is_invoice(put: &Put) -> bool {
@@ -91,6 +93,20 @@ impl Recognise for InvoiceRecogniser {
                 }
                 .into()
             });
+            // The same invoice again in another file: never booked unasked.
+            let key = number_key(&r.doc_type, &r.fields);
+            if key.is_some()
+                && vault
+                    .documents()
+                    .any(|d| number_key(&d.doc_type, &d.fields) == key)
+            {
+                let text = |name| string(&r.fields, name).unwrap_or_default();
+                r.reason = Some(reasons::same_number(
+                    &text("seller_name"),
+                    &text("invoice_number"),
+                ));
+                r.sure = false;
+            }
             return Some(r);
         }
         Some(Recognition {
@@ -131,5 +147,93 @@ impl<P: PostingHandoff> PostingHandoff for Posting<P> {
             });
         }
         self.accounting.propose(request)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use intake::bundled::HOTFOLDER;
+
+    use super::*;
+    use crate::{Filter, FixedKeyStore, InvoiceDetail, Status, Workspace};
+
+    /// `%PDF-1.7\n` followed by the XML, or by nothing.
+    struct Envelope;
+
+    impl ZugferdPort for Envelope {
+        fn extract(&self, pdf: &[u8]) -> Result<Option<Vec<u8>>, String> {
+            let xml = pdf.strip_prefix(b"%PDF-1.7\n").ok_or("damaged")?;
+            Ok(Some(xml.to_vec()).filter(|x| !x.is_empty()))
+        }
+        fn create(&self, _: &einvoice::Invoice) -> Result<Vec<u8>, String> {
+            Err("not in this test".into())
+        }
+    }
+
+    /// What an extension delivers that only fetches files, such as from mail.
+    fn deliver(ws: &mut Workspace, source_ref: &str, original: &[u8]) -> InvoiceDetail {
+        let outcome = ws.intake.put(
+            HOTFOLDER,
+            Put {
+                original: original.to_vec(),
+                doc_type: Some("eingangsrechnung".into()),
+                fields: Fields::new(),
+                source_ref: source_ref.into(),
+                media_type: "application/pdf".into(),
+                filename: Some("rechnung.pdf".into()),
+                posting: None,
+            },
+        );
+        ws.invoice(outcome.unwrap().guid().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn delivered_pdfs_are_read_and_the_rest_waits_visibly() {
+        let dir = tempfile::tempdir().unwrap();
+        let keys = FixedKeyStore::new([7; 32]);
+        let mut ws = Workspace::create_with(dir.path(), &keys, Arc::new(Envelope)).unwrap();
+        let mut s = ws.settings().clone();
+        s.company.name = "[Buyer name]".into();
+        ws.set_settings(s).unwrap();
+
+        // A ZUGFeRD PDF is an e-invoice with its data, not "a PDF without
+        // readable invoice data".
+        let xml = include_bytes!(
+            "../../pack-de/fixtures/kosit-testsuite/standard/01.01a-INVOICE_uncefact.xml"
+        );
+        let pdf = [b"%PDF-1.7\n", &xml[..]].concat();
+        let d = deliver(&mut ws, "mail/1", &pdf);
+        assert!(d.row.e_invoice && d.content.is_some());
+        assert_eq!(d.row.number.as_deref(), Some("123456XX"));
+        assert!(d.reasons[0].text.contains("neuer Lieferant"));
+
+        // The same invoice without its PDF waits as well.
+        let copy = deliver(&mut ws, "mail/6", xml);
+        assert_eq!(copy.row.duplicate_of, Some(d.row.id));
+        assert!(copy.reasons[0].text.contains("mit der Nummer 123456XX"));
+        ws.set_aside(copy.row.id).unwrap();
+
+        // The same file from a second mail, a plain and a damaged PDF.
+        for (source_ref, bytes, part) in [
+            ("mail/2", &pdf[..], "schon vorhanden"),
+            ("mail/3", b"%PDF-1.7\n", "normale PDF"),
+            ("mail/4", b"%PDF-1.4", "beschädigt"),
+        ] {
+            let d = deliver(&mut ws, source_ref, bytes);
+            assert_eq!(d.row.status, Status::Review, "{source_ref}");
+            assert!(d.reasons[0].text.contains(part), "{:?}", d.reasons);
+        }
+        assert_eq!(ws.invoices(&Filter::default()).len(), 4);
+
+        // A copy names the first one, also when the file is no e-invoice; it
+        // can be put aside, the first one stays.
+        let first = deliver(&mut ws, "mail/3", b"%PDF-1.7\n").row;
+        assert_eq!(first.duplicate_of, None);
+        let copy = deliver(&mut ws, "mail/5", b"%PDF-1.7\n");
+        assert_eq!(copy.row.duplicate_of, Some(first.id));
+        assert!(copy.reasons[0].text.contains("schon vorhanden"));
+        ws.set_aside(copy.row.id).unwrap();
+        assert_eq!(ws.invoices(&Filter::default()).len(), 4);
+        assert!(ws.postings(None).is_empty());
     }
 }
