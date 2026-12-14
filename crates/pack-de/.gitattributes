@@ -1,0 +1,4 @@
+# Official artefacts and fixtures are kept byte for byte as published (some use
+# CRLF line ends): no end-of-line conversion.
+artefacts/** -text
+fixtures/** -text

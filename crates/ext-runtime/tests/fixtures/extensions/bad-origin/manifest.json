@@ -1,0 +1,9 @@
+{
+  "id": "test.intake.bad-origin",
+  "name": "Fetches elsewhere",
+  "version": "0.1.0",
+  "produces": ["z_bon"],
+  "trigger": { "kind": "manual" },
+  "network": { "origins": ["https://api.pos.example"] },
+  "sandbox": { "entry": "main.rhai" }
+}

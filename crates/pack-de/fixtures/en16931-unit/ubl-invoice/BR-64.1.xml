@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<Invoice xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2">
+			<cac:InvoiceLine>
+				<cac:Item>
+					<cac:StandardItemIdentification>
+						<cbc:ID schemeID="GTIN">1234567890125</cbc:ID>
+					</cac:StandardItemIdentification>
+				</cac:Item>
+			</cac:InvoiceLine>
+
+		</Invoice>

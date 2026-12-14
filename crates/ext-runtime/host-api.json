@@ -1,0 +1,474 @@
+{
+  "$id": "https://github.com/Niach/easy-bizz/spec/ext-runtime/host-api/v1",
+  "title": "easy-bizz extension host API (Rhai)",
+  "version": "1.1.0",
+  "description": "Everything a Rhai intake extension can call. The script runs in its own worker process with no filesystem, network, environment or clock of its own: every effect goes through a host function below, and the host checks each call against the extension's manifest (crates/intake/schema/extension.schema.json). Helpers run inside the worker and need no permission. A test (crates/ext-runtime/tests/spec.rs) fails if the functions the worker registers differ from this file.",
+  "entry": {
+    "description": "The manifest's sandbox.entry script defines fn run(ctx). The host calls it once per run; its top level runs first (constants, helper functions). The return value is reported, not stored: everything that counts goes through intake_put and cursor_set.",
+    "signature": "fn run(ctx)",
+    "context": {
+      "extension": "the manifest id",
+      "trigger": "manual | schedule | push",
+      "now": "the host's time at the start of the run, RFC 3339 UTC (fixed by fixtures/context.json in tests); scripts have no clock of their own",
+      "body": "push trigger only: the webhook body as a string, else ()"
+    },
+    "example": "fn run(ctx) {\n    let since = cursor_get() ?? \"0\";\n    log(\"info\", `run at ${ctx.now}, since ${since}`);\n    #{ puts: 0 }\n}"
+  },
+  "values": {
+    "description": "How values cross between the script and the host.",
+    "map": "a Rhai object map #{...}",
+    "blob": "Rhai BLOB (bytes); in JSON-RPC a {\"$bytes\": \"<base64>\"} object",
+    "decimal": "Rhai Decimal (exact; from dec()); crosses the host as a string such as \"12.50\"",
+    "date": "an ISO 8601 date string YYYY-MM-DD",
+    "datetime": "an ISO 8601 date-time string YYYY-MM-DDThh:mm:ss, with offset or Z when known",
+    "()": "Rhai unit, the absent value (JSON null)"
+  },
+  "errors": {
+    "description": "A failing host function or helper throws a map #{kind, message} that try/catch can catch. Limit violations (operations, call depth, data size, wall-clock time, memory) end the worker and cannot be caught.",
+    "kinds": {
+      "permission_denied": "the manifest does not declare it: an origin, credential slot, folder slot, mailbox slot or document type",
+      "invalid_argument": "a parameter is missing, of the wrong type or out of range (an unknown field, a bad date)",
+      "not_found": "no such file in the folder, no such ZIP entry",
+      "missing_credential": "the slot is declared, but the person has not entered its secret yet",
+      "missing_folder": "the folder slot is declared, but the person has not picked a directory yet",
+      "missing_mailbox": "the mailbox slot is declared, but the person has not entered a mail server yet",
+      "http": "the request failed before a status arrived (DNS, TLS, timeout, no recorded response in tests)",
+      "imap": "the mailbox could not be read (connection, TLS certificate, login, folder; no recording in tests)",
+      "too_large": "a file, response or ZIP entry is larger than the host allows",
+      "parse": "a helper could not read its input (CSV, XML, JSON, ZIP, decimal, date, text encoding)",
+      "host": "the host failed (vault, cursor store); not the script's fault"
+    },
+    "example": "try {\n    http_fetch(#{ url: \"https://elsewhere.example/\" });\n} catch (e) {\n    log(\"warn\", `${e.kind}: ${e.message}`);\n}"
+  },
+  "fields": {
+    "description": "intake_put fields are plain values; the host converts each to the type the document type declares (crates/vault/types/<type>.json) and refuses unknown fields.",
+    "string": "a string (a number is written as text)",
+    "text": "a string",
+    "date": "a date string YYYY-MM-DD",
+    "money": "a decimal (dec(...) or a string like \"12.50\") in EUR, or #{ amount, currency } with an ISO 4217 code",
+    "decimal": "a decimal or a decimal string",
+    "integer": "an integer or a string of digits",
+    "boolean": "true or false",
+    "iban": "a string; the host normalises and checks it",
+    "enum": "one of the type's values, as a string"
+  },
+  "limits": {
+    "description": "Defaults the host applies to every run (ext_runtime::Limits::default()). The conformance runner reports how much of each the dry run used.",
+    "max_operations": 50000000,
+    "max_call_depth": 64,
+    "max_expr_depth": 64,
+    "max_string_bytes": 16777216,
+    "max_array_len": 67108864,
+    "max_map_len": 100000,
+    "timeout_ms": 60000,
+    "max_memory_mb": 512,
+    "max_http_body_bytes": 33554432,
+    "max_file_bytes": 67108864,
+    "max_zip_entry_bytes": 67108864,
+    "max_mail_messages": 50,
+    "max_mail_message_bytes": 41943040,
+    "max_mail_attachment_bytes": 16777216,
+    "max_mail_batch_bytes": 16777216
+  },
+  "functions": [
+    {
+      "name": "intake_put",
+      "kind": "host",
+      "summary": "Stores one item in the vault: the original bytes unchanged (with SHA-256), typed fields, and an optional posting payload for accounting. Idempotent on source_ref: putting the same source_ref again stores nothing and returns outcome existing.",
+      "params": [
+        {
+          "name": "put",
+          "type": "map",
+          "description": "#{ type, source_ref, original, media_type, filename, fields, posting }. type: a document type the manifest produces (required). source_ref: the source's stable id of the item, at most 200 characters (required; e.g. register id + closing number). original: the bytes as received, a blob or a string (required). media_type: e.g. application/json (default application/octet-stream). filename: optional. fields: a map of the type's fields (see fields). posting: optional map handed to accounting with the posting request (e.g. accounting's CashClosing shape)."
+        }
+      ],
+      "returns": {
+        "type": "map",
+        "description": "#{ outcome, guid, reason, proposed }: outcome is filed, inbox (a person decides), existing (already put) or rejected (validation refused it; reason says why, guid is ()). proposed is true when a posting proposal went to accounting."
+      },
+      "errors": [
+        { "kind": "permission_denied", "when": "type is not in the manifest's produces" },
+        { "kind": "invalid_argument", "when": "a required key is missing, a field is unknown or does not fit its type" },
+        { "kind": "host", "when": "the vault refused to store it" }
+      ],
+      "permission": { "manifest": "produces", "description": "the document type must be listed in produces" },
+      "example": "let r = intake_put(#{\n    type: \"z_bon\",\n    source_ref: \"KASSE-01/413\",\n    original: json_encode(closing),\n    media_type: \"application/json\",\n    fields: #{ closing_number: \"413\", closing_date: \"2026-11-02\", register_id: \"KASSE-01\", gross_total: dec(\"930.69\") }\n});\nif r.outcome == \"existing\" { log(\"debug\", \"already imported\"); }"
+    },
+    {
+      "name": "cursor_get",
+      "kind": "host",
+      "summary": "The cursor the extension stored last (where the previous run stopped), or () on the first run.",
+      "params": [],
+      "returns": { "type": "string | ()", "description": "the stored cursor" },
+      "errors": [{ "kind": "host", "when": "the cursor store failed" }],
+      "permission": null,
+      "example": "let since = cursor_get() ?? \"\";"
+    },
+    {
+      "name": "cursor_set",
+      "kind": "host",
+      "summary": "Stores the cursor at once (durably), so a re-sync after a crash resumes after it. Call it after the puts it covers, never before.",
+      "params": [{ "name": "cursor", "type": "string", "description": "opaque to the host: a timestamp, an id, a file name" }],
+      "returns": { "type": "()", "description": "nothing" },
+      "errors": [
+        { "kind": "invalid_argument", "when": "longer than 1024 characters" },
+        { "kind": "host", "when": "the cursor store failed" }
+      ],
+      "permission": null,
+      "example": "cursor_set(`${closing.z_nr}`);"
+    },
+    {
+      "name": "http_fetch",
+      "kind": "host",
+      "summary": "One HTTPS request to an origin the manifest declares. Redirects are not followed: a 3xx comes back as is, and fetching its Location is checked again. Credential handles in headers, basic_auth or body are replaced by the secret inside the host.",
+      "params": [
+        {
+          "name": "request",
+          "type": "map",
+          "description": "#{ url, method, headers, body, basic_auth, timeout_ms }. url: https://<declared origin>/... (required). method: GET (default), POST, PUT, PATCH, DELETE, HEAD. headers: a map of strings. body: a string or blob. basic_auth: #{ user, password }, each a string or credential handle. timeout_ms: default 30000, at most the run's remaining time."
+        }
+      ],
+      "returns": {
+        "type": "map",
+        "description": "#{ status, headers, body, text }: status code; headers with lower-case names; body as a blob; text as a string if the body is UTF-8, else ()."
+      },
+      "errors": [
+        { "kind": "permission_denied", "when": "the URL's origin is not in network.origins (or not https), or a {{credential:...}} handle did not come from credential() in this run" },
+        { "kind": "invalid_argument", "when": "no url, an unknown method, a header that is not a string" },
+        { "kind": "missing_credential", "when": "a handle's secret was removed during the run" },
+        { "kind": "too_large", "when": "the response body exceeds max_http_body_bytes" },
+        { "kind": "http", "when": "DNS, TLS, connection or timeout failure; in tests: no recorded response matches" }
+      ],
+      "permission": { "manifest": "network.origins", "description": "the URL must start with a declared origin followed by /, ? or nothing" },
+      "example": "let token = credential(\"api_token\");\nlet r = http_fetch(#{\n    url: \"https://api.pos.example/v1/closings?since=\" + since,\n    headers: #{ authorization: \"Bearer \" + token, accept: \"application/json\" }\n});\nif r.status != 200 { throw #{ kind: \"http\", message: `status ${r.status}` }; }\nlet closings = json_parse(r.text);"
+    },
+    {
+      "name": "credential",
+      "kind": "host",
+      "summary": "An opaque handle for a declared credential slot, never the secret. Use it (or a string containing it, like \"Bearer \" + handle) in http_fetch headers, basic_auth or body, or as username and password in imap_fetch; the host puts the secret in. Logging the handle logs only the handle.",
+      "params": [{ "name": "slot", "type": "string", "description": "a credentials[].id from the manifest" }],
+      "returns": { "type": "string", "description": "a handle like {{credential:api_token#1}}, valid for this run only" },
+      "errors": [
+        { "kind": "permission_denied", "when": "the slot is not declared" },
+        { "kind": "missing_credential", "when": "the person has not entered the secret yet (they do it in easy-bizz, never in chat)" }
+      ],
+      "permission": { "manifest": "credentials", "description": "the slot must be declared in credentials" },
+      "example": "let auth = #{ user: credential(\"client_id\"), password: credential(\"client_secret\") };"
+    },
+    {
+      "name": "hotfolder_list",
+      "kind": "host",
+      "summary": "The files in a declared folder slot, oldest first then by name. Hidden files and files still being written (.tmp, .part, .crdownload, ~) are left out; subdirectories are not entered.",
+      "params": [{ "name": "folder", "type": "string", "description": "a folders[].id from the manifest" }],
+      "returns": {
+        "type": "array",
+        "description": "[#{ name, size, modified }]: file name, size in bytes, last modification as an RFC 3339 UTC string"
+      },
+      "errors": [
+        { "kind": "permission_denied", "when": "the folder slot is not declared" },
+        { "kind": "missing_folder", "when": "the person has not picked a directory yet" },
+        { "kind": "host", "when": "the directory cannot be read" }
+      ],
+      "permission": { "manifest": "folders", "description": "the folder slot must be declared in folders (with files: true)" },
+      "example": "for f in hotfolder_list(\"exports\") {\n    if f.name.ends_with(\".zip\") { log(\"info\", f.name); }\n}"
+    },
+    {
+      "name": "hotfolder_read",
+      "kind": "host",
+      "summary": "The bytes of one file that hotfolder_list returns. Only a plain file name directly in the folder: no path separators, no .., no hidden files, no symlinks out of it.",
+      "params": [
+        { "name": "folder", "type": "string", "description": "a folders[].id from the manifest" },
+        { "name": "name", "type": "string", "description": "a name from hotfolder_list" }
+      ],
+      "returns": { "type": "blob", "description": "the file's bytes" },
+      "errors": [
+        { "kind": "permission_denied", "when": "the folder slot is not declared, or the name points outside the folder" },
+        { "kind": "missing_folder", "when": "the person has not picked a directory yet" },
+        { "kind": "not_found", "when": "no such file" },
+        { "kind": "too_large", "when": "larger than max_file_bytes" }
+      ],
+      "permission": { "manifest": "folders", "description": "the folder slot must be declared in folders (with files: true)" },
+      "example": "let bytes = hotfolder_read(\"exports\", \"export-2026-11.zip\");"
+    },
+    {
+      "name": "imap_fetch",
+      "kind": "host",
+      "summary": "The XML and PDF attachments of the messages newer than a cursor in one mailbox folder, over IMAP with TLS. The server and the folder are what the person granted for the slot: the script names neither. Read only: nothing is marked as read, moved or deleted. Other attachments and the text of the mails are never delivered. Login is user name and password (an app password where the provider wants one); OAuth sign-in (Microsoft 365, Google without an app password) is not supported. Everything in a mail is untrusted.",
+      "params": [
+        {
+          "name": "request",
+          "type": "map",
+          "description": "#{ mailbox, username, password, after, start_date }, no other keys. mailbox: a mailboxes[].id from the manifest (required). username: a string or credential handle (required). password: the handle of a credential slot of kind password, nothing else (required). after: the cursor of the previous call, or () to start at the beginning; a cursor of another account, folder or UIDVALIDITY also starts at the beginning. start_date: YYYY-MM-DD, at the beginning only: leave out what the server received before that day."
+        }
+      ],
+      "returns": {
+        "type": "map",
+        "description": "#{ messages, cursor, pending, more }. messages: only those with XML or PDF attachments, oldest first, each #{ id, subject, date, skipped, attachments }: id is stable (account and folder, UIDVALIDITY, UID), date is the Date header in RFC 3339 or (). attachments: #{ filename, media_type, bytes, skipped }: a plain file name, application/xml or application/pdf, the decoded bytes. skipped is () or why there are no bytes: too_large, too_many, unreadable, wrong_content (not the XML or PDF it claims to be); on a message it means no attachment was read. cursor: store it with cursor_set after the puts. pending: how many messages are still waiting. more: true while messages are waiting and the run has time for another call; when false, stop, the next run goes on."
+      },
+      "errors": [
+        { "kind": "permission_denied", "when": "the mailbox slot is not declared, or a {{credential:...}} handle did not come from credential() in this run" },
+        { "kind": "invalid_argument", "when": "an unknown key (a server, a folder), a password that is not a handle of a password slot, a bad after or start_date" },
+        { "kind": "missing_mailbox", "when": "the person has not entered a mail server yet" },
+        { "kind": "missing_credential", "when": "a handle's secret was removed during the run" },
+        { "kind": "imap", "when": "no connection, a TLS certificate that does not check out, a refused login, no such folder, a timeout; in tests: no recording" }
+      ],
+      "permission": { "manifest": "mailboxes", "description": "the slot must be declared in mailboxes, and a person must have granted it one server and one folder" },
+      "example": "let username = credential(\"username\");\nlet password = credential(\"password\");\nlet after = cursor_get();\nloop {\n    let r = imap_fetch(#{ mailbox: \"invoices\", username: username, password: password, after: after });\n    for m in r.messages {\n        for a in m.attachments {\n            if a.skipped != () { log(\"warn\", `${a.filename}: ${a.skipped}`); continue; }\n            intake_put(#{ type: \"eingangsrechnung\", source_ref: `${m.id}/${sha256_hex(a.bytes)}`, original: a.bytes, media_type: a.media_type, filename: a.filename });\n        }\n    }\n    after = r.cursor;\n    cursor_set(after);\n    if !r.more { break; }\n}"
+    },
+    {
+      "name": "log",
+      "kind": "host",
+      "summary": "A line in the run's log, shown to the person and in the conformance report. Secrets the host knows are redacted. print() and debug() also log (at info and debug).",
+      "params": [
+        { "name": "level", "type": "string", "description": "debug, info, warn or error" },
+        { "name": "message", "type": "string", "description": "at most 4096 characters are kept" }
+      ],
+      "returns": { "type": "()", "description": "nothing" },
+      "errors": [{ "kind": "invalid_argument", "when": "an unknown level" }],
+      "permission": null,
+      "example": "log(\"info\", `imported ${n} closings`);"
+    },
+    {
+      "name": "csv_parse",
+      "kind": "helper",
+      "summary": "Parses CSV text (RFC 4180 quoting; CRLF or LF). With a header row (default) every record is a map by column name, else an array of strings. Values stay strings: convert with dec(), parse_int(), date_parse().",
+      "params": [
+        { "name": "text", "type": "string", "description": "the CSV text (a leading UTF-8 BOM is dropped)" },
+        {
+          "name": "options",
+          "type": "map",
+          "optional": true,
+          "description": "#{ delimiter, quote, header }: delimiter default \",\" (DSFinV-K uses \";\"), quote default \"\\\"\", header default true"
+        }
+      ],
+      "returns": { "type": "array", "description": "[#{column: value}] with a header, [[value]] without" },
+      "errors": [{ "kind": "parse", "when": "an unterminated quote, a record with more values than the header" }],
+      "permission": null,
+      "example": "let rows = csv_parse(text_utf8(zip_read(zip, \"payment.csv\")), #{ delimiter: \";\" });\nfor r in rows { log(\"debug\", r.ZAHLART_TYP); }"
+    },
+    {
+      "name": "json_parse",
+      "kind": "helper",
+      "summary": "Parses JSON into Rhai values (objects become maps, integers INT, other numbers FLOAT; use the text form and dec() for money).",
+      "params": [{ "name": "text", "type": "string", "description": "JSON text" }],
+      "returns": { "type": "any", "description": "the value" },
+      "errors": [{ "kind": "parse", "when": "not valid JSON" }],
+      "permission": null,
+      "example": "let page = json_parse(r.text);\nfor c in page.items { log(\"debug\", c.id); }"
+    },
+    {
+      "name": "json_encode",
+      "kind": "helper",
+      "summary": "Encodes a value as compact JSON with map keys sorted, so the same value always gives the same bytes (good for originals and source_refs). Decimals become strings, blobs {\"$bytes\": base64}.",
+      "params": [{ "name": "value", "type": "any", "description": "maps, arrays, strings, numbers, decimals, booleans, ()" }],
+      "returns": { "type": "string", "description": "JSON text" },
+      "errors": [{ "kind": "invalid_argument", "when": "a function pointer, timestamp or NaN" }],
+      "permission": null,
+      "example": "let original = json_encode(#{ z_nr: 413, rows: rows });"
+    },
+    {
+      "name": "xml_parse",
+      "kind": "helper",
+      "summary": "Parses XML into a tree of maps: #{ name, ns, attrs, text, children }. name is the local name, ns the namespace URI, text the element's own text (trimmed).",
+      "params": [{ "name": "text", "type": "string", "description": "XML text (no DTD expansion)" }],
+      "returns": { "type": "map", "description": "the root element" },
+      "errors": [{ "kind": "parse", "when": "not well-formed XML" }],
+      "permission": null,
+      "example": "let doc = xml_parse(text_utf8(zip_read(zip, \"index.xml\")));\nfor t in xml_find_all(doc, \"Media/Table\") { log(\"debug\", xml_text(t, \"URL\")); }"
+    },
+    {
+      "name": "xml_find_all",
+      "kind": "helper",
+      "summary": "The descendants of a node along a path of local names separated by /, e.g. \"Media/Table\".",
+      "params": [
+        { "name": "node", "type": "map", "description": "a node from xml_parse" },
+        { "name": "path", "type": "string", "description": "local names joined by /" }
+      ],
+      "returns": { "type": "array", "description": "the matching nodes in document order" },
+      "errors": [{ "kind": "invalid_argument", "when": "node is not an xml_parse node" }],
+      "permission": null,
+      "example": "let tables = xml_find_all(doc, \"Media/Table\");"
+    },
+    {
+      "name": "xml_text",
+      "kind": "helper",
+      "summary": "The text of the first node along a path, or \"\" when there is none.",
+      "params": [
+        { "name": "node", "type": "map", "description": "a node from xml_parse" },
+        { "name": "path", "type": "string", "description": "local names joined by /" }
+      ],
+      "returns": { "type": "string", "description": "the trimmed text" },
+      "errors": [{ "kind": "invalid_argument", "when": "node is not an xml_parse node" }],
+      "permission": null,
+      "example": "let url = xml_text(table, \"URL\");"
+    },
+    {
+      "name": "zip_list",
+      "kind": "helper",
+      "summary": "The entries of a ZIP archive (files only), in archive order.",
+      "params": [{ "name": "archive", "type": "blob", "description": "the ZIP bytes" }],
+      "returns": { "type": "array", "description": "[#{ name, size }]: the entry path and uncompressed size" },
+      "errors": [{ "kind": "parse", "when": "not a ZIP archive" }],
+      "permission": null,
+      "example": "let names = zip_list(zip).map(|e| e.name);"
+    },
+    {
+      "name": "zip_read",
+      "kind": "helper",
+      "summary": "One entry of a ZIP archive, decompressed (stored or deflate). Entries larger than max_zip_entry_bytes are refused, so a ZIP bomb cannot fill memory.",
+      "params": [
+        { "name": "archive", "type": "blob", "description": "the ZIP bytes" },
+        { "name": "name", "type": "string", "description": "the entry path as zip_list gives it" }
+      ],
+      "returns": { "type": "blob", "description": "the entry's bytes" },
+      "errors": [
+        { "kind": "not_found", "when": "no such entry" },
+        { "kind": "too_large", "when": "the entry is larger than max_zip_entry_bytes" },
+        { "kind": "parse", "when": "not a ZIP archive, an unsupported compression or encryption" }
+      ],
+      "permission": null,
+      "example": "let csv = text_utf8(zip_read(zip, \"cashpointclosing.csv\"));"
+    },
+    {
+      "name": "text_utf8",
+      "kind": "helper",
+      "summary": "Decodes UTF-8 bytes to a string, dropping a leading byte order mark.",
+      "params": [{ "name": "bytes", "type": "blob", "description": "the bytes" }],
+      "returns": { "type": "string", "description": "the text" },
+      "errors": [{ "kind": "parse", "when": "not valid UTF-8" }],
+      "permission": null,
+      "example": "let text = text_utf8(bytes);"
+    },
+    {
+      "name": "text_latin1",
+      "kind": "helper",
+      "summary": "Decodes ISO 8859-1 (Latin-1) bytes to a string; every byte is a character, so it never fails.",
+      "params": [{ "name": "bytes", "type": "blob", "description": "the bytes" }],
+      "returns": { "type": "string", "description": "the text" },
+      "errors": [],
+      "permission": null,
+      "example": "let text = text_latin1(bytes);"
+    },
+    {
+      "name": "utf8_bytes",
+      "kind": "helper",
+      "summary": "The UTF-8 bytes of a string.",
+      "params": [{ "name": "text", "type": "string", "description": "the text" }],
+      "returns": { "type": "blob", "description": "its bytes" },
+      "errors": [],
+      "permission": null,
+      "example": "let original = utf8_bytes(json_encode(closing));"
+    },
+    {
+      "name": "sha256_hex",
+      "kind": "helper",
+      "summary": "The SHA-256 of bytes (a blob) or of a string's UTF-8 bytes, as 64 lower-case hex digits.",
+      "params": [{ "name": "data", "type": "blob | string", "description": "what to hash" }],
+      "returns": { "type": "string", "description": "the hex digest" },
+      "errors": [],
+      "permission": null,
+      "example": "let file_ref = sha256_hex(bytes);"
+    },
+    {
+      "name": "dec",
+      "kind": "helper",
+      "summary": "An exact decimal from a string, an integer or a decimal. A string may use a decimal comma (\"12,50\"); when both . and , appear, the last one is the decimal separator and the other groups digits (\"1.234,56\"). Rhai's + - * / and comparisons work on decimals.",
+      "params": [{ "name": "value", "type": "string | int | decimal", "description": "the number" }],
+      "returns": { "type": "decimal", "description": "the exact value" },
+      "errors": [{ "kind": "parse", "when": "not a number" }],
+      "permission": null,
+      "example": "let total = dec(\"769,54\") + dec(\"161,15\");  // 930.69"
+    },
+    {
+      "name": "dec_round",
+      "kind": "helper",
+      "summary": "Rounds a decimal half away from zero (kaufmännisch) to places digits.",
+      "params": [
+        { "name": "value", "type": "decimal", "description": "the number" },
+        { "name": "places", "type": "int", "description": "0 to 28" }
+      ],
+      "returns": { "type": "decimal", "description": "the rounded value" },
+      "errors": [{ "kind": "invalid_argument", "when": "places out of range" }],
+      "permission": null,
+      "example": "let net = dec_round(gross / dec(\"1.19\"), 2);"
+    },
+    {
+      "name": "dec_str",
+      "kind": "helper",
+      "summary": "A decimal as a string with exactly places digits after the point (rounded half away from zero), e.g. for originals and posting payloads.",
+      "params": [
+        { "name": "value", "type": "decimal", "description": "the number" },
+        { "name": "places", "type": "int", "description": "0 to 28" }
+      ],
+      "returns": { "type": "string", "description": "e.g. \"930.69\"" },
+      "errors": [{ "kind": "invalid_argument", "when": "places out of range" }],
+      "permission": null,
+      "example": "let s = dec_str(dec(\"5\"), 2);  // \"5.00\""
+    },
+    {
+      "name": "date_parse",
+      "kind": "helper",
+      "summary": "Parses a date with a chrono/strftime format (%d.%m.%Y, %Y-%m-%d, %Y%m%d, …) to an ISO date string. A date-time input gives its date part when the format covers only the date (use datetime_parse for the time).",
+      "params": [
+        { "name": "text", "type": "string", "description": "the date as written" },
+        { "name": "format", "type": "string", "description": "a strftime format" }
+      ],
+      "returns": { "type": "string", "description": "YYYY-MM-DD" },
+      "errors": [{ "kind": "parse", "when": "the text does not match the format" }],
+      "permission": null,
+      "example": "let d = date_parse(\"02.11.2026\", \"%d.%m.%Y\");  // \"2026-11-02\""
+    },
+    {
+      "name": "datetime_parse",
+      "kind": "helper",
+      "summary": "Parses a date-time to ISO 8601. With format \"rfc3339\" it accepts RFC 3339 with or without offset (DSFinV-K's Z_ERSTELLUNG, BON_START); else a strftime format. An offset is kept; without one the result has none (local time).",
+      "params": [
+        { "name": "text", "type": "string", "description": "the date-time as written" },
+        { "name": "format", "type": "string", "description": "\"rfc3339\" or a strftime format" }
+      ],
+      "returns": { "type": "string", "description": "YYYY-MM-DDThh:mm:ss with +hh:mm/Z when known" },
+      "errors": [{ "kind": "parse", "when": "the text does not match" }],
+      "permission": null,
+      "example": "let t = datetime_parse(\"2026-11-02T19:04:11\", \"rfc3339\");"
+    },
+    {
+      "name": "date_add_days",
+      "kind": "helper",
+      "summary": "An ISO date plus (or minus) a number of days.",
+      "params": [
+        { "name": "date", "type": "string", "description": "YYYY-MM-DD" },
+        { "name": "days", "type": "int", "description": "may be negative" }
+      ],
+      "returns": { "type": "string", "description": "YYYY-MM-DD" },
+      "errors": [{ "kind": "parse", "when": "not an ISO date" }],
+      "permission": null,
+      "example": "let yesterday = date_add_days(ctx.now.sub_string(0, 10), -1);"
+    },
+    {
+      "name": "date_diff_days",
+      "kind": "helper",
+      "summary": "Days from one ISO date to another (to minus from).",
+      "params": [
+        { "name": "from", "type": "string", "description": "YYYY-MM-DD" },
+        { "name": "to", "type": "string", "description": "YYYY-MM-DD" }
+      ],
+      "returns": { "type": "int", "description": "may be negative" },
+      "errors": [{ "kind": "parse", "when": "not an ISO date" }],
+      "permission": null,
+      "example": "if date_diff_days(last, today) > 31 { log(\"warn\", \"gap\"); }"
+    },
+    {
+      "name": "date_format",
+      "kind": "helper",
+      "summary": "Formats an ISO date with a strftime format, e.g. for a vendor API's query string.",
+      "params": [
+        { "name": "date", "type": "string", "description": "YYYY-MM-DD" },
+        { "name": "format", "type": "string", "description": "a strftime format" }
+      ],
+      "returns": { "type": "string", "description": "the formatted date" },
+      "errors": [{ "kind": "parse", "when": "not an ISO date" }],
+      "permission": null,
+      "example": "let q = date_format(\"2026-11-02\", \"%d.%m.%Y\");  // \"02.11.2026\""
+    }
+  ]
+}

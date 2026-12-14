@@ -1,0 +1,8 @@
+{
+  "id": "example.intake.unknown",
+  "name": "Unknown type",
+  "version": "0.1.0",
+  "produces": ["lieferschein"],
+  "trigger": { "kind": "manual" },
+  "sandbox": { "runtime": "rhai", "entry": "main.rhai" }
+}

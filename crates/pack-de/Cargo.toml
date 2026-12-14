@@ -1,0 +1,26 @@
+[package]
+name = "pack-de"
+description = "The Germany country pack for easy-bizz: the XRechnung 3.0.2 profile (official KoSIT validator configuration: EN 16931 + XRechnung Schematron, XML schemas), the ZUGFeRD / Factur-X profiles BASIC, EN16931 and EXTENDED, legal rules data and the official fixtures, at parity with the KoSIT validator."
+version.workspace = true
+edition.workspace = true
+# einvoice-validator 0.4 needs Rust 1.99.
+rust-version = "1.99"
+# The Rust code is Apache-2.0 OR MIT. The embedded artefacts keep their own
+# licences: CEN EN 16931 validation artefacts EUPL-1.2; KoSIT XRechnung
+# configuration and Schematron Apache-2.0; Factur-X / ZUGFeRD schemas and Schematron
+# Apache-2.0; OASIS UBL 2.1 and UN/CEFACT CII D16B
+# schemas under their copyright notices (artefacts/LICENSES, artefacts/README.md).
+license = "Apache-2.0 OR MIT"
+authors.workspace = true
+build = "build.rs"
+
+[dependencies]
+einvoice-validate = { path = "../einvoice-validate" }
+serde = { version = "1", features = ["derive"] }
+toml = "0.9"
+
+[dev-dependencies]
+serde_json = "1"
+
+[lints]
+workspace = true

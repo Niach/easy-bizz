@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=easy-bizz
+GenericName=E-Invoices
+GenericName[de]=E-Rechnungen
+Comment=Read, check, create and archive e-invoices
+Comment[de]=E-Rechnungen lesen, prüfen, erstellen und archivieren
+Exec=easy-bizz
+Icon=io.github.niach.easybizz
+Terminal=false
+Categories=Office;Finance;
+Keywords=XRechnung;ZUGFeRD;DATEV;Rechnung;
+StartupWMClass=io.github.niach.easybizz

@@ -1,0 +1,799 @@
+[
+ {
+  "date": "2026-11-02",
+  "register_id": "KASSE-01",
+  "z_number": "413",
+  "sales_by_vat_rate": [
+   {
+    "vat_key": 1,
+    "gross": "769.54"
+   },
+   {
+    "vat_key": 2,
+    "gross": "161.15"
+   }
+  ],
+  "payments_by_type": [
+   {
+    "payment_type": "Bar",
+    "amount": "400.20"
+   },
+   {
+    "payment_type": "ECKarte",
+    "name": "girocard",
+    "amount": "418.81"
+   },
+   {
+    "payment_type": "Kreditkarte",
+    "name": "Visa/Mastercard",
+    "amount": "111.68"
+   }
+  ],
+  "source_document": "07ed3898-6cae-52b2-96d3-81dd35b08a95"
+ },
+ {
+  "date": "2026-11-03",
+  "register_id": "KASSE-01",
+  "z_number": "414",
+  "sales_by_vat_rate": [
+   {
+    "vat_key": 1,
+    "gross": "715.76"
+   },
+   {
+    "vat_key": 2,
+    "gross": "230.81"
+   }
+  ],
+  "payments_by_type": [
+   {
+    "payment_type": "Bar",
+    "amount": "407.02"
+   },
+   {
+    "payment_type": "ECKarte",
+    "name": "girocard",
+    "amount": "425.96"
+   },
+   {
+    "payment_type": "Kreditkarte",
+    "name": "Visa/Mastercard",
+    "amount": "113.59"
+   }
+  ],
+  "source_document": "9ebbe934-764d-5bb1-8644-cea0b46bb764"
+ },
+ {
+  "date": "2026-11-04",
+  "register_id": "KASSE-01",
+  "z_number": "415",
+  "sales_by_vat_rate": [
+   {
+    "vat_key": 1,
+    "gross": "463.50"
+   },
+   {
+    "vat_key": 2,
+    "gross": "243.99"
+   }
+  ],
+  "payments_by_type": [
+   {
+    "payment_type": "Bar",
+    "amount": "304.22"
+   },
+   {
+    "payment_type": "ECKarte",
+    "name": "girocard",
+    "amount": "318.37"
+   },
+   {
+    "payment_type": "Kreditkarte",
+    "name": "Visa/Mastercard",
+    "amount": "84.90"
+   }
+  ],
+  "source_document": "78646a1d-bb95-563e-9159-d945cad228da"
+ },
+ {
+  "date": "2026-11-05",
+  "register_id": "KASSE-01",
+  "z_number": "416",
+  "sales_by_vat_rate": [
+   {
+    "vat_key": 1,
+    "gross": "617.96"
+   },
+   {
+    "vat_key": 2,
+    "gross": "312.05"
+   }
+  ],
+  "payments_by_type": [
+   {
+    "payment_type": "Bar",
+    "amount": "399.91"
+   },
+   {
+    "payment_type": "ECKarte",
+    "name": "girocard",
+    "amount": "418.50"
+   },
+   {
+    "payment_type": "Kreditkarte",
+    "name": "Visa/Mastercard",
+    "amount": "111.60"
+   }
+  ],
+  "source_document": "cfb15e5c-3fb2-5293-a653-f6d56a78ba5b"
+ },
+ {
+  "date": "2026-11-06",
+  "register_id": "KASSE-01",
+  "z_number": "417",
+  "sales_by_vat_rate": [
+   {
+    "vat_key": 1,
+    "gross": "595.14"
+   },
+   {
+    "vat_key": 2,
+    "gross": "136.75"
+   }
+  ],
+  "payments_by_type": [
+   {
+    "payment_type": "Bar",
+    "amount": "314.71"
+   },
+   {
+    "payment_type": "ECKarte",
+    "name": "girocard",
+    "amount": "329.35"
+   },
+   {
+    "payment_type": "Kreditkarte",
+    "name": "Visa/Mastercard",
+    "amount": "87.83"
+   }
+  ],
+  "source_document": "99cfa6cc-4a61-52ab-9b59-6ec14ebc993d"
+ },
+ {
+  "date": "2026-11-07",
+  "register_id": "KASSE-01",
+  "z_number": "418",
+  "sales_by_vat_rate": [
+   {
+    "vat_key": 1,
+    "gross": "261.36"
+   },
+   {
+    "vat_key": 2,
+    "gross": "390.09"
+   }
+  ],
+  "payments_by_type": [
+   {
+    "payment_type": "Bar",
+    "amount": "-219.87"
+   },
+   {
+    "payment_type": "ECKarte",
+    "name": "girocard",
+    "amount": "293.15"
+   },
+   {
+    "payment_type": "Kreditkarte",
+    "name": "Visa/Mastercard",
+    "amount": "78.17"
+   }
+  ],
+  "source_document": "fc8ecd91-e921-5171-a412-a5ceee32c7c7",
+  "other_business_cases": [
+   {
+    "kind": "Geldtransit",
+    "gross": "-500.00"
+   }
+  ]
+ },
+ {
+  "date": "2026-11-09",
+  "register_id": "KASSE-01",
+  "z_number": "419",
+  "sales_by_vat_rate": [
+   {
+    "vat_key": 1,
+    "gross": "889.74"
+   },
+   {
+    "vat_key": 2,
+    "gross": "394.95"
+   }
+  ],
+  "payments_by_type": [
+   {
+    "payment_type": "Bar",
+    "amount": "552.42"
+   },
+   {
+    "payment_type": "ECKarte",
+    "name": "girocard",
+    "amount": "578.11"
+   },
+   {
+    "payment_type": "Kreditkarte",
+    "name": "Visa/Mastercard",
+    "amount": "154.16"
+   }
+  ],
+  "source_document": "80477f2c-2e7c-5bcb-b5bd-852725ae41cb"
+ },
+ {
+  "date": "2026-11-10",
+  "register_id": "KASSE-01",
+  "z_number": "420",
+  "sales_by_vat_rate": [
+   {
+    "vat_key": 1,
+    "gross": "771.00"
+   },
+   {
+    "vat_key": 2,
+    "gross": "178.21"
+   }
+  ],
+  "payments_by_type": [
+   {
+    "payment_type": "Bar",
+    "amount": "408.16"
+   },
+   {
+    "payment_type": "ECKarte",
+    "name": "girocard",
+    "amount": "427.14"
+   },
+   {
+    "payment_type": "Kreditkarte",
+    "name": "Visa/Mastercard",
+    "amount": "113.91"
+   }
+  ],
+  "source_document": "be19c78f-e675-577f-8fcb-fa184326ebab"
+ },
+ {
+  "date": "2026-11-11",
+  "register_id": "KASSE-01",
+  "z_number": "421",
+  "sales_by_vat_rate": [
+   {
+    "vat_key": 1,
+    "gross": "575.46"
+   },
+   {
+    "vat_key": 2,
+    "gross": "242.91"
+   }
+  ],
+  "payments_by_type": [
+   {
+    "payment_type": "Bar",
+    "amount": "301.90"
+   },
+   {
+    "payment_type": "ECKarte",
+    "name": "girocard",
+    "amount": "368.27"
+   },
+   {
+    "payment_type": "Kreditkarte",
+    "name": "Visa/Mastercard",
+    "amount": "98.20"
+   }
+  ],
+  "source_document": "0f1ff5e5-f36f-5690-a26e-ec966d02d54a",
+  "other_business_cases": [
+   {
+    "kind": "Privatentnahme",
+    "gross": "-50.00"
+   }
+  ]
+ },
+ {
+  "date": "2026-11-12",
+  "register_id": "KASSE-01",
+  "z_number": "422",
+  "sales_by_vat_rate": [
+   {
+    "vat_key": 1,
+    "gross": "519.36"
+   },
+   {
+    "vat_key": 2,
+    "gross": "249.85"
+   }
+  ],
+  "payments_by_type": [
+   {
+    "payment_type": "Bar",
+    "amount": "330.76"
+   },
+   {
+    "payment_type": "ECKarte",
+    "name": "girocard",
+    "amount": "346.14"
+   },
+   {
+    "payment_type": "Kreditkarte",
+    "name": "Visa/Mastercard",
+    "amount": "92.31"
+   }
+  ],
+  "source_document": "cb469c68-aff8-5c07-8f63-a188ed7f8e31"
+ },
+ {
+  "date": "2026-11-13",
+  "register_id": "KASSE-01",
+  "z_number": "423",
+  "sales_by_vat_rate": [
+   {
+    "vat_key": 1,
+    "gross": "453.74"
+   },
+   {
+    "vat_key": 2,
+    "gross": "282.23"
+   }
+  ],
+  "payments_by_type": [
+   {
+    "payment_type": "Bar",
+    "amount": "316.46"
+   },
+   {
+    "payment_type": "ECKarte",
+    "name": "girocard",
+    "amount": "331.19"
+   },
+   {
+    "payment_type": "Kreditkarte",
+    "name": "Visa/Mastercard",
+    "amount": "88.32"
+   }
+  ],
+  "source_document": "b38c5e24-7633-57a9-9af9-4201d1efeaa8"
+ },
+ {
+  "date": "2026-11-16",
+  "register_id": "KASSE-01",
+  "z_number": "424",
+  "sales_by_vat_rate": [
+   {
+    "vat_key": 1,
+    "gross": "817.24"
+   },
+   {
+    "vat_key": 2,
+    "gross": "180.05"
+   }
+  ],
+  "payments_by_type": [
+   {
+    "payment_type": "Bar",
+    "amount": "428.84"
+   },
+   {
+    "payment_type": "ECKarte",
+    "name": "girocard",
+    "amount": "448.78"
+   },
+   {
+    "payment_type": "Kreditkarte",
+    "name": "Visa/Mastercard",
+    "amount": "119.67"
+   }
+  ],
+  "source_document": "e80a46ef-3c32-5442-bfea-6c29a50215df"
+ },
+ {
+  "date": "2026-11-17",
+  "register_id": "KASSE-01",
+  "z_number": "425",
+  "sales_by_vat_rate": [
+   {
+    "vat_key": 1,
+    "gross": "657.86"
+   },
+   {
+    "vat_key": 2,
+    "gross": "144.27"
+   }
+  ],
+  "payments_by_type": [
+   {
+    "payment_type": "Bar",
+    "amount": "344.91"
+   },
+   {
+    "payment_type": "ECKarte",
+    "name": "girocard",
+    "amount": "360.96"
+   },
+   {
+    "payment_type": "Kreditkarte",
+    "name": "Visa/Mastercard",
+    "amount": "96.26"
+   }
+  ],
+  "source_document": "3a1938e6-3c6b-5319-98e9-afcfcf164904"
+ },
+ {
+  "date": "2026-11-18",
+  "register_id": "KASSE-01",
+  "z_number": "426",
+  "sales_by_vat_rate": [
+   {
+    "vat_key": 1,
+    "gross": "743.60"
+   },
+   {
+    "vat_key": 2,
+    "gross": "281.13"
+   }
+  ],
+  "payments_by_type": [
+   {
+    "payment_type": "Bar",
+    "amount": "440.63"
+   },
+   {
+    "payment_type": "ECKarte",
+    "name": "girocard",
+    "amount": "461.13"
+   },
+   {
+    "payment_type": "Kreditkarte",
+    "name": "Visa/Mastercard",
+    "amount": "122.97"
+   }
+  ],
+  "source_document": "3f058faa-2fb4-5cea-98b0-0fc889a0755d"
+ },
+ {
+  "date": "2026-11-19",
+  "register_id": "KASSE-01",
+  "z_number": "427",
+  "sales_by_vat_rate": [
+   {
+    "vat_key": 1,
+    "gross": "883.82"
+   },
+   {
+    "vat_key": 2,
+    "gross": "248.87"
+   }
+  ],
+  "payments_by_type": [
+   {
+    "payment_type": "Bar",
+    "amount": "487.06"
+   },
+   {
+    "payment_type": "ECKarte",
+    "name": "girocard",
+    "amount": "509.71"
+   },
+   {
+    "payment_type": "Kreditkarte",
+    "name": "Visa/Mastercard",
+    "amount": "135.92"
+   }
+  ],
+  "source_document": "91eda527-d28a-59ad-a202-14a597b39e62"
+ },
+ {
+  "date": "2026-11-20",
+  "register_id": "KASSE-01",
+  "z_number": "428",
+  "sales_by_vat_rate": [
+   {
+    "vat_key": 1,
+    "gross": "402.92"
+   },
+   {
+    "vat_key": 2,
+    "gross": "140.93"
+   }
+  ],
+  "payments_by_type": [
+   {
+    "payment_type": "Bar",
+    "amount": "208.86"
+   },
+   {
+    "payment_type": "ECKarte",
+    "name": "girocard",
+    "amount": "244.73"
+   },
+   {
+    "payment_type": "Kreditkarte",
+    "name": "Visa/Mastercard",
+    "amount": "65.26"
+   },
+   {
+    "payment_type": "Guthabenkarte",
+    "name": "Kundenkarte",
+    "amount": "25.00"
+   }
+  ],
+  "source_document": "2074c8e3-46a4-5295-a2fc-bcda6592fe6d"
+ },
+ {
+  "date": "2026-11-21",
+  "register_id": "KASSE-01",
+  "z_number": "429",
+  "sales_by_vat_rate": [
+   {
+    "vat_key": 1,
+    "gross": "332.42"
+   },
+   {
+    "vat_key": 2,
+    "gross": "373.31"
+   }
+  ],
+  "payments_by_type": [
+   {
+    "payment_type": "Bar",
+    "amount": "-196.54"
+   },
+   {
+    "payment_type": "ECKarte",
+    "name": "girocard",
+    "amount": "317.58"
+   },
+   {
+    "payment_type": "Kreditkarte",
+    "name": "Visa/Mastercard",
+    "amount": "84.69"
+   }
+  ],
+  "source_document": "63032c12-898c-5fc8-bbde-91e7135fdf73",
+  "other_business_cases": [
+   {
+    "kind": "Geldtransit",
+    "gross": "-500.00"
+   }
+  ]
+ },
+ {
+  "date": "2026-11-23",
+  "register_id": "KASSE-01",
+  "z_number": "430",
+  "sales_by_vat_rate": [
+   {
+    "vat_key": 1,
+    "gross": "831.68"
+   },
+   {
+    "vat_key": 2,
+    "gross": "358.49"
+   }
+  ],
+  "payments_by_type": [
+   {
+    "payment_type": "Bar",
+    "amount": "511.77"
+   },
+   {
+    "payment_type": "ECKarte",
+    "name": "girocard",
+    "amount": "535.58"
+   },
+   {
+    "payment_type": "Kreditkarte",
+    "name": "Visa/Mastercard",
+    "amount": "142.82"
+   }
+  ],
+  "source_document": "eb53e069-aaae-5f06-a45c-894432e8042b"
+ },
+ {
+  "date": "2026-11-24",
+  "register_id": "KASSE-01",
+  "z_number": "431",
+  "sales_by_vat_rate": [
+   {
+    "vat_key": 1,
+    "gross": "864.30"
+   },
+   {
+    "vat_key": 2,
+    "gross": "136.15"
+   }
+  ],
+  "payments_by_type": [
+   {
+    "payment_type": "Bar",
+    "amount": "430.20"
+   },
+   {
+    "payment_type": "ECKarte",
+    "name": "girocard",
+    "amount": "450.20"
+   },
+   {
+    "payment_type": "Kreditkarte",
+    "name": "Visa/Mastercard",
+    "amount": "120.05"
+   }
+  ],
+  "source_document": "03be6eb1-5502-5657-af69-1f4af0430ebd"
+ },
+ {
+  "date": "2026-11-25",
+  "register_id": "KASSE-01",
+  "z_number": "432",
+  "sales_by_vat_rate": [
+   {
+    "vat_key": 1,
+    "gross": "277.72"
+   },
+   {
+    "vat_key": 2,
+    "gross": "368.05"
+   }
+  ],
+  "payments_by_type": [
+   {
+    "payment_type": "Bar",
+    "amount": "277.68"
+   },
+   {
+    "payment_type": "ECKarte",
+    "name": "girocard",
+    "amount": "290.60"
+   },
+   {
+    "payment_type": "Kreditkarte",
+    "name": "Visa/Mastercard",
+    "amount": "77.49"
+   }
+  ],
+  "source_document": "013cb885-ca33-54f0-9dbe-70478d0799f6"
+ },
+ {
+  "date": "2026-11-26",
+  "register_id": "KASSE-01",
+  "z_number": "433",
+  "sales_by_vat_rate": [
+   {
+    "vat_key": 1,
+    "gross": "583.86"
+   },
+   {
+    "vat_key": 2,
+    "gross": "121.07"
+   }
+  ],
+  "payments_by_type": [
+   {
+    "payment_type": "Bar",
+    "amount": "303.12"
+   },
+   {
+    "payment_type": "ECKarte",
+    "name": "girocard",
+    "amount": "317.22"
+   },
+   {
+    "payment_type": "Kreditkarte",
+    "name": "Visa/Mastercard",
+    "amount": "84.59"
+   }
+  ],
+  "source_document": "8fe0742d-309d-5623-8426-59dfb7857db9"
+ },
+ {
+  "date": "2026-11-27",
+  "register_id": "KASSE-01",
+  "z_number": "434",
+  "sales_by_vat_rate": [
+   {
+    "vat_key": 1,
+    "gross": "287.60"
+   },
+   {
+    "vat_key": 2,
+    "gross": "82.57"
+   }
+  ],
+  "payments_by_type": [
+   {
+    "payment_type": "Bar",
+    "amount": "159.17"
+   },
+   {
+    "payment_type": "ECKarte",
+    "name": "girocard",
+    "amount": "166.58"
+   },
+   {
+    "payment_type": "Kreditkarte",
+    "name": "Visa/Mastercard",
+    "amount": "44.42"
+   }
+  ],
+  "source_document": "74f4ef85-7d91-5f1a-ad45-b9afa0208af6"
+ },
+ {
+  "date": "2026-11-28",
+  "register_id": "KASSE-01",
+  "z_number": "435",
+  "sales_by_vat_rate": [
+   {
+    "vat_key": 1,
+    "gross": "678.06"
+   },
+   {
+    "vat_key": 2,
+    "gross": "235.91"
+   }
+  ],
+  "payments_by_type": [
+   {
+    "payment_type": "Bar",
+    "amount": "-107.00"
+   },
+   {
+    "payment_type": "ECKarte",
+    "name": "girocard",
+    "amount": "411.29"
+   },
+   {
+    "payment_type": "Kreditkarte",
+    "name": "Visa/Mastercard",
+    "amount": "109.68"
+   }
+  ],
+  "source_document": "e53ea95f-36fd-5431-ba33-ab9b50c447e4",
+  "other_business_cases": [
+   {
+    "kind": "Geldtransit",
+    "gross": "-500.00"
+   }
+  ]
+ },
+ {
+  "date": "2026-11-30",
+  "register_id": "KASSE-01",
+  "z_number": "436",
+  "sales_by_vat_rate": [
+   {
+    "vat_key": 1,
+    "gross": "662.20"
+   },
+   {
+    "vat_key": 2,
+    "gross": "183.01"
+   }
+  ],
+  "payments_by_type": [
+   {
+    "payment_type": "Bar",
+    "amount": "363.44"
+   },
+   {
+    "payment_type": "ECKarte",
+    "name": "girocard",
+    "amount": "380.34"
+   },
+   {
+    "payment_type": "Kreditkarte",
+    "name": "Visa/Mastercard",
+    "amount": "101.43"
+   }
+  ],
+  "source_document": "68cf1db9-e47e-5794-a810-be134aa82f22"
+ }
+]

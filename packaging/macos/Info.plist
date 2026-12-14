@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- build.sh replaces @VERSION@ and @BUILD@. -->
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>easy-bizz</string>
+    <key>CFBundleDisplayName</key>
+    <string>easy-bizz</string>
+    <key>CFBundleIdentifier</key>
+    <string>io.github.niach.easybizz</string>
+    <key>CFBundleExecutable</key>
+    <string>easy-bizz</string>
+    <key>CFBundleIconFile</key>
+    <string>easy-bizz</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>de</string>
+    <key>CFBundleShortVersionString</key>
+    <string>@VERSION@</string>
+    <key>CFBundleVersion</key>
+    <string>@BUILD@</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.business</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>13.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+</dict>
+</plist>

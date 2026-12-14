@@ -1,0 +1,47 @@
+[package]
+name = "easy-bizz-desktop"
+description = "The easy-bizz desktop app: a gpui window painting bundled A2UI surfaces through eui-gpui."
+version.workspace = true
+edition.workspace = true
+rust-version = "1.98.1"
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[lib]
+name = "easy_bizz_desktop"
+
+[[bin]]
+name = "easy-bizz"
+path = "src/main.rs"
+
+[dependencies]
+# The Exponential UI SDK, as an external app takes it: both crates from the
+# SAME `eui-v*` tag (eui-gpui README, "gpui revisions"). `net` off: the
+# surface is bundled, no transport.
+eui-core = { git = "https://github.com/Niach/exponential", tag = "eui-v0.22.0" }
+eui-gpui = { git = "https://github.com/Niach/exponential", tag = "eui-v0.22.0", default-features = false }
+# gpui + gpui-component at the SDK's pins for eui-v0.22.0 (the policy table):
+# gpui-pre 0.3.11 (zed f816e1f), gpui-component 0.9.0. Keep them exact.
+gpui = { package = "gpui-pre", version = "=0.3.11", features = ["stacker"] }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.11", features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
+gpui-component = { version = "=0.9.0", features = ["tree-sitter-languages"] }
+gpui-component-assets = { package = "gpui-kit-assets", version = "=0.9.0" }
+chrono = { version = "0.4.45", default-features = false, features = ["std", "clock"] }
+indexmap = "2"
+rust_decimal = { version = "1.43.0", default-features = false, features = ["std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# The icon and version of the Windows .exe (build.rs); gpui builds with it too.
+[build-dependencies]
+embed-resource = "3.0.12"
+
+# Tests and the screenshot command draw without a display: gpui's headless app.
+[dev-dependencies]
+gpui = { package = "gpui-pre", version = "=0.3.11", features = ["test-support"] }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.11", features = ["test-support"] }
+gpui_wgpu = { package = "gpui-pre-wgpu", version = "=0.3.11" }
+
+[lints]
+workspace = true

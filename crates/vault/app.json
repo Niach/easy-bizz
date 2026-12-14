@@ -1,0 +1,102 @@
+{
+  "id": "easybizz.vault",
+  "name": "Vault",
+  "version": "0.1.0",
+  "formatVersion": 6,
+  "description": "Documents of a business and its people, kept as originals with SHA-256 and a stable GUID, encrypted per space, kept as long as the law requires.",
+  "icon": { "glyph": "archive", "color": "blue" },
+  "records": {
+    "space": {
+      "title": "Space",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "maxLength": 36 },
+          "kind": { "type": "string", "enum": ["business", "person"] },
+          "name": { "type": "string", "maxLength": 200 },
+          "vat_ids": { "type": "array", "items": { "type": "string" } },
+          "person": { "type": "string", "maxLength": 36 }
+        },
+        "required": ["id", "kind", "name", "vat_ids"]
+      },
+      "refs": { "person": { "kind": "person" } }
+    },
+    "person": {
+      "title": "Person",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "maxLength": 36 },
+          "business": { "type": "string", "maxLength": 36 },
+          "name": { "type": "string", "maxLength": 200 },
+          "roles": {
+            "type": "array",
+            "items": { "type": "string", "enum": ["employee", "customer", "supplier"] }
+          }
+        },
+        "required": ["id", "business", "name", "roles"]
+      },
+      "refs": { "business": { "kind": "space" } }
+    },
+    "document": {
+      "title": "Document",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "guid": { "type": "string", "maxLength": 36 },
+          "space": { "type": "string", "maxLength": 36 },
+          "doc_type": { "type": "string", "maxLength": 64 },
+          "sha256": { "type": "string", "maxLength": 64 },
+          "size": { "type": "integer", "minimum": 0 },
+          "media_type": { "type": "string", "maxLength": 200 },
+          "date": { "type": "string", "format": "date" },
+          "received_at": { "type": "string", "format": "date-time" },
+          "source": { "type": "string", "maxLength": 200 },
+          "source_ref": { "type": "string", "maxLength": 500 },
+          "filename": { "type": "string", "maxLength": 500 },
+          "inbox": { "type": "string", "maxLength": 500 },
+          "fields_json": { "type": "string", "maxLength": 8000 },
+          "keep_until": { "type": "string", "format": "date" },
+          "beleglink": { "type": "string", "maxLength": 43 }
+        },
+        "required": [
+          "guid",
+          "space",
+          "doc_type",
+          "sha256",
+          "size",
+          "media_type",
+          "date",
+          "received_at",
+          "source",
+          "fields_json",
+          "beleglink"
+        ]
+      },
+      "refs": { "space": { "kind": "space" } }
+    },
+    "document_link": {
+      "title": "Link",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "from": { "type": "string", "maxLength": 36 },
+          "to_kind": { "type": "string", "enum": ["document", "booking"] },
+          "to": { "type": "string", "maxLength": 200 },
+          "kind": {
+            "type": "string",
+            "enum": ["rendition", "attachment", "corrects", "part_of", "booked_as", "related"]
+          }
+        },
+        "required": ["from", "to_kind", "to", "kind"]
+      },
+      "refs": { "from": { "kind": "document" } }
+    }
+  },
+  "capabilities": [
+    {
+      "id": "files.read",
+      "why": "Reads the e-invoices you upload or drop into the hot folder."
+    }
+  ]
+}

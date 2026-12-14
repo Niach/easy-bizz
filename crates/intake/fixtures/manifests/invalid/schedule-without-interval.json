@@ -1,0 +1,8 @@
+{
+  "id": "example.intake.nointerval",
+  "name": "No interval",
+  "version": "0.1.0",
+  "produces": ["kassenbeleg"],
+  "trigger": { "kind": "schedule" },
+  "sandbox": { "runtime": "rhai", "entry": "main.rhai" }
+}

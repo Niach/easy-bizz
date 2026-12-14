@@ -1,0 +1,18 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://api.pos.example/v1/closings?after=",
+    "headers": { "authorization": "Bearer {{credential:api_token}}" }
+  },
+  "response": {
+    "status": 200,
+    "headers": { "content-type": "application/json" },
+    "json": {
+      "closings": [
+        { "register": "R1", "z": 1, "day": "2026-11-02", "gross": "100.00" },
+        { "register": "R1", "z": 2, "day": "2026-11-03", "gross": "80.50" }
+      ],
+      "next": "c2"
+    }
+  }
+}

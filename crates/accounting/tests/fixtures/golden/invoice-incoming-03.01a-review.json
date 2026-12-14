@@ -1,0 +1,50 @@
+{
+  "outcome": "needs_review",
+  "source_document": "52533227-7284-5fb0-8c28-e08e97ac79da",
+  "reasons": [
+    {
+      "code": "unknown_supplier",
+      "supplier": "vat:ATU123456789",
+      "name": "[Seller name]"
+    },
+    {
+      "code": "prepaid",
+      "amount": "1030"
+    }
+  ],
+  "draft": [
+    {
+      "id": "1a5b5384-7906-5bfa-898e-bc5e00d39f87",
+      "date": "2019-02-28",
+      "amount": "115.98",
+      "side": "H",
+      "account": 70000,
+      "contra_account": 3300,
+      "bu_key": null,
+      "document_field_1": "123456789",
+      "text": "[Seller name] 123456789",
+      "source_document": "52533227-7284-5fb0-8c28-e08e97ac79da",
+      "reverses": null
+    },
+    {
+      "id": "ccc952d6-998f-5abf-95c4-a576830e973b",
+      "date": "2019-02-28",
+      "amount": "688.88",
+      "side": "H",
+      "account": 70000,
+      "contra_account": 3400,
+      "bu_key": null,
+      "document_field_1": "123456789",
+      "text": "[Seller name] 123456789",
+      "source_document": "52533227-7284-5fb0-8c28-e08e97ac79da",
+      "reverses": null
+    }
+  ],
+  "new_personal_account": {
+    "number": 70000,
+    "role": "kreditor",
+    "key": "vat:ATU123456789",
+    "name": "[Seller name]",
+    "vat_id": "ATU123456789"
+  }
+}

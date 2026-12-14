@@ -1,0 +1,21 @@
+[package]
+name = "einvoice"
+description = "EN 16931 e-invoice model, format detection and CII/UBL codecs for easy-bizz."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+base64 = "0.23.1"
+chrono = { version = "0.4.45", default-features = false, features = ["std"] }
+quick-xml = "0.42.0"
+rust_decimal = { version = "1.43.0", default-features = false, features = ["std"] }
+thiserror = "2.0.21"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+quick-xml = "0.42.0"

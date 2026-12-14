@@ -1,0 +1,92 @@
+{
+  "$schema": "https://ui.exponential.at/schemas/theme/v1.json",
+  "$comment": "Paper and ink with a deep teal primary, calm corners, roomy controls. Dark is the same idea at night: ink ground, paper text, the teal lifted until it reads.",
+  "id": "easy-bizz",
+  "name": "easy-bizz",
+  "extends": "neutral",
+  "modes": {
+    "light": {
+      "color": {
+        "background": "#f5f4ef",
+        "foreground": "#1b2129",
+        "card": "#ffffff",
+        "cardForeground": "#1b2129",
+        "popover": "#ffffff",
+        "popoverForeground": "#1b2129",
+        "primary": "#0d5c58",
+        "primaryForeground": "#ffffff",
+        "secondary": "#ebe9e2",
+        "secondaryForeground": "#1b2129",
+        "muted": "#efede7",
+        "mutedForeground": "#646a72",
+        "accent": "#e2efed",
+        "accentForeground": "#0b4643",
+        "destructive": "#b42318",
+        "destructiveForeground": "#ffffff",
+        "success": "#1e7a4c",
+        "successForeground": "#ffffff",
+        "warning": "#a8650a",
+        "warningForeground": "#ffffff",
+        "info": "#1d5fa8",
+        "infoForeground": "#ffffff",
+        "border": "#e1ded6",
+        "input": "#d6d3ca",
+        "ring": "#0d5c58",
+        "chart1": "#0d5c58",
+        "chart2": "#c98a1b",
+        "chart3": "#1d5fa8",
+        "chart4": "#b42318",
+        "chart5": "#6b4fa8",
+        "chart6": "#3f8f6b",
+        "chart7": "#c2557a",
+        "chart8": "#7d8a2e"
+      }
+    },
+    "dark": {
+      "color": {
+        "background": "#15181b",
+        "foreground": "#eceae4",
+        "card": "#1d2125",
+        "cardForeground": "#eceae4",
+        "popover": "#23282d",
+        "popoverForeground": "#eceae4",
+        "primary": "#62bab1",
+        "primaryForeground": "#06201e",
+        "secondary": "#2b3136",
+        "secondaryForeground": "#eceae4",
+        "muted": "#24292d",
+        "mutedForeground": "#a0a6ac",
+        "accent": "#1c3836",
+        "accentForeground": "#a8dcd6",
+        "destructive": "#f2857a",
+        "destructiveForeground": "#2b0906",
+        "success": "#62c492",
+        "successForeground": "#06210f",
+        "warning": "#e2a94f",
+        "warningForeground": "#261700",
+        "info": "#82b5ee",
+        "infoForeground": "#061b33",
+        "border": "#2e3439",
+        "input": "#3b4248",
+        "ring": "#62bab1",
+        "chart1": "#62bab1",
+        "chart2": "#e2b05a",
+        "chart3": "#82b5ee",
+        "chart4": "#f2857a",
+        "chart5": "#ab94e3",
+        "chart6": "#7fcca6",
+        "chart7": "#e592b0",
+        "chart8": "#b9c766"
+      }
+    }
+  },
+  "tokens": {
+    "radius": { "none": 0, "sm": 4, "md": 6, "lg": 8, "xl": 10, "xl2": 12, "xl3": 14, "full": 9999 },
+    "type": { "family": { "sans": "Inter", "mono": "JetBrains Mono", "serif": "ui-serif" } },
+    "control": { "buttonSm": 28, "buttonMd": 40, "buttonLg": 44, "input": 40, "row": 40, "rowCompact": 34, "badge": 22, "chip": 26 }
+  },
+  "fonts": {
+    "Inter": { "fallback": "ui-sans-serif, system-ui, sans-serif", "weights": [400, 500, 600, 700], "source": "host" },
+    "JetBrains Mono": { "fallback": "ui-monospace, monospace", "weights": [400, 700], "source": "host" }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "puts": 11,
+  "filed": 11,
+  "inbox": 0,
+  "rejected": 0,
+  "postings": 11,
+  "source_refs": [
+    "KASSE-01/413",
+    "KASSE-01/413/413-1",
+    "KASSE-01/413/413-2",
+    "KASSE-01/413/413-3",
+    "KASSE-01/414",
+    "KASSE-01/414/414-1",
+    "KASSE-01/414/414-3",
+    "KASSE-01/415",
+    "KASSE-01/415/415-1",
+    "KASSE-01/415/415-2",
+    "KASSE-01/415/415-3"
+  ],
+  "logs_contain": [
+    "skipped receipt 414-2 (AVTraining)"
+  ]
+}

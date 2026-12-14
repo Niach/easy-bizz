@@ -1,0 +1,59 @@
+{
+  "$schema": "../schema/doctype.schema.json",
+  "id": "inventurliste",
+  "label": {
+    "de": "Inventurliste",
+    "en": "Inventory list"
+  },
+  "owner": {
+    "kind": "business"
+  },
+  "fields": [
+    {
+      "name": "stocktake_date",
+      "type": "date",
+      "label": {
+        "de": "Stichtag",
+        "en": "Stocktake date"
+      },
+      "required": true
+    },
+    {
+      "name": "total_value",
+      "type": "money",
+      "label": {
+        "de": "Gesamtwert",
+        "en": "Total value"
+      }
+    }
+  ],
+  "date_field": "stocktake_date",
+  "retention": {
+    "DE": {
+      "category": "buch",
+      "years": 10,
+      "basis": "§ 147 Abs. 1 Nr. 1, Abs. 3 AO; § 257 HGB (10 Jahre)"
+    }
+  },
+  "visible_to": [
+    "owner",
+    "steuerberater"
+  ],
+  "booking": "none",
+  "recognition": {
+    "media_types": [
+      "application/pdf",
+      "text/csv",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    ],
+    "keywords": [
+      "Inventur",
+      "Bestandsaufnahme",
+      "Inventar"
+    ],
+    "filename": [
+      "inventur",
+      "inventar"
+    ]
+  }
+}

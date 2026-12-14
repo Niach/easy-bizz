@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<CreditNote xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns="urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2">
+			
+			<cac:TaxTotal>
+				<cac:TaxSubtotal>
+					<cbc:TaxAmount currencyID="NOK">365.13</cbc:TaxAmount>
+				</cac:TaxSubtotal>
+			</cac:TaxTotal>
+		</CreditNote>

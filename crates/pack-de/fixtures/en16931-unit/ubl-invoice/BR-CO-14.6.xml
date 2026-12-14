@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<Invoice xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2">
+			<cac:TaxTotal>
+				<cbc:TaxAmount>300</cbc:TaxAmount>
+				<cac:TaxSubtotal>
+					<cbc:TaxAmount>250</cbc:TaxAmount>
+				</cac:TaxSubtotal>
+				<cac:TaxSubtotal>
+					<cbc:TaxAmount>150.00</cbc:TaxAmount>
+				</cac:TaxSubtotal>
+			</cac:TaxTotal>
+		</Invoice>

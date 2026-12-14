@@ -1,0 +1,161 @@
+BR-01	Es fehlt die Kennung, nach welchem Standard die Rechnung erstellt ist.
+BR-02	Die Rechnungsnummer fehlt.
+BR-03	Das Rechnungsdatum fehlt.
+BR-04	Die Rechnungsart (Rechnung, Gutschrift …) fehlt.
+BR-05	Die Währung der Rechnung fehlt.
+BR-06	Der Name des Verkäufers fehlt.
+BR-07	Der Name des Käufers fehlt.
+BR-08	Die Adresse des Verkäufers fehlt.
+BR-09	In der Adresse des Verkäufers fehlt das Land.
+BR-10	Die Adresse des Käufers fehlt.
+BR-11	In der Adresse des Käufers fehlt das Land.
+BR-12	Die Summe der Positionen fehlt.
+BR-13	Der Gesamtbetrag ohne Umsatzsteuer fehlt.
+BR-14	Der Gesamtbetrag mit Umsatzsteuer fehlt.
+BR-15	Der zu zahlende Betrag fehlt.
+BR-16	Die Rechnung hat keine einzige Position.
+BR-17	Der Name des abweichenden Zahlungsempfängers fehlt.
+BR-18	Der Name des Steuervertreters fehlt.
+BR-19	Die Adresse des Steuervertreters fehlt.
+BR-20	In der Adresse des Steuervertreters fehlt das Land.
+BR-21	Eine Position hat keine Positionsnummer.
+BR-22	Bei einer Position fehlt die Menge.
+BR-23	Bei einer Position fehlt die Einheit (Stück, Stunde …).
+BR-24	Bei einer Position fehlt der Nettobetrag.
+BR-25	Bei einer Position fehlt die Bezeichnung.
+BR-26	Bei einer Position fehlt der Einzelpreis.
+BR-27	Ein Einzelpreis ist negativ. Für Abzüge muss die Menge negativ sein, nicht der Preis.
+BR-28	Ein Bruttopreis ist negativ.
+BR-29	Der Abrechnungszeitraum endet, bevor er beginnt.
+BR-30	Der Zeitraum einer Position endet, bevor er beginnt.
+BR-31	Bei einem Nachlass fehlt der Betrag.
+BR-32	Bei einem Nachlass fehlt die Angabe zur Umsatzsteuer.
+BR-33	Bei einem Nachlass fehlt der Grund.
+BR-36	Bei einem Zuschlag fehlt der Betrag.
+BR-37	Bei einem Zuschlag fehlt die Angabe zur Umsatzsteuer.
+BR-38	Bei einem Zuschlag fehlt der Grund.
+BR-41	Beim Nachlass einer Position fehlt der Betrag.
+BR-42	Beim Nachlass einer Position fehlt der Grund.
+BR-43	Beim Zuschlag einer Position fehlt der Betrag.
+BR-44	Beim Zuschlag einer Position fehlt der Grund.
+BR-45	In der Aufstellung der Umsatzsteuer fehlt der Nettobetrag.
+BR-46	In der Aufstellung der Umsatzsteuer fehlt der Steuerbetrag.
+BR-47	In der Aufstellung der Umsatzsteuer fehlt die Steuerart.
+BR-48	In der Aufstellung der Umsatzsteuer fehlt der Steuersatz.
+BR-49	Die Zahlungsart fehlt.
+BR-50	Für die Überweisung fehlt die IBAN.
+BR-51	Die vollständige Kartennummer darf nicht auf der Rechnung stehen.
+BR-52	Bei einem Anhang fehlt die Bezeichnung.
+BR-53	Der Umsatzsteuerbetrag in der Landeswährung fehlt.
+BR-54	Bei einer Artikeleigenschaft fehlt der Name oder der Wert.
+BR-55	Beim Verweis auf eine frühere Rechnung fehlt deren Nummer.
+BR-56	Die USt-IdNr. des Steuervertreters fehlt.
+BR-57	In der Lieferadresse fehlt das Land.
+BR-61	Für die Überweisung fehlt die IBAN.
+BR-62	Bei der elektronischen Adresse des Verkäufers fehlt die Art der Adresse (z. B. E-Mail).
+BR-63	Bei der elektronischen Adresse des Käufers fehlt die Art der Adresse (z. B. E-Mail).
+BR-64	Bei einer Artikelnummer fehlt, aus welchem Nummernsystem sie stammt (z. B. EAN).
+BR-65	Bei einer Artikelklassifizierung fehlt, aus welchem System sie stammt.
+BR-CO-03	Es ist sowohl ein Steuerdatum als auch eine Regel dafür angegeben; erlaubt ist nur eines.
+BR-CO-04	Bei einer Position fehlt die Angabe zur Umsatzsteuer.
+BR-CO-05	Grund und Schlüssel eines Nachlasses passen nicht zusammen.
+BR-CO-06	Grund und Schlüssel eines Zuschlags passen nicht zusammen.
+BR-CO-07	Grund und Schlüssel des Nachlasses einer Position passen nicht zusammen.
+BR-CO-08	Grund und Schlüssel des Zuschlags einer Position passen nicht zusammen.
+BR-CO-09	Eine USt-IdNr. beginnt nicht mit dem Länderkürzel (in Deutschland „DE“).
+BR-CO-10	Die Summe der Positionen stimmt nicht mit den einzelnen Positionen überein.
+BR-CO-11	Die Summe der Nachlässe stimmt nicht mit den einzelnen Nachlässen überein.
+BR-CO-12	Die Summe der Zuschläge stimmt nicht mit den einzelnen Zuschlägen überein.
+BR-CO-13	Der Gesamtbetrag ohne Umsatzsteuer ist falsch berechnet.
+BR-CO-14	Die gesamte Umsatzsteuer stimmt nicht mit den einzelnen Steuersätzen überein.
+BR-CO-15	Netto plus Umsatzsteuer ergibt nicht den Bruttobetrag.
+BR-CO-16	Der zu zahlende Betrag ist falsch berechnet.
+BR-CO-17	Die Umsatzsteuer ist für einen Steuersatz falsch berechnet.
+BR-CO-18	Die Aufstellung der Umsatzsteuer nach Steuersätzen fehlt.
+BR-CO-19	Beim Abrechnungszeitraum fehlen Beginn und Ende.
+BR-CO-20	Beim Zeitraum einer Position fehlen Beginn und Ende.
+BR-CO-21	Bei einem Nachlass fehlt der Grund.
+BR-CO-22	Bei einem Zuschlag fehlt der Grund.
+BR-CO-23	Beim Nachlass einer Position fehlt der Grund.
+BR-CO-24	Beim Zuschlag einer Position fehlt der Grund.
+BR-CO-25	Es fehlt, bis wann zu zahlen ist (Fälligkeitsdatum oder Zahlungsbedingungen).
+BR-CO-26	Der Verkäufer ist nicht eindeutig erkennbar: Es fehlt die USt-IdNr., die Handelsregisternummer oder eine Lieferantennummer.
+BR-CL-01	Die Rechnungsart hat einen unbekannten Schlüssel.
+BR-CL-03	Die Währung eines Betrags ist unbekannt.
+BR-CL-04	Die Währung der Rechnung ist unbekannt.
+BR-CL-05	Die Währung für die Umsatzsteuer ist unbekannt.
+BR-CL-14	Ein Länderkürzel ist unbekannt.
+BR-CL-15	Das Herkunftsland eines Artikels ist unbekannt.
+BR-CL-16	Die Zahlungsart hat einen unbekannten Schlüssel.
+BR-CL-17	Eine Angabe zur Umsatzsteuer hat einen unbekannten Schlüssel.
+BR-CL-18	Die Umsatzsteuer einer Position hat einen unbekannten Schlüssel.
+BR-CL-22	Der Grund für die Steuerbefreiung hat einen unbekannten Schlüssel.
+BR-CL-23	Die Einheit einer Position ist unbekannt.
+BR-CL-24	Ein Anhang hat ein Dateiformat, das in E-Rechnungen nicht erlaubt ist.
+BR-CL-25	Die Art einer elektronischen Adresse ist unbekannt.
+BR-DE-1	Es fehlen Angaben zur Zahlung (z. B. die Bankverbindung).
+BR-DE-2	Es fehlt ein Ansprechpartner beim Verkäufer.
+BR-DE-3	In der Adresse des Verkäufers fehlt der Ort.
+BR-DE-4	In der Adresse des Verkäufers fehlt die Postleitzahl.
+BR-DE-5	Der Name des Ansprechpartners beim Verkäufer fehlt.
+BR-DE-6	Die Telefonnummer des Ansprechpartners beim Verkäufer fehlt.
+BR-DE-7	Die E-Mail-Adresse des Ansprechpartners beim Verkäufer fehlt.
+BR-DE-8	In der Adresse des Käufers fehlt der Ort.
+BR-DE-9	In der Adresse des Käufers fehlt die Postleitzahl.
+BR-DE-10	In der Lieferadresse fehlt der Ort.
+BR-DE-11	In der Lieferadresse fehlt die Postleitzahl.
+BR-DE-14	In der Aufstellung der Umsatzsteuer fehlt der Steuersatz.
+BR-DE-15	Die Käuferreferenz fehlt. Bei Behörden ist das die Leitweg-ID, sonst eine Angabe, die der Käufer nennt (z. B. seine Bestell- oder Ihre Kundennummer).
+BR-DE-16	Die Steuernummer oder USt-IdNr. des Verkäufers fehlt.
+BR-DE-17	Diese Rechnungsart ist in Deutschland nicht üblich.
+BR-DE-18	Das Skonto ist nicht in der vorgeschriebenen Form angegeben.
+BR-DE-19	Die IBAN für die Überweisung ist nicht richtig.
+BR-DE-20	Die IBAN für die Lastschrift ist nicht richtig.
+BR-DE-21	Die Kennung des Standards entspricht nicht der XRechnung.
+BR-DE-22	Zwei Anhänge haben denselben Dateinamen.
+BR-DE-23-a	Als Zahlungsart ist Überweisung angegeben, aber die Bankverbindung fehlt.
+BR-DE-23-b	Als Zahlungsart ist Überweisung angegeben, es stehen aber auch Karten- oder Lastschriftdaten in der Rechnung.
+BR-DE-24-a	Als Zahlungsart ist Kartenzahlung angegeben, aber die Kartendaten fehlen.
+BR-DE-24-b	Als Zahlungsart ist Kartenzahlung angegeben, es stehen aber auch Überweisungs- oder Lastschriftdaten in der Rechnung.
+BR-DE-25-a	Als Zahlungsart ist Lastschrift angegeben, aber die Lastschriftdaten fehlen.
+BR-DE-25-b	Als Zahlungsart ist Lastschrift angegeben, es stehen aber auch Überweisungs- oder Kartendaten in der Rechnung.
+BR-DE-26	Die korrigierte Rechnung nennt nicht, welche Rechnung sie korrigiert.
+BR-DE-27	Die Telefonnummer des Verkäufers sieht nicht richtig aus.
+BR-DE-28	Die E-Mail-Adresse des Verkäufers sieht nicht richtig aus.
+BR-DE-30	Für die Lastschrift fehlt die Gläubiger-Identifikationsnummer.
+BR-DE-31	Für die Lastschrift fehlt die IBAN des Käufers.
+BR-DE-TMP-32	Das Liefer- oder Leistungsdatum fehlt.
+BR-DEX-01	Ein Anhang hat ein Dateiformat, das in E-Rechnungen nicht erlaubt ist.
+BR-DEX-02	Der Betrag einer Position stimmt nicht mit ihren Unterpositionen überein.
+BR-DEX-03	Bei einer Unterposition fehlt die Angabe zur Umsatzsteuer.
+BR-DEX-09	Der zu zahlende Betrag ist falsch berechnet.
+BR-DEX-15	Die Rechnung nutzt Unterpositionen, die in diesem Format nicht vorgesehen sind.
+BR-TMP-2	Der Link zu einem Anhang ist keine vollständige Internetadresse.
+BR-TMP-3	Für eine Position sind zwei verschiedene Preismengen angegeben.
+BR-TMP-4	Ein Anhang hat mehrere Beschreibungen.
+BR-TMP-5	Ein Anhang enthält mehrere Dateien.
+BR-TMP-6	Ein Datum steht nicht im vorgeschriebenen Format.
+BR-TMP-7	Ein Datum steht nicht im vorgeschriebenen Format.
+BR-B-01	Die Rechnung nutzt ein Umsatzsteuerverfahren, das es nur in Italien gibt.
+BR-B-02	Die Rechnung mischt ein Umsatzsteuerverfahren, das es nur in Italien gibt, mit dem normalen Steuersatz.
+BR-IC-11	Bei einer Lieferung ins EU-Ausland fehlt das Lieferdatum oder der Abrechnungszeitraum.
+BR-IC-12	Bei einer Lieferung ins EU-Ausland fehlt das Land, in das geliefert wurde.
+PEPPOL-EN16931-R001	Die Kennung des Geschäftsprozesses fehlt.
+PEPPOL-EN16931-R005	Für die Umsatzsteuer ist dieselbe Währung noch einmal angegeben wie für die Rechnung.
+PEPPOL-EN16931-R008	Die Rechnungsdatei enthält leere Angaben.
+PEPPOL-EN16931-R010	Die elektronische Adresse des Käufers fehlt (meist seine E-Mail-Adresse).
+PEPPOL-EN16931-R020	Die elektronische Adresse des Verkäufers fehlt (meist die E-Mail-Adresse).
+PEPPOL-EN16931-R040	Ein Nachlass oder Zuschlag ist falsch berechnet: Prozentsatz und Betrag passen nicht zusammen.
+PEPPOL-EN16931-R041	Bei einem Nachlass oder Zuschlag in Prozent fehlt der Betrag, auf den er sich bezieht.
+PEPPOL-EN16931-R042	Bei einem Nachlass oder Zuschlag fehlt der Prozentsatz.
+PEPPOL-EN16931-R044	Auf einen Einzelpreis darf es keinen Zuschlag geben.
+PEPPOL-EN16931-R046	Der Einzelpreis stimmt nicht mit Listenpreis minus Rabatt überein.
+PEPPOL-EN16931-R053	Die gesamte Umsatzsteuer ist mehrfach angegeben.
+PEPPOL-EN16931-R054	Die Umsatzsteuer in der Landeswährung ist nicht genau einmal angegeben.
+PEPPOL-EN16931-R055	Die Umsatzsteuer in Rechnungs- und Landeswährung hat verschiedene Vorzeichen.
+PEPPOL-EN16931-R061	Für die Lastschrift fehlt die Mandatsreferenz.
+PEPPOL-EN16931-R110	Der Zeitraum einer Position beginnt vor dem Abrechnungszeitraum.
+PEPPOL-EN16931-R111	Der Zeitraum einer Position endet nach dem Abrechnungszeitraum.
+PEPPOL-EN16931-R120	Der Betrag einer Position ist falsch berechnet (Menge mal Einzelpreis).
+PEPPOL-EN16931-R121	Die Menge, für die ein Preis gilt, muss größer als null sein.
+PEPPOL-EN16931-R130	Preis und Menge einer Position haben verschiedene Einheiten.

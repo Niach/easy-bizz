@@ -1,0 +1,5 @@
+[toolchain]
+# Stable: einvoice-validator needs >= 1.99; eui-gpui (pinned at 1.98.1 upstream)
+# builds on newer stable too. Move deliberately with the eui-v* tag.
+channel = "1.100.0"
+components = ["rustfmt", "clippy"]

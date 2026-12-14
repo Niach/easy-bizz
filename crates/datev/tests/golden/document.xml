@@ -1,0 +1,210 @@
+<?xml version="1.0" encoding="utf-8"?>
+<archive xmlns="http://xml.datev.de/bedi/tps/document/v06.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://xml.datev.de/bedi/tps/document/v06.0 Document_v060.xsd" version="6.0" generatingSystem="easy-bizz">
+  <header>
+    <date>2026-12-07T09:30:00</date>
+  </header>
+  <content>
+    <document guid="06556773-8261-55B8-AB9F-81917804C276" type="1" processID="2">
+      <extension xsi:type="File" name="06556773-8261-55B8-AB9F-81917804C276_01.01a-INVOICE_uncefact.xml"/>
+      <extension xsi:type="File" name="06556773-8261-55B8-AB9F-81917804C276_01.01a-INVOICE_uncefact.pdf"/>
+      <repository>
+        <level id="1" name="easy-bizz"/>
+        <level id="2" name="Belege"/>
+        <level id="3" name="Export 2026-12-07"/>
+      </repository>
+    </document>
+    <document guid="4D210C51-6CC2-539E-9E10-26F2EB640D52" type="2" processID="2">
+      <extension xsi:type="File" name="4D210C51-6CC2-539E-9E10-26F2EB640D52_01.05a-INVOICE_ubl.xml"/>
+      <extension xsi:type="File" name="4D210C51-6CC2-539E-9E10-26F2EB640D52_01.05a-INVOICE_ubl.pdf"/>
+      <repository>
+        <level id="1" name="easy-bizz"/>
+        <level id="2" name="Belege"/>
+        <level id="3" name="Export 2026-12-07"/>
+      </repository>
+    </document>
+    <document guid="07ED3898-6CAE-52B2-96D3-81DD35B08A95" processID="2">
+      <extension xsi:type="File" name="07ED3898-6CAE-52B2-96D3-81DD35B08A95_Z-Bon_Z413.pdf"/>
+      <repository>
+        <level id="1" name="easy-bizz"/>
+        <level id="2" name="Belege"/>
+        <level id="3" name="Export 2026-12-07"/>
+      </repository>
+    </document>
+    <document guid="9EBBE934-764D-5BB1-8644-CEA0B46BB764" processID="2">
+      <extension xsi:type="File" name="9EBBE934-764D-5BB1-8644-CEA0B46BB764_Z-Bon_Z414.pdf"/>
+      <repository>
+        <level id="1" name="easy-bizz"/>
+        <level id="2" name="Belege"/>
+        <level id="3" name="Export 2026-12-07"/>
+      </repository>
+    </document>
+    <document guid="78646A1D-BB95-563E-9159-D945CAD228DA" processID="2">
+      <extension xsi:type="File" name="78646A1D-BB95-563E-9159-D945CAD228DA_Z-Bon_Z415.pdf"/>
+      <repository>
+        <level id="1" name="easy-bizz"/>
+        <level id="2" name="Belege"/>
+        <level id="3" name="Export 2026-12-07"/>
+      </repository>
+    </document>
+    <document guid="CFB15E5C-3FB2-5293-A653-F6D56A78BA5B" processID="2">
+      <extension xsi:type="File" name="CFB15E5C-3FB2-5293-A653-F6D56A78BA5B_Z-Bon_Z416.pdf"/>
+      <repository>
+        <level id="1" name="easy-bizz"/>
+        <level id="2" name="Belege"/>
+        <level id="3" name="Export 2026-12-07"/>
+      </repository>
+    </document>
+    <document guid="99CFA6CC-4A61-52AB-9B59-6EC14EBC993D" processID="2">
+      <extension xsi:type="File" name="99CFA6CC-4A61-52AB-9B59-6EC14EBC993D_Z-Bon_Z417.pdf"/>
+      <repository>
+        <level id="1" name="easy-bizz"/>
+        <level id="2" name="Belege"/>
+        <level id="3" name="Export 2026-12-07"/>
+      </repository>
+    </document>
+    <document guid="FC8ECD91-E921-5171-A412-A5CEEE32C7C7" processID="2">
+      <extension xsi:type="File" name="FC8ECD91-E921-5171-A412-A5CEEE32C7C7_Z-Bon_Z418.pdf"/>
+      <repository>
+        <level id="1" name="easy-bizz"/>
+        <level id="2" name="Belege"/>
+        <level id="3" name="Export 2026-12-07"/>
+      </repository>
+    </document>
+    <document guid="80477F2C-2E7C-5BCB-B5BD-852725AE41CB" processID="2">
+      <extension xsi:type="File" name="80477F2C-2E7C-5BCB-B5BD-852725AE41CB_Z-Bon_Z419.pdf"/>
+      <repository>
+        <level id="1" name="easy-bizz"/>
+        <level id="2" name="Belege"/>
+        <level id="3" name="Export 2026-12-07"/>
+      </repository>
+    </document>
+    <document guid="BE19C78F-E675-577F-8FCB-FA184326EBAB" processID="2">
+      <extension xsi:type="File" name="BE19C78F-E675-577F-8FCB-FA184326EBAB_Z-Bon_Z420.pdf"/>
+      <repository>
+        <level id="1" name="easy-bizz"/>
+        <level id="2" name="Belege"/>
+        <level id="3" name="Export 2026-12-07"/>
+      </repository>
+    </document>
+    <document guid="0F1FF5E5-F36F-5690-A26E-EC966D02D54A" processID="2">
+      <extension xsi:type="File" name="0F1FF5E5-F36F-5690-A26E-EC966D02D54A_Z-Bon_Z421.pdf"/>
+      <repository>
+        <level id="1" name="easy-bizz"/>
+        <level id="2" name="Belege"/>
+        <level id="3" name="Export 2026-12-07"/>
+      </repository>
+    </document>
+    <document guid="CB469C68-AFF8-5C07-8F63-A188ED7F8E31" processID="2">
+      <extension xsi:type="File" name="CB469C68-AFF8-5C07-8F63-A188ED7F8E31_Z-Bon_Z422.pdf"/>
+      <repository>
+        <level id="1" name="easy-bizz"/>
+        <level id="2" name="Belege"/>
+        <level id="3" name="Export 2026-12-07"/>
+      </repository>
+    </document>
+    <document guid="B38C5E24-7633-57A9-9AF9-4201D1EFEAA8" processID="2">
+      <extension xsi:type="File" name="B38C5E24-7633-57A9-9AF9-4201D1EFEAA8_Z-Bon_Z423.pdf"/>
+      <repository>
+        <level id="1" name="easy-bizz"/>
+        <level id="2" name="Belege"/>
+        <level id="3" name="Export 2026-12-07"/>
+      </repository>
+    </document>
+    <document guid="E80A46EF-3C32-5442-BFEA-6C29A50215DF" processID="2">
+      <extension xsi:type="File" name="E80A46EF-3C32-5442-BFEA-6C29A50215DF_Z-Bon_Z424.pdf"/>
+      <repository>
+        <level id="1" name="easy-bizz"/>
+        <level id="2" name="Belege"/>
+        <level id="3" name="Export 2026-12-07"/>
+      </repository>
+    </document>
+    <document guid="3A1938E6-3C6B-5319-98E9-AFCFCF164904" processID="2">
+      <extension xsi:type="File" name="3A1938E6-3C6B-5319-98E9-AFCFCF164904_Z-Bon_Z425.pdf"/>
+      <repository>
+        <level id="1" name="easy-bizz"/>
+        <level id="2" name="Belege"/>
+        <level id="3" name="Export 2026-12-07"/>
+      </repository>
+    </document>
+    <document guid="3F058FAA-2FB4-5CEA-98B0-0FC889A0755D" processID="2">
+      <extension xsi:type="File" name="3F058FAA-2FB4-5CEA-98B0-0FC889A0755D_Z-Bon_Z426.pdf"/>
+      <repository>
+        <level id="1" name="easy-bizz"/>
+        <level id="2" name="Belege"/>
+        <level id="3" name="Export 2026-12-07"/>
+      </repository>
+    </document>
+    <document guid="91EDA527-D28A-59AD-A202-14A597B39E62" processID="2">
+      <extension xsi:type="File" name="91EDA527-D28A-59AD-A202-14A597B39E62_Z-Bon_Z427.pdf"/>
+      <repository>
+        <level id="1" name="easy-bizz"/>
+        <level id="2" name="Belege"/>
+        <level id="3" name="Export 2026-12-07"/>
+      </repository>
+    </document>
+    <document guid="63032C12-898C-5FC8-BBDE-91E7135FDF73" processID="2">
+      <extension xsi:type="File" name="63032C12-898C-5FC8-BBDE-91E7135FDF73_Z-Bon_Z429.pdf"/>
+      <repository>
+        <level id="1" name="easy-bizz"/>
+        <level id="2" name="Belege"/>
+        <level id="3" name="Export 2026-12-07"/>
+      </repository>
+    </document>
+    <document guid="EB53E069-AAAE-5F06-A45C-894432E8042B" processID="2">
+      <extension xsi:type="File" name="EB53E069-AAAE-5F06-A45C-894432E8042B_Z-Bon_Z430.pdf"/>
+      <repository>
+        <level id="1" name="easy-bizz"/>
+        <level id="2" name="Belege"/>
+        <level id="3" name="Export 2026-12-07"/>
+      </repository>
+    </document>
+    <document guid="03BE6EB1-5502-5657-AF69-1F4AF0430EBD" processID="2">
+      <extension xsi:type="File" name="03BE6EB1-5502-5657-AF69-1F4AF0430EBD_Z-Bon_Z431.pdf"/>
+      <repository>
+        <level id="1" name="easy-bizz"/>
+        <level id="2" name="Belege"/>
+        <level id="3" name="Export 2026-12-07"/>
+      </repository>
+    </document>
+    <document guid="013CB885-CA33-54F0-9DBE-70478D0799F6" processID="2">
+      <extension xsi:type="File" name="013CB885-CA33-54F0-9DBE-70478D0799F6_Z-Bon_Z432.pdf"/>
+      <repository>
+        <level id="1" name="easy-bizz"/>
+        <level id="2" name="Belege"/>
+        <level id="3" name="Export 2026-12-07"/>
+      </repository>
+    </document>
+    <document guid="8FE0742D-309D-5623-8426-59DFB7857DB9" processID="2">
+      <extension xsi:type="File" name="8FE0742D-309D-5623-8426-59DFB7857DB9_Z-Bon_Z433.pdf"/>
+      <repository>
+        <level id="1" name="easy-bizz"/>
+        <level id="2" name="Belege"/>
+        <level id="3" name="Export 2026-12-07"/>
+      </repository>
+    </document>
+    <document guid="74F4EF85-7D91-5F1A-AD45-B9AFA0208AF6" processID="2">
+      <extension xsi:type="File" name="74F4EF85-7D91-5F1A-AD45-B9AFA0208AF6_Z-Bon_Z434.pdf"/>
+      <repository>
+        <level id="1" name="easy-bizz"/>
+        <level id="2" name="Belege"/>
+        <level id="3" name="Export 2026-12-07"/>
+      </repository>
+    </document>
+    <document guid="E53EA95F-36FD-5431-BA33-AB9B50C447E4" processID="2">
+      <extension xsi:type="File" name="E53EA95F-36FD-5431-BA33-AB9B50C447E4_Z-Bon_Z435.pdf"/>
+      <repository>
+        <level id="1" name="easy-bizz"/>
+        <level id="2" name="Belege"/>
+        <level id="3" name="Export 2026-12-07"/>
+      </repository>
+    </document>
+    <document guid="68CF1DB9-E47E-5794-A810-BE134AA82F22" processID="2">
+      <extension xsi:type="File" name="68CF1DB9-E47E-5794-A810-BE134AA82F22_Z-Bon_Z436.pdf"/>
+      <repository>
+        <level id="1" name="easy-bizz"/>
+        <level id="2" name="Belege"/>
+        <level id="3" name="Export 2026-12-07"/>
+      </repository>
+    </document>
+  </content>
+</archive>

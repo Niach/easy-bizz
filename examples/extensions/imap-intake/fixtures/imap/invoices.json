@@ -1,0 +1,96 @@
+{
+  "uid_validity": 1,
+  "messages": [
+    {
+      "uid": 3,
+      "subject": "Rechnung aus dem Vorjahr",
+      "received": "2025-12-30",
+      "date": "2025-12-30T09:00:00+01:00",
+      "attachments": [
+        {
+          "filename": "alt.pdf",
+          "file": "rechnung-4711.pdf"
+        }
+      ]
+    },
+    {
+      "uid": 11,
+      "subject": "Ihre Rechnung 2026-101",
+      "received": "2026-11-03",
+      "date": "2026-11-03T08:12:00+01:00",
+      "attachments": [
+        {
+          "filename": "rechnung-2026-101.xml",
+          "media_type": "application/xml",
+          "file": "rechnung-2026-101.xml"
+        },
+        {
+          "filename": "logo.png",
+          "media_type": "image/png",
+          "text": "not delivered"
+        }
+      ]
+    },
+    {
+      "uid": 12,
+      "subject": "Newsletter",
+      "received": "2026-11-04",
+      "attachments": []
+    },
+    {
+      "uid": 15,
+      "subject": "Rechnung 4711",
+      "received": "2026-11-05",
+      "date": "2026-11-05T10:30:00+01:00",
+      "attachments": [
+        {
+          "filename": "../../Rechnung 4711.pdf",
+          "file": "rechnung-4711.pdf"
+        }
+      ]
+    },
+    {
+      "uid": 16,
+      "subject": "Report Domain: muster.example",
+      "received": "2026-11-06",
+      "date": "2026-11-06T01:00:00Z",
+      "attachments": [
+        {
+          "filename": "report.xml",
+          "media_type": "text/xml",
+          "text": "<?xml version=\"1.0\"?>\n<feedback><version>1.0</version></feedback>\n"
+        }
+      ]
+    },
+    {
+      "uid": 17,
+      "subject": "Baupläne und Rechnung",
+      "received": "2026-11-06",
+      "date": "2026-11-06T11:00:00+01:00",
+      "attachments": [
+        {
+          "filename": "plaene.pdf",
+          "media_type": "application/pdf",
+          "skipped": "too_large"
+        },
+        {
+          "filename": "rechnung-2026-102.xml",
+          "file": "rechnung-2026-102.xml"
+        }
+      ]
+    },
+    {
+      "uid": 20,
+      "subject": "Rechnung",
+      "received": "2026-11-07",
+      "date": "2026-11-07T12:00:00+01:00",
+      "attachments": [
+        {
+          "filename": "rechnung.pdf",
+          "media_type": "application/pdf",
+          "text": "MZ this is no PDF"
+        }
+      ]
+    }
+  ]
+}

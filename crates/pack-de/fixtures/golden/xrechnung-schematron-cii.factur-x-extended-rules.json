@@ -1,0 +1,1816 @@
+{
+ "suite": "xrechnung-schematron-cii",
+ "mode": "factur-x-extended-rules",
+ "reference": {
+  "engine": "KoSIT Validator 1.6.3",
+  "engine_sha256": "799e64befca97d4080e03608c80b85dd5a5ecc5f4ae4f35d1116ec2855b9a7c9",
+  "configuration": "factur-x-1.10.0-zugferd-2.6.0",
+  "configuration_sha256": "c81158811f8acca138e51377e4fb1a9c6d8f3f48b072b32239855e39559d4957"
+ },
+ "files": {
+  "cii-br-de-1-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-10-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-de-11-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-de-14-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-de-15-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-16-negative-tests-bt-95-bt-151.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "BR-FXEXT-CO-10": [
+     "fatal"
+    ],
+    "BR-FXEXT-CO-13": [
+     "fatal"
+    ],
+    "BR-FXEXT-S-08b": [
+     "fatal"
+    ],
+    "BR-FXEXT-S-08ini": [
+     "warning"
+    ],
+    "BR-FXEXT-S-08rev": [
+     "warning"
+    ],
+    "BR-S-02": [
+     "fatal"
+    ],
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "FX-SCH-R-001559": [
+     "warning"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-16-test-code-O-2.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "BR-FXEXT-O-08rev": [
+     "warning"
+    ],
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-16-test-code-O.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "BR-FXEXT-O-08rev": [
+     "warning"
+    ],
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-16-tests-bt-95-bt-151.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-17-tests.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-18-case-sensitive-keyword-2.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-de-18-case-sensitive-keyword-3.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-de-18-case-sensitive-keyword.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-de-18-freespace-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-de-18-no-newline-after-skonto-2.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-de-18-no-newline-after-skonto-3.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-de-18-no-newline-after-skonto-4.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-de-18-no-newline-after-skonto.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-de-18-test-incorrect-verzug.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-de-18-test-skonto-test-no-newline-last-note.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-de-18-test-skonto.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-de-18-text-after-end-2.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-de-18-text-after-end.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-de-18-too-much-digits-after-dot-2.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-de-18-too-much-digits-after-dot.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-de-18-wrong-basisbeitrag.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-de-18-wrong-basistype.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-de-18-wrong-numeric-seperator-2.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-de-18-wrong-numeric-seperator.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-de-18-wrong-whitespace-2.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-de-18-wrong-whitespace-3.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-de-18-wrong-whitespace.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-de-19-iban-tests.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-2-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-22-check-unique-file-name-test-uncefact.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "CII-SR-475": [
+     "warning"
+    ],
+    "CII-SR-476": [
+     "warning"
+    ],
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-23-test-bg-17-with-bg-18.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-23-test-bg-17-with-bg-19-bt-89.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-23-test-bg-17-with-bg-19-bt-90.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-23-test-bg-17-with-bg-19-bt-91.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-23-test-bg-17.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-24-test-bg-18-with-bg-17.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-24-test-bg-18-with-bg-19-bt-89.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000195": [
+     "fatal"
+    ],
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-24-test-bg-18-with-bg-19-bt-90.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000195": [
+     "fatal"
+    ],
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-24-test-bg-18-with-bg-19-bt-91.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-24-test-bg-18.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-25-test-bg-19-remove-bt-89.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000195": [
+     "fatal"
+    ],
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-25-test-bg-19-remove-bt-90.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000195": [
+     "fatal"
+    ],
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-25-test-bg-19-remove-bt-91.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-25-test-bg-19-with-bg-17.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-de-25-test-bg-19-with-bg-18.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-25-test-bg-19-with-bt-86-1.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-25-test-bg-19-with-bt-86-2.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-25-test-bg-19-with-bt-86-3.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-25-test-bg-19.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-26-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-de-27-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-28-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-3-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-30-31-test-2.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "BR-50": [
+     "fatal"
+    ],
+    "BR-61": [
+     "fatal"
+    ],
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-30-31-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-4-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-5-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-5-test2.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-6-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-7-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-8-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-9-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-cvd-01-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "FX-SCH-A-001145": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-cvd-02-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "FX-SCH-A-001145": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-cvd-03-04-05-06-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "FX-SCH-A-001145": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-tmp-32-bg-14-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-tmp-32-bg-26-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-de-tmp-32-bt-72-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-dex-01-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-dex-04-schemeid-test-2.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "FX-SCH-A-000776": [
+     "fatal"
+    ],
+    "FX-SCH-A-001146": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-dex-04-schemeid-test-3.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "FX-SCH-A-000776": [
+     "fatal"
+    ],
+    "FX-SCH-A-001146": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-dex-04-schemeid-test-4.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "FX-SCH-A-000776": [
+     "fatal"
+    ],
+    "FX-SCH-A-001146": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-dex-04-schemeid-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-dex-05-schemeid-test-2.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "FX-SCH-R-001609": [
+     "warning"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-dex-05-schemeid-test-3.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "FX-SCH-R-001609": [
+     "warning"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-dex-05-schemeid-test-4.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "FX-SCH-R-001609": [
+     "warning"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-dex-05-schemeid-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "FX-SCH-R-001609": [
+     "warning"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-dex-06-schemeid-test-2.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "FX-SCH-A-001146": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-dex-06-schemeid-test-3.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "FX-SCH-A-001146": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-dex-06-schemeid-test-4.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "FX-SCH-A-001146": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-dex-06-schemeid-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-dex-07-schemeid-test-2.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "FX-SCH-A-000782": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-dex-07-schemeid-test-3.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "FX-SCH-A-000782": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-dex-07-schemeid-test-4.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "FX-SCH-A-000782": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-dex-07-schemeid-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-dex-08-schemeid-test-2.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "FX-SCH-A-000821": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-dex-08-schemeid-test-3.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "FX-SCH-A-000821": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-dex-08-schemeid-test-4.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "FX-SCH-A-000821": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-dex-08-schemeid-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-dex-15-test-on-sub-invoice-lines.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "BR-FXEXT-06": [
+     "fatal"
+    ],
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-br-tmp-2-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "CII-SR-475": [
+     "warning"
+    ],
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-tmp-3-negative-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "BR-42": [
+     "fatal"
+    ],
+    "BR-CO-23": [
+     "fatal"
+    ],
+    "BR-FXEXT-BR-44": [
+     "fatal"
+    ],
+    "BR-FXEXT-CO-32": [
+     "warning"
+    ],
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-tmp-3-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-tmp-4-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "CII-SR-475": [
+     "warning"
+    ],
+    "FX-SCH-A-000283": [
+     "fatal"
+    ],
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-tmp-5-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "CII-SR-476": [
+     "warning"
+    ],
+    "FX-SCH-A-000284": [
+     "fatal"
+    ],
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-br-tmp-7-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-peppol-en16931-r001.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-peppol-en16931-r005.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-peppol-en16931-r008.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "BR-FXEXT-CO-15": [
+     "fatal"
+    ],
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-peppol-en16931-r010.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "BR-FXEXT-CO-15": [
+     "fatal"
+    ],
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-peppol-en16931-r020.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "BR-FXEXT-CO-15": [
+     "fatal"
+    ],
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-peppol-en16931-r040-HUF-slack.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-peppol-en16931-r040.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-peppol-en16931-r041.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-peppol-en16931-r042.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-peppol-en16931-r043.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-peppol-en16931-r044.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-peppol-en16931-r046-1.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-peppol-en16931-r046-2.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "BR-FXEXT-CO-32": [
+     "warning"
+    ],
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-peppol-en16931-r053-1.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-peppol-en16931-r053-2-negative-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "BR-FXEXT-CO-15": [
+     "fatal"
+    ],
+    "FX-SCH-A-000042": [
+     "fatal"
+    ],
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-peppol-en16931-r054-1.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-peppol-en16931-r054-2-negative-test.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "FX-SCH-R-001582": [
+     "warning"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-peppol-en16931-r055.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-peppol-en16931-r061-1.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-peppol-en16931-r061-2.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-peppol-en16931-r101.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-peppol-en16931-r110.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-peppol-en16931-r111.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "warning"
+    ]
+   }
+  },
+  "cii-peppol-en16931-r120.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-peppol-en16931-r121.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-peppol-en16931-r130-1.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  },
+  "cii-peppol-en16931-r130-2.xml": {
+   "accept": false,
+   "scenario": "Factur-X EXTENDED rules harness",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-A-000636": [
+     "fatal"
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,14 @@
+$/busy = false
+$/form = {customer: "", date: "", description: "", net: "", vat: "19"}
+title = Heading(text="Neue Rechnung", level="h2")
+customer = Input(name="customer", label="Kunde", value=$/form/customer, checks=[{condition: required(value=$/form/customer), message: "Bitte einen Kunden angeben."}])
+date = DatePicker(name="date", label="Rechnungsdatum", value=$/form/date)
+description = Input(name="description", label="Leistung", value=$/form/description, checks=[{condition: required(value=$/form/description), message: "Bitte die Leistung beschreiben."}])
+net = Input(name="net", label="Nettobetrag in €", placeholder="0,00", value=$/form/net, checks=[{condition: regex(value=$/form/net, pattern="^[0-9][0-9.,]*$"), message: "Bitte einen Betrag angeben, zum Beispiel 1.250,00."}])
+vat = Select(name="vat", label="Umsatzsteuer", value=$/form/vat, options=[{value: "19", label: "19 %"}, {value: "7", label: "7 %"}, {value: "0", label: "0 %"}])
+money = FieldGroup(children=[net, vat])
+actions = FormActions(submit="Rechnung erstellen")
+form = Form(name="invoice", busy=$/busy, on={submit: Event("erstellen")}, children=[customer, date, description, money, actions])
+card = Card(children=[form])
+head = Stack(direction="horizontal", align="center", style={minHeight: 40}, children=[title])
+root = Stack(gap="xl", children=[head, card], style={maxWidth: 680})

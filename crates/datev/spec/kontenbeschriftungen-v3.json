@@ -1,0 +1,81 @@
+{
+  "format": "Kontenbeschriftungen",
+  "category": 20,
+  "version": 3,
+  "header_version": 700,
+  "sources": [
+    {
+      "title": "DATEV-Format, Formatbeschreibung › Sachkontenbeschriftung (developer portal)",
+      "url": "https://developer.datev.de/datev/platform/en/schnittstellenvorgaben/dtvf"
+    },
+    {
+      "title": "the same page as served by the portal's content API",
+      "url": "https://developer.datev.de/mediator/strapi/file-formats/edabeecu20kg6dhcbgxyews5"
+    },
+    {
+      "title": "Prüfprogramm DATEV-Format 2.2.3.0 (field types, lengths, required)",
+      "url": "https://developer.datev.de/assets/Datev_Format_Pruefprogramm_2_2_3_0_76439824cb.zip"
+    },
+    {
+      "title": "Musterdaten DATEV-Format (column names as written in files)",
+      "url": "https://developer.datev.de/assets/Musterdaten_DATEV_Format_0_7f9322b9cc.zip"
+    }
+  ],
+  "retrieved": "2026-12-07",
+  "notes": [
+    "Holds only accounts with a label of their own; DATEV already has the standard labels of its chart."
+  ],
+  "unverified": [
+    "The sources spell two column names differently. easy-bizz writes the spelling of the sample file."
+  ],
+  "fields": [
+    {
+      "number": 1,
+      "column": "Konto",
+      "quoted": false,
+      "type": "Konto",
+      "length": 9,
+      "decimals": 0,
+      "required": true,
+      "pattern": "^[0-9]{1,9}$",
+      "nonzero": true,
+      "aliases": [
+        "Kontonummer"
+      ]
+    },
+    {
+      "number": 2,
+      "column": "Kontobeschriftung",
+      "quoted": true,
+      "type": "Text",
+      "length": 40,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,40}$",
+      "aliases": [
+        "Kontenbeschriftung"
+      ]
+    },
+    {
+      "number": 3,
+      "column": "SprachId",
+      "quoted": true,
+      "type": "Text",
+      "length": 5,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(de-DE|en-GB)$",
+      "note": "easy-bizz writes de-DE only."
+    },
+    {
+      "number": 4,
+      "column": "Kontenbeschriftung lang",
+      "quoted": true,
+      "type": "Text",
+      "length": 300,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,300}$"
+    }
+  ]
+}

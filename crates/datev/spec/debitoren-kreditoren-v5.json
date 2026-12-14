@@ -1,0 +1,2622 @@
+{
+  "format": "Debitoren/Kreditoren",
+  "category": 16,
+  "version": 5,
+  "header_version": 700,
+  "sources": [
+    {
+      "title": "DATEV-Format, Formatbeschreibung › Debitoren/Kreditoren (developer portal)",
+      "url": "https://developer.datev.de/datev/platform/en/schnittstellenvorgaben/dtvf"
+    },
+    {
+      "title": "the same page as served by the portal's content API",
+      "url": "https://developer.datev.de/mediator/strapi/file-formats/edabeecu20kg6dhcbgxyews5"
+    },
+    {
+      "title": "Prüfprogramm DATEV-Format 2.2.3.0 (field types, lengths, required)",
+      "url": "https://developer.datev.de/assets/Datev_Format_Pruefprogramm_2_2_3_0_76439824cb.zip"
+    },
+    {
+      "title": "Musterdaten DATEV-Format (column names as written in files)",
+      "url": "https://developer.datev.de/assets/Musterdaten_DATEV_Format_0_7f9322b9cc.zip"
+    }
+  ],
+  "retrieved": "2026-12-07",
+  "notes": [
+    "A personal account has one digit more than the Sachkontenlänge.",
+    "Adressattyp: 0 unknown, 1 person, 2 company; empty counts as 2.",
+    "EU-Land and EU-UStID together are the VAT identifier: the ID without its country code, at most 13 characters. Greece is EL, Northern Ireland XI.",
+    "An address outside Germany needs Land."
+  ],
+  "unverified": [
+    "Postleitzahl takes digits only. easy-bizz leaves out foreign post codes with letters and warns."
+  ],
+  "fields": [
+    {
+      "number": 1,
+      "column": "Konto",
+      "quoted": false,
+      "type": "Konto",
+      "length": 9,
+      "decimals": 0,
+      "required": true,
+      "pattern": "^[0-9]{1,9}$",
+      "nonzero": true,
+      "aliases": [
+        "Kontonummer"
+      ]
+    },
+    {
+      "number": 2,
+      "column": "Name (Adressattyp Unternehmen)",
+      "quoted": true,
+      "type": "Text",
+      "length": 50,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,50}$",
+      "aliases": [
+        "Name (Adressatentyp Unternehmen)"
+      ]
+    },
+    {
+      "number": 3,
+      "column": "Unternehmensgegenstand",
+      "quoted": true,
+      "type": "Text",
+      "length": 50,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,50}$"
+    },
+    {
+      "number": 4,
+      "column": "Name (Adressattyp natürl. Person)",
+      "quoted": true,
+      "type": "Text",
+      "length": 30,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,30}$",
+      "aliases": [
+        "Name (Adressatentyp natürl. Person)"
+      ]
+    },
+    {
+      "number": 5,
+      "column": "Vorname (Adressattyp natürl. Person)",
+      "quoted": true,
+      "type": "Text",
+      "length": 30,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,30}$",
+      "aliases": [
+        "Vorname (Adressatentyp natürl. Person)"
+      ]
+    },
+    {
+      "number": 6,
+      "column": "Name (Adressattyp keine Angabe)",
+      "quoted": true,
+      "type": "Text",
+      "length": 50,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,50}$",
+      "aliases": [
+        "Name (Adressatentyp keine Angabe)"
+      ]
+    },
+    {
+      "number": 7,
+      "column": "Adressattyp",
+      "quoted": true,
+      "type": "Text",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$",
+      "aliases": [
+        "Adressatentyp"
+      ]
+    },
+    {
+      "number": 8,
+      "column": "Kurzbezeichnung",
+      "quoted": true,
+      "type": "Text",
+      "length": 15,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,15}$"
+    },
+    {
+      "number": 9,
+      "column": "EU-Land",
+      "quoted": true,
+      "type": "Text",
+      "length": 2,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9A-Za-z_]{0,2}$"
+    },
+    {
+      "number": 10,
+      "column": "EU-UStID",
+      "quoted": true,
+      "type": "Text",
+      "length": 13,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,13}$"
+    },
+    {
+      "number": 11,
+      "column": "Anrede",
+      "quoted": true,
+      "type": "Text",
+      "length": 30,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,30}$"
+    },
+    {
+      "number": 12,
+      "column": "Titel/Akad. Grad",
+      "quoted": true,
+      "type": "Text",
+      "length": 25,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,25}$"
+    },
+    {
+      "number": 13,
+      "column": "Adelstitel",
+      "quoted": true,
+      "type": "Text",
+      "length": 15,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,15}$"
+    },
+    {
+      "number": 14,
+      "column": "Namensvorsatz",
+      "quoted": true,
+      "type": "Text",
+      "length": 14,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,14}$"
+    },
+    {
+      "number": 15,
+      "column": "Adressart",
+      "quoted": true,
+      "type": "Text",
+      "length": 3,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9A-Za-z_]{0,3}$"
+    },
+    {
+      "number": 16,
+      "column": "Straße",
+      "quoted": true,
+      "type": "Text",
+      "length": 36,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,36}$"
+    },
+    {
+      "number": 17,
+      "column": "Postfach",
+      "quoted": true,
+      "type": "Text",
+      "length": 10,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,10}$"
+    },
+    {
+      "number": 18,
+      "column": "Postleitzahl",
+      "quoted": true,
+      "type": "Text",
+      "length": 10,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,10}$"
+    },
+    {
+      "number": 19,
+      "column": "Ort",
+      "quoted": true,
+      "type": "Text",
+      "length": 30,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,30}$"
+    },
+    {
+      "number": 20,
+      "column": "Land",
+      "quoted": true,
+      "type": "Text",
+      "length": 2,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[A-Z]{2}$"
+    },
+    {
+      "number": 21,
+      "column": "Versandzusatz",
+      "quoted": true,
+      "type": "Text",
+      "length": 50,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,50}$"
+    },
+    {
+      "number": 22,
+      "column": "Adresszusatz",
+      "quoted": true,
+      "type": "Text",
+      "length": 36,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,36}$"
+    },
+    {
+      "number": 23,
+      "column": "Abweichende Anrede",
+      "quoted": true,
+      "type": "Text",
+      "length": 30,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,30}$"
+    },
+    {
+      "number": 24,
+      "column": "Abw. Zustellbezeichnung 1",
+      "quoted": true,
+      "type": "Text",
+      "length": 50,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,50}$"
+    },
+    {
+      "number": 25,
+      "column": "Abw. Zustellbezeichnung 2",
+      "quoted": true,
+      "type": "Text",
+      "length": 36,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,36}$"
+    },
+    {
+      "number": 26,
+      "column": "Kennz. Korrespondenzadresse",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 27,
+      "column": "Adresse Gültig von",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 28,
+      "column": "Adresse Gültig bis",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 29,
+      "column": "Telefon",
+      "quoted": true,
+      "type": "Text",
+      "length": 60,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,60}$"
+    },
+    {
+      "number": 30,
+      "column": "Bemerkung (Telefon)",
+      "quoted": true,
+      "type": "Text",
+      "length": 40,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,40}$"
+    },
+    {
+      "number": 31,
+      "column": "Telefon GL",
+      "quoted": true,
+      "type": "Text",
+      "length": 60,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,60}$",
+      "aliases": [
+        "Telefon Geschäftsleitung"
+      ]
+    },
+    {
+      "number": 32,
+      "column": "Bemerkung (Telefon GL)",
+      "quoted": true,
+      "type": "Text",
+      "length": 40,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,40}$"
+    },
+    {
+      "number": 33,
+      "column": "E-Mail",
+      "quoted": true,
+      "type": "Text",
+      "length": 60,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,60}$"
+    },
+    {
+      "number": 34,
+      "column": "Bemerkung (E-Mail)",
+      "quoted": true,
+      "type": "Text",
+      "length": 40,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,40}$"
+    },
+    {
+      "number": 35,
+      "column": "Internet",
+      "quoted": true,
+      "type": "Text",
+      "length": 60,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,60}$"
+    },
+    {
+      "number": 36,
+      "column": "Bemerkung (Internet)",
+      "quoted": true,
+      "type": "Text",
+      "length": 40,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,40}$"
+    },
+    {
+      "number": 37,
+      "column": "Fax",
+      "quoted": true,
+      "type": "Text",
+      "length": 60,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,60}$"
+    },
+    {
+      "number": 38,
+      "column": "Bemerkung (Fax)",
+      "quoted": true,
+      "type": "Text",
+      "length": 40,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,40}$"
+    },
+    {
+      "number": 39,
+      "column": "Sonstige",
+      "quoted": true,
+      "type": "Text",
+      "length": 60,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,60}$"
+    },
+    {
+      "number": 40,
+      "column": "Bemerkung (Sonstige)",
+      "quoted": true,
+      "type": "Text",
+      "length": 40,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,40}$"
+    },
+    {
+      "number": 41,
+      "column": "Bankleitzahl 1",
+      "quoted": true,
+      "type": "Text",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,8}$"
+    },
+    {
+      "number": 42,
+      "column": "Bankbezeichnung 1",
+      "quoted": true,
+      "type": "Text",
+      "length": 30,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,30}$"
+    },
+    {
+      "number": 43,
+      "column": "Bank-Kontonummer 1",
+      "quoted": true,
+      "type": "Text",
+      "length": 10,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,10}$"
+    },
+    {
+      "number": 44,
+      "column": "Länderkennzeichen 1",
+      "quoted": true,
+      "type": "Text",
+      "length": 2,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9A-Za-z_]{0,2}$"
+    },
+    {
+      "number": 45,
+      "column": "IBAN-Nr. 1",
+      "quoted": true,
+      "type": "Text",
+      "length": 34,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,34}$"
+    },
+    {
+      "number": 46,
+      "column": "Leerfeld",
+      "quoted": true,
+      "type": "Text",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^$"
+    },
+    {
+      "number": 47,
+      "column": "SWIFT-Code 1",
+      "quoted": true,
+      "type": "Text",
+      "length": 11,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,11}$"
+    },
+    {
+      "number": 48,
+      "column": "Abw. Kontoinhaber 1",
+      "quoted": true,
+      "type": "Text",
+      "length": 70,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,70}$"
+    },
+    {
+      "number": 49,
+      "column": "Kennz. Hauptbankverb. 1",
+      "quoted": true,
+      "type": "Text",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 50,
+      "column": "Bankverb 1 Gültig von",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 51,
+      "column": "Bankverb 1 Gültig bis",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 52,
+      "column": "Bankleitzahl 2",
+      "quoted": true,
+      "type": "Text",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,8}$"
+    },
+    {
+      "number": 53,
+      "column": "Bankbezeichnung 2",
+      "quoted": true,
+      "type": "Text",
+      "length": 30,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,30}$"
+    },
+    {
+      "number": 54,
+      "column": "Bank-Kontonummer 2",
+      "quoted": true,
+      "type": "Text",
+      "length": 10,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,10}$"
+    },
+    {
+      "number": 55,
+      "column": "Länderkennzeichen 2",
+      "quoted": true,
+      "type": "Text",
+      "length": 2,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9A-Za-z_]{0,2}$"
+    },
+    {
+      "number": 56,
+      "column": "IBAN-Nr. 2",
+      "quoted": true,
+      "type": "Text",
+      "length": 34,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,34}$"
+    },
+    {
+      "number": 57,
+      "column": "Leerfeld",
+      "quoted": true,
+      "type": "Text",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^$"
+    },
+    {
+      "number": 58,
+      "column": "SWIFT-Code 2",
+      "quoted": true,
+      "type": "Text",
+      "length": 11,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,11}$"
+    },
+    {
+      "number": 59,
+      "column": "Abw. Kontoinhaber 2",
+      "quoted": true,
+      "type": "Text",
+      "length": 70,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,70}$"
+    },
+    {
+      "number": 60,
+      "column": "Kennz. Hauptbankverb. 2",
+      "quoted": true,
+      "type": "Text",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 61,
+      "column": "Bankverb 2 Gültig von",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 62,
+      "column": "Bankverb 2 Gültig bis",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 63,
+      "column": "Bankleitzahl 3",
+      "quoted": true,
+      "type": "Text",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,8}$"
+    },
+    {
+      "number": 64,
+      "column": "Bankbezeichnung 3",
+      "quoted": true,
+      "type": "Text",
+      "length": 30,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,30}$"
+    },
+    {
+      "number": 65,
+      "column": "Bank-Kontonummer 3",
+      "quoted": true,
+      "type": "Text",
+      "length": 10,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,10}$"
+    },
+    {
+      "number": 66,
+      "column": "Länderkennzeichen 3",
+      "quoted": true,
+      "type": "Text",
+      "length": 2,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9A-Za-z_]{0,2}$"
+    },
+    {
+      "number": 67,
+      "column": "IBAN-Nr. 3",
+      "quoted": true,
+      "type": "Text",
+      "length": 34,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,34}$"
+    },
+    {
+      "number": 68,
+      "column": "Leerfeld",
+      "quoted": true,
+      "type": "Text",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^$"
+    },
+    {
+      "number": 69,
+      "column": "SWIFT-Code 3",
+      "quoted": true,
+      "type": "Text",
+      "length": 11,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,11}$"
+    },
+    {
+      "number": 70,
+      "column": "Abw. Kontoinhaber 3",
+      "quoted": true,
+      "type": "Text",
+      "length": 70,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,70}$"
+    },
+    {
+      "number": 71,
+      "column": "Kennz. Hauptbankverb. 3",
+      "quoted": true,
+      "type": "Text",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 72,
+      "column": "Bankverb 3 Gültig von",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 73,
+      "column": "Bankverb 3 Gültig bis",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$",
+      "aliases": [
+        "Bankverb. 2 Gültig bis"
+      ]
+    },
+    {
+      "number": 74,
+      "column": "Bankleitzahl 4",
+      "quoted": true,
+      "type": "Text",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,8}$"
+    },
+    {
+      "number": 75,
+      "column": "Bankbezeichnung 4",
+      "quoted": true,
+      "type": "Text",
+      "length": 30,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,30}$"
+    },
+    {
+      "number": 76,
+      "column": "Bank-Kontonummer 4",
+      "quoted": true,
+      "type": "Text",
+      "length": 10,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,10}$"
+    },
+    {
+      "number": 77,
+      "column": "Länderkennzeichen 4",
+      "quoted": true,
+      "type": "Text",
+      "length": 2,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9A-Za-z_]{0,2}$"
+    },
+    {
+      "number": 78,
+      "column": "IBAN-Nr. 4",
+      "quoted": true,
+      "type": "Text",
+      "length": 34,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,34}$"
+    },
+    {
+      "number": 79,
+      "column": "Leerfeld",
+      "quoted": true,
+      "type": "Text",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^$"
+    },
+    {
+      "number": 80,
+      "column": "SWIFT-Code 4",
+      "quoted": true,
+      "type": "Text",
+      "length": 11,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,11}$"
+    },
+    {
+      "number": 81,
+      "column": "Abw. Kontoinhaber 4",
+      "quoted": true,
+      "type": "Text",
+      "length": 70,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,70}$"
+    },
+    {
+      "number": 82,
+      "column": "Kennz. Hauptbankverb. 4",
+      "quoted": true,
+      "type": "Text",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 83,
+      "column": "Bankverb 4 Gültig von",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 84,
+      "column": "Bankverb 4 Gültig bis",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 85,
+      "column": "Bankleitzahl 5",
+      "quoted": true,
+      "type": "Text",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,8}$"
+    },
+    {
+      "number": 86,
+      "column": "Bankbezeichnung 5",
+      "quoted": true,
+      "type": "Text",
+      "length": 30,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,30}$"
+    },
+    {
+      "number": 87,
+      "column": "Bank-Kontonummer 5",
+      "quoted": true,
+      "type": "Text",
+      "length": 10,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,10}$"
+    },
+    {
+      "number": 88,
+      "column": "Länderkennzeichen 5",
+      "quoted": true,
+      "type": "Text",
+      "length": 2,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9A-Za-z_]{0,2}$"
+    },
+    {
+      "number": 89,
+      "column": "IBAN-Nr. 5",
+      "quoted": true,
+      "type": "Text",
+      "length": 34,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,34}$"
+    },
+    {
+      "number": 90,
+      "column": "Leerfeld",
+      "quoted": true,
+      "type": "Text",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^$"
+    },
+    {
+      "number": 91,
+      "column": "SWIFT-Code 5",
+      "quoted": true,
+      "type": "Text",
+      "length": 11,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,11}$"
+    },
+    {
+      "number": 92,
+      "column": "Abw. Kontoinhaber 5",
+      "quoted": true,
+      "type": "Text",
+      "length": 70,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,70}$"
+    },
+    {
+      "number": 93,
+      "column": "Kennz. Hauptbankverb. 5",
+      "quoted": true,
+      "type": "Text",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 94,
+      "column": "Bankverb 5 Gültig von",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 95,
+      "column": "Bankverb 5 Gültig bis",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 96,
+      "column": "Leerfeld",
+      "quoted": true,
+      "type": "Text",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^$"
+    },
+    {
+      "number": 97,
+      "column": "Briefanrede",
+      "quoted": true,
+      "type": "Text",
+      "length": 100,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,100}$"
+    },
+    {
+      "number": 98,
+      "column": "Grußformel",
+      "quoted": true,
+      "type": "Text",
+      "length": 50,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,50}$"
+    },
+    {
+      "number": 99,
+      "column": "Kunden-/Lief.-Nr.",
+      "quoted": true,
+      "type": "Text",
+      "length": 15,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,15}$",
+      "aliases": [
+        "Kundennummer"
+      ]
+    },
+    {
+      "number": 100,
+      "column": "Steuernummer",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 101,
+      "column": "Sprache",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 2,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,2}$"
+    },
+    {
+      "number": 102,
+      "column": "Ansprechpartner",
+      "quoted": true,
+      "type": "Text",
+      "length": 40,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,40}$"
+    },
+    {
+      "number": 103,
+      "column": "Vertreter",
+      "quoted": true,
+      "type": "Text",
+      "length": 40,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,40}$"
+    },
+    {
+      "number": 104,
+      "column": "Sachbearbeiter",
+      "quoted": true,
+      "type": "Text",
+      "length": 40,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,40}$"
+    },
+    {
+      "number": 105,
+      "column": "Diverse-Konto",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 106,
+      "column": "Ausgabeziel",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 107,
+      "column": "Währungssteuerung",
+      "quoted": false,
+      "type": "Text",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 108,
+      "column": "Kreditlimit (Debitor)",
+      "quoted": false,
+      "type": "Betrag",
+      "length": 10,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9.]{0,13}$"
+    },
+    {
+      "number": 109,
+      "column": "Zahlungsbedingung",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 3,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,3}$"
+    },
+    {
+      "number": 110,
+      "column": "Fälligkeit in Tagen (Debitor)",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 3,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,3}$"
+    },
+    {
+      "number": 111,
+      "column": "Skonto in Prozent (Debitor)",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 2,
+      "decimals": 2,
+      "required": false,
+      "pattern": "^[1-9][0-9]?,[0-9]{2}$"
+    },
+    {
+      "number": 112,
+      "column": "Kreditoren-Ziel 1 Tg.",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 2,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,2}$",
+      "aliases": [
+        "Kreditoren-Ziel 1 (Tage)"
+      ]
+    },
+    {
+      "number": 113,
+      "column": "Kreditoren-Skonto 1 %",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 2,
+      "decimals": 2,
+      "required": false,
+      "pattern": "^[1-9][0-9]?,[0-9]{2}$"
+    },
+    {
+      "number": 114,
+      "column": "Kreditoren-Ziel 2 Tg.",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 2,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,2}$",
+      "aliases": [
+        "Kreditoren-Ziel 2 (Tage)"
+      ]
+    },
+    {
+      "number": 115,
+      "column": "Kreditoren-Skonto 2 %",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 2,
+      "decimals": 2,
+      "required": false,
+      "pattern": "^[1-9][0-9]?,[0-9]{2}$"
+    },
+    {
+      "number": 116,
+      "column": "Kreditoren-Ziel 3 Brutto Tg.",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 3,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,3}$",
+      "aliases": [
+        "Kreditoren-Ziel 3 Brutto (Tage)"
+      ]
+    },
+    {
+      "number": 117,
+      "column": "Kreditoren-Ziel 4 Tg.",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 2,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,2}$",
+      "aliases": [
+        "Kreditoren-Ziel 4 (Tage)"
+      ]
+    },
+    {
+      "number": 118,
+      "column": "Kreditoren-Skonto 4 %",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 2,
+      "decimals": 2,
+      "required": false,
+      "pattern": "^[1-9][0-9]?,[0-9]{2}$"
+    },
+    {
+      "number": 119,
+      "column": "Kreditoren-Ziel 5 Tg.",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 2,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,2}$",
+      "aliases": [
+        "Kreditoren-Ziel 5 (Tage)"
+      ]
+    },
+    {
+      "number": 120,
+      "column": "Kreditoren-Skonto 5 %",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 2,
+      "decimals": 2,
+      "required": false,
+      "pattern": "^[1-9][0-9]?,[0-9]{2}$"
+    },
+    {
+      "number": 121,
+      "column": "Mahnung",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 122,
+      "column": "Kontoauszug",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 123,
+      "column": "Mahntext 1",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 124,
+      "column": "Mahntext 2",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 125,
+      "column": "Mahntext 3",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 126,
+      "column": "Kontoauszugstext",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$",
+      "aliases": [
+        "Kontoauszugstest"
+      ]
+    },
+    {
+      "number": 127,
+      "column": "Mahnlimit Betrag",
+      "quoted": false,
+      "type": "Betrag",
+      "length": 5,
+      "decimals": 2,
+      "required": false,
+      "pattern": "^[1-9][0-9.]{0,5},[0-9]{2}$"
+    },
+    {
+      "number": 128,
+      "column": "Mahnlimit %",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 2,
+      "decimals": 2,
+      "required": false,
+      "pattern": "^[1-9][0-9]?,[0-9]{2}$"
+    },
+    {
+      "number": 129,
+      "column": "Zinsberechnung",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 130,
+      "column": "Mahnzinssatz 1",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 2,
+      "decimals": 2,
+      "required": false,
+      "pattern": "^[1-9][0-9]?,[0-9]{2}$"
+    },
+    {
+      "number": 131,
+      "column": "Mahnzinssatz 2",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 2,
+      "decimals": 2,
+      "required": false,
+      "pattern": "^[1-9][0-9]?,[0-9]{2}$"
+    },
+    {
+      "number": 132,
+      "column": "Mahnzinssatz 3",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 2,
+      "decimals": 2,
+      "required": false,
+      "pattern": "^[1-9][0-9]?,[0-9]{2}$"
+    },
+    {
+      "number": 133,
+      "column": "Lastschrift",
+      "quoted": true,
+      "type": "Text",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 134,
+      "column": "Leerfeld",
+      "quoted": true,
+      "type": "Text",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^$"
+    },
+    {
+      "number": 135,
+      "column": "Mandantenbank",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 4,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,4}$"
+    },
+    {
+      "number": 136,
+      "column": "Zahlungsträger",
+      "quoted": true,
+      "type": "Text",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 137,
+      "column": "Indiv. Feld 1",
+      "quoted": true,
+      "type": "Text",
+      "length": 40,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,40}$"
+    },
+    {
+      "number": 138,
+      "column": "Indiv. Feld 2",
+      "quoted": true,
+      "type": "Text",
+      "length": 40,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,40}$"
+    },
+    {
+      "number": 139,
+      "column": "Indiv. Feld 3",
+      "quoted": true,
+      "type": "Text",
+      "length": 40,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,40}$"
+    },
+    {
+      "number": 140,
+      "column": "Indiv. Feld 4",
+      "quoted": true,
+      "type": "Text",
+      "length": 40,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,40}$"
+    },
+    {
+      "number": 141,
+      "column": "Indiv. Feld 5",
+      "quoted": true,
+      "type": "Text",
+      "length": 40,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,40}$"
+    },
+    {
+      "number": 142,
+      "column": "Indiv. Feld 6",
+      "quoted": true,
+      "type": "Text",
+      "length": 40,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,40}$"
+    },
+    {
+      "number": 143,
+      "column": "Indiv. Feld 7",
+      "quoted": true,
+      "type": "Text",
+      "length": 40,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,40}$"
+    },
+    {
+      "number": 144,
+      "column": "Indiv. Feld 8",
+      "quoted": true,
+      "type": "Text",
+      "length": 40,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,40}$"
+    },
+    {
+      "number": 145,
+      "column": "Indiv. Feld 9",
+      "quoted": true,
+      "type": "Text",
+      "length": 40,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,40}$"
+    },
+    {
+      "number": 146,
+      "column": "Indiv. Feld 10",
+      "quoted": true,
+      "type": "Text",
+      "length": 40,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,40}$"
+    },
+    {
+      "number": 147,
+      "column": "Indiv. Feld 11",
+      "quoted": true,
+      "type": "Text",
+      "length": 40,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,40}$"
+    },
+    {
+      "number": 148,
+      "column": "Indiv. Feld 12",
+      "quoted": true,
+      "type": "Text",
+      "length": 40,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,40}$"
+    },
+    {
+      "number": 149,
+      "column": "Indiv. Feld 13",
+      "quoted": true,
+      "type": "Text",
+      "length": 40,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,40}$"
+    },
+    {
+      "number": 150,
+      "column": "Indiv. Feld 14",
+      "quoted": true,
+      "type": "Text",
+      "length": 40,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,40}$"
+    },
+    {
+      "number": 151,
+      "column": "Indiv. Feld 15",
+      "quoted": true,
+      "type": "Text",
+      "length": 40,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,40}$"
+    },
+    {
+      "number": 152,
+      "column": "Abweichende Anrede (Rechnungsadresse)",
+      "quoted": true,
+      "type": "Text",
+      "length": 30,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,30}$"
+    },
+    {
+      "number": 153,
+      "column": "Adressart (Rechnungsadresse)",
+      "quoted": true,
+      "type": "Text",
+      "length": 3,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9A-Za-z_]{0,3}$"
+    },
+    {
+      "number": 154,
+      "column": "Straße (Rechnungsadresse)",
+      "quoted": true,
+      "type": "Text",
+      "length": 36,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,36}$"
+    },
+    {
+      "number": 155,
+      "column": "Postfach (Rechnungsadresse)",
+      "quoted": true,
+      "type": "Text",
+      "length": 10,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,10}$"
+    },
+    {
+      "number": 156,
+      "column": "Postleitzahl (Rechnungsadresse)",
+      "quoted": true,
+      "type": "Text",
+      "length": 10,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,10}$"
+    },
+    {
+      "number": 157,
+      "column": "Ort (Rechnungsadresse)",
+      "quoted": true,
+      "type": "Text",
+      "length": 30,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,30}$"
+    },
+    {
+      "number": 158,
+      "column": "Land (Rechnungsadresse)",
+      "quoted": true,
+      "type": "Text",
+      "length": 2,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[A-Z]{2}$"
+    },
+    {
+      "number": 159,
+      "column": "Versandzusatz (Rechnungsadresse)",
+      "quoted": true,
+      "type": "Text",
+      "length": 50,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,50}$"
+    },
+    {
+      "number": 160,
+      "column": "Adresszusatz (Rechnungsadresse)",
+      "quoted": true,
+      "type": "Text",
+      "length": 36,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,36}$"
+    },
+    {
+      "number": 161,
+      "column": "Abw. Zustellbezeichnung 1 (Rechnungsadresse)",
+      "quoted": true,
+      "type": "Text",
+      "length": 50,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,50}$"
+    },
+    {
+      "number": 162,
+      "column": "Abw. Zustellbezeichnung 2 (Rechnungsadresse)",
+      "quoted": true,
+      "type": "Text",
+      "length": 36,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,36}$"
+    },
+    {
+      "number": 163,
+      "column": "Adresse Gültig von (Rechnungsadresse)",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 164,
+      "column": "Adresse Gültig bis (Rechnungsadresse)",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 165,
+      "column": "Bankleitzahl 6",
+      "quoted": true,
+      "type": "Text",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,8}$"
+    },
+    {
+      "number": 166,
+      "column": "Bankbezeichnung 6",
+      "quoted": true,
+      "type": "Text",
+      "length": 30,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,30}$"
+    },
+    {
+      "number": 167,
+      "column": "Bank-Kontonummer 6",
+      "quoted": true,
+      "type": "Text",
+      "length": 10,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,10}$"
+    },
+    {
+      "number": 168,
+      "column": "Länderkennzeichen 6",
+      "quoted": true,
+      "type": "Text",
+      "length": 2,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9A-Za-z_]{0,2}$"
+    },
+    {
+      "number": 169,
+      "column": "IBAN-Nr. 6",
+      "quoted": true,
+      "type": "Text",
+      "length": 34,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,34}$"
+    },
+    {
+      "number": 170,
+      "column": "Leerfeld",
+      "quoted": true,
+      "type": "Text",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^$"
+    },
+    {
+      "number": 171,
+      "column": "SWIFT-Code 6",
+      "quoted": true,
+      "type": "Text",
+      "length": 11,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,11}$"
+    },
+    {
+      "number": 172,
+      "column": "Abw. Kontoinhaber 6",
+      "quoted": true,
+      "type": "Text",
+      "length": 70,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,70}$"
+    },
+    {
+      "number": 173,
+      "column": "Kennz. Hauptbankverb. 6",
+      "quoted": true,
+      "type": "Text",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 174,
+      "column": "Bankverb 6 Gültig von",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 175,
+      "column": "Bankverb 6 Gültig bis",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 176,
+      "column": "Bankleitzahl 7",
+      "quoted": true,
+      "type": "Text",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,8}$"
+    },
+    {
+      "number": 177,
+      "column": "Bankbezeichnung 7",
+      "quoted": true,
+      "type": "Text",
+      "length": 30,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,30}$"
+    },
+    {
+      "number": 178,
+      "column": "Bank-Kontonummer 7",
+      "quoted": true,
+      "type": "Text",
+      "length": 10,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,10}$"
+    },
+    {
+      "number": 179,
+      "column": "Länderkennzeichen 7",
+      "quoted": true,
+      "type": "Text",
+      "length": 2,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9A-Za-z_]{0,2}$"
+    },
+    {
+      "number": 180,
+      "column": "IBAN-Nr. 7",
+      "quoted": true,
+      "type": "Text",
+      "length": 34,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,34}$"
+    },
+    {
+      "number": 181,
+      "column": "Leerfeld",
+      "quoted": true,
+      "type": "Text",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^$"
+    },
+    {
+      "number": 182,
+      "column": "SWIFT-Code 7",
+      "quoted": true,
+      "type": "Text",
+      "length": 11,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,11}$"
+    },
+    {
+      "number": 183,
+      "column": "Abw. Kontoinhaber 7",
+      "quoted": true,
+      "type": "Text",
+      "length": 70,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,70}$"
+    },
+    {
+      "number": 184,
+      "column": "Kennz. Hauptbankverb. 7",
+      "quoted": true,
+      "type": "Text",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 185,
+      "column": "Bankverb 7 Gültig von",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 186,
+      "column": "Bankverb 7 Gültig bis",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 187,
+      "column": "Bankleitzahl 8",
+      "quoted": true,
+      "type": "Text",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,8}$"
+    },
+    {
+      "number": 188,
+      "column": "Bankbezeichnung 8",
+      "quoted": true,
+      "type": "Text",
+      "length": 30,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,30}$"
+    },
+    {
+      "number": 189,
+      "column": "Bank-Kontonummer 8",
+      "quoted": true,
+      "type": "Text",
+      "length": 10,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,10}$"
+    },
+    {
+      "number": 190,
+      "column": "Länderkennzeichen 8",
+      "quoted": true,
+      "type": "Text",
+      "length": 2,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9A-Za-z_]{0,2}$"
+    },
+    {
+      "number": 191,
+      "column": "IBAN-Nr. 8",
+      "quoted": true,
+      "type": "Text",
+      "length": 34,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,34}$"
+    },
+    {
+      "number": 192,
+      "column": "Leerfeld",
+      "quoted": true,
+      "type": "Text",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^$"
+    },
+    {
+      "number": 193,
+      "column": "SWIFT-Code 8",
+      "quoted": true,
+      "type": "Text",
+      "length": 11,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,11}$"
+    },
+    {
+      "number": 194,
+      "column": "Abw. Kontoinhaber 8",
+      "quoted": true,
+      "type": "Text",
+      "length": 70,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,70}$"
+    },
+    {
+      "number": 195,
+      "column": "Kennz. Hauptbankverb. 8",
+      "quoted": true,
+      "type": "Text",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 196,
+      "column": "Bankverb 8 Gültig von",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 197,
+      "column": "Bankverb 8 Gültig bis",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 198,
+      "column": "Bankleitzahl 9",
+      "quoted": true,
+      "type": "Text",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,8}$"
+    },
+    {
+      "number": 199,
+      "column": "Bankbezeichnung 9",
+      "quoted": true,
+      "type": "Text",
+      "length": 30,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,30}$"
+    },
+    {
+      "number": 200,
+      "column": "Bank-Kontonummer 9",
+      "quoted": true,
+      "type": "Text",
+      "length": 10,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,10}$"
+    },
+    {
+      "number": 201,
+      "column": "Länderkennzeichen 9",
+      "quoted": true,
+      "type": "Text",
+      "length": 2,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9A-Za-z_]{0,2}$"
+    },
+    {
+      "number": 202,
+      "column": "IBAN-Nr. 9",
+      "quoted": true,
+      "type": "Text",
+      "length": 34,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,34}$"
+    },
+    {
+      "number": 203,
+      "column": "Leerfeld",
+      "quoted": true,
+      "type": "Text",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^$"
+    },
+    {
+      "number": 204,
+      "column": "SWIFT-Code 9",
+      "quoted": true,
+      "type": "Text",
+      "length": 11,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,11}$"
+    },
+    {
+      "number": 205,
+      "column": "Abw. Kontoinhaber 9",
+      "quoted": true,
+      "type": "Text",
+      "length": 70,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,70}$"
+    },
+    {
+      "number": 206,
+      "column": "Kennz. Hauptbankverb. 9",
+      "quoted": true,
+      "type": "Text",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 207,
+      "column": "Bankverb 9 Gültig von",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 208,
+      "column": "Bankverb 9 Gültig bis",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 209,
+      "column": "Bankleitzahl 10",
+      "quoted": true,
+      "type": "Text",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,8}$"
+    },
+    {
+      "number": 210,
+      "column": "Bankbezeichnung 10",
+      "quoted": true,
+      "type": "Text",
+      "length": 30,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,30}$"
+    },
+    {
+      "number": 211,
+      "column": "Bank-Kontonummer 10",
+      "quoted": true,
+      "type": "Text",
+      "length": 10,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,10}$"
+    },
+    {
+      "number": 212,
+      "column": "Länderkennzeichen 10",
+      "quoted": true,
+      "type": "Text",
+      "length": 2,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9A-Za-z_]{0,2}$"
+    },
+    {
+      "number": 213,
+      "column": "IBAN-Nr. 10",
+      "quoted": true,
+      "type": "Text",
+      "length": 34,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,34}$"
+    },
+    {
+      "number": 214,
+      "column": "Leerfeld",
+      "quoted": true,
+      "type": "Text",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^$"
+    },
+    {
+      "number": 215,
+      "column": "SWIFT-Code 10",
+      "quoted": true,
+      "type": "Text",
+      "length": 11,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,11}$"
+    },
+    {
+      "number": 216,
+      "column": "Abw. Kontoinhaber 10",
+      "quoted": true,
+      "type": "Text",
+      "length": 70,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,70}$"
+    },
+    {
+      "number": 217,
+      "column": "Kennz. Hauptbankverb. 10",
+      "quoted": true,
+      "type": "Text",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 218,
+      "column": "Bankverb 10 Gültig von",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 219,
+      "column": "Bankverb 10 Gültig bis",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 220,
+      "column": "Nummer Fremdsystem",
+      "quoted": true,
+      "type": "Text",
+      "length": 15,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,15}$"
+    },
+    {
+      "number": 221,
+      "column": "Insolvent",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 222,
+      "column": "SEPA-Mandatsreferenz 1",
+      "quoted": true,
+      "type": "Text",
+      "length": 35,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,35}$"
+    },
+    {
+      "number": 223,
+      "column": "SEPA-Mandatsreferenz 2",
+      "quoted": true,
+      "type": "Text",
+      "length": 35,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,35}$"
+    },
+    {
+      "number": 224,
+      "column": "SEPA-Mandatsreferenz 3",
+      "quoted": true,
+      "type": "Text",
+      "length": 35,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,35}$"
+    },
+    {
+      "number": 225,
+      "column": "SEPA-Mandatsreferenz 4",
+      "quoted": true,
+      "type": "Text",
+      "length": 35,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,35}$"
+    },
+    {
+      "number": 226,
+      "column": "SEPA-Mandatsreferenz 5",
+      "quoted": true,
+      "type": "Text",
+      "length": 35,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,35}$"
+    },
+    {
+      "number": 227,
+      "column": "SEPA-Mandatsreferenz 6",
+      "quoted": true,
+      "type": "Text",
+      "length": 35,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,35}$"
+    },
+    {
+      "number": 228,
+      "column": "SEPA-Mandatsreferenz 7",
+      "quoted": true,
+      "type": "Text",
+      "length": 35,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,35}$"
+    },
+    {
+      "number": 229,
+      "column": "SEPA-Mandatsreferenz 8",
+      "quoted": true,
+      "type": "Text",
+      "length": 35,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,35}$"
+    },
+    {
+      "number": 230,
+      "column": "SEPA-Mandatsreferenz 9",
+      "quoted": true,
+      "type": "Text",
+      "length": 35,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,35}$"
+    },
+    {
+      "number": 231,
+      "column": "SEPA-Mandatsreferenz 10",
+      "quoted": true,
+      "type": "Text",
+      "length": 35,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,35}$"
+    },
+    {
+      "number": 232,
+      "column": "Verknüpftes OPOS-Konto",
+      "quoted": false,
+      "type": "Konto",
+      "length": 9,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,9}$"
+    },
+    {
+      "number": 233,
+      "column": "Mahnsperre bis",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 234,
+      "column": "Lastschriftsperre bis",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 235,
+      "column": "Zahlungssperre bis",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 236,
+      "column": "Gebührenberechnung",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 237,
+      "column": "Mahngebühr 1",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 2,
+      "decimals": 2,
+      "required": false,
+      "pattern": "^[1-9][0-9]?,[0-9]{2}$"
+    },
+    {
+      "number": 238,
+      "column": "Mahngebühr 2",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 2,
+      "decimals": 2,
+      "required": false,
+      "pattern": "^[1-9][0-9]?,[0-9]{2}$"
+    },
+    {
+      "number": 239,
+      "column": "Mahngebühr 3",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 2,
+      "decimals": 2,
+      "required": false,
+      "pattern": "^[1-9][0-9]?,[0-9]{2}$"
+    },
+    {
+      "number": 240,
+      "column": "Pauschalenberechnung",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 241,
+      "column": "Verzugspauschale 1",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 3,
+      "decimals": 2,
+      "required": false,
+      "pattern": "^[1-9][0-9]{0,2},[0-9]{2}$"
+    },
+    {
+      "number": 242,
+      "column": "Verzugspauschale 2",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 3,
+      "decimals": 2,
+      "required": false,
+      "pattern": "^[1-9][0-9]{0,2},[0-9]{2}$"
+    },
+    {
+      "number": 243,
+      "column": "Verzugspauschale 3",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 3,
+      "decimals": 2,
+      "required": false,
+      "pattern": "^[1-9][0-9]{0,2},[0-9]{2}$"
+    },
+    {
+      "number": 244,
+      "column": "Alternativer Suchname",
+      "quoted": true,
+      "type": "Text",
+      "length": 50,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,50}$"
+    },
+    {
+      "number": 245,
+      "column": "Status",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 246,
+      "column": "Anschrift manuell geändert (Korrespondenzadresse)",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 247,
+      "column": "Anschrift individuell (Korrespondenzadresse)",
+      "quoted": true,
+      "type": "Text",
+      "length": 306,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,306}$"
+    },
+    {
+      "number": 248,
+      "column": "Anschrift manuell geändert (Rechnungsadresse)",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 249,
+      "column": "Anschrift individuell (Rechnungsadresse)",
+      "quoted": true,
+      "type": "Text",
+      "length": 306,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,306}$"
+    },
+    {
+      "number": 250,
+      "column": "Fristberechnung bei Debitor",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 251,
+      "column": "Mahnfrist 1",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 3,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,3}$"
+    },
+    {
+      "number": 252,
+      "column": "Mahnfrist 2",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 3,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,3}$"
+    },
+    {
+      "number": 253,
+      "column": "Mahnfrist 3",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 3,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,3}$"
+    },
+    {
+      "number": 254,
+      "column": "Letzte Frist",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 3,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,3}$"
+    }
+  ]
+}

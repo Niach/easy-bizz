@@ -1,0 +1,1476 @@
+[
+  {
+    "outcome": "proposal",
+    "source_document": "07ed3898-6cae-52b2-96d3-81dd35b08a95",
+    "postings": [
+      {
+        "id": "f5b16aab-2609-53a7-aa77-a1ff2d6e9276",
+        "date": "2026-11-02",
+        "amount": "769.54",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8400,
+        "bu_key": null,
+        "document_field_1": "Z413",
+        "text": "Z-Bon 413 Kasse KASSE-01",
+        "source_document": "07ed3898-6cae-52b2-96d3-81dd35b08a95",
+        "reverses": null
+      },
+      {
+        "id": "09993703-fc1d-57f4-b36e-92aef5acb2a5",
+        "date": "2026-11-02",
+        "amount": "161.15",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8300,
+        "bu_key": null,
+        "document_field_1": "Z413",
+        "text": "Z-Bon 413 Kasse KASSE-01",
+        "source_document": "07ed3898-6cae-52b2-96d3-81dd35b08a95",
+        "reverses": null
+      },
+      {
+        "id": "16d9a594-5d39-51e0-80bd-c5abcec1f09d",
+        "date": "2026-11-02",
+        "amount": "418.81",
+        "side": "S",
+        "account": 1360,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z413",
+        "text": "Z-Bon 413 Kasse KASSE-01",
+        "source_document": "07ed3898-6cae-52b2-96d3-81dd35b08a95",
+        "reverses": null
+      },
+      {
+        "id": "0eb6f751-c400-5fb1-9bd8-ed5473d8c03d",
+        "date": "2026-11-02",
+        "amount": "111.68",
+        "side": "S",
+        "account": 1730,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z413",
+        "text": "Z-Bon 413 Kasse KASSE-01",
+        "source_document": "07ed3898-6cae-52b2-96d3-81dd35b08a95",
+        "reverses": null
+      }
+    ],
+    "new_personal_account": null
+  },
+  {
+    "outcome": "proposal",
+    "source_document": "9ebbe934-764d-5bb1-8644-cea0b46bb764",
+    "postings": [
+      {
+        "id": "da9ba3f4-f5f9-56cd-8d43-281fd98f17bf",
+        "date": "2026-11-03",
+        "amount": "715.76",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8400,
+        "bu_key": null,
+        "document_field_1": "Z414",
+        "text": "Z-Bon 414 Kasse KASSE-01",
+        "source_document": "9ebbe934-764d-5bb1-8644-cea0b46bb764",
+        "reverses": null
+      },
+      {
+        "id": "03c20972-8d90-5a08-980b-82bc976d5df3",
+        "date": "2026-11-03",
+        "amount": "230.81",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8300,
+        "bu_key": null,
+        "document_field_1": "Z414",
+        "text": "Z-Bon 414 Kasse KASSE-01",
+        "source_document": "9ebbe934-764d-5bb1-8644-cea0b46bb764",
+        "reverses": null
+      },
+      {
+        "id": "b92acb42-d36e-5520-bd72-afaf7458c66c",
+        "date": "2026-11-03",
+        "amount": "425.96",
+        "side": "S",
+        "account": 1360,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z414",
+        "text": "Z-Bon 414 Kasse KASSE-01",
+        "source_document": "9ebbe934-764d-5bb1-8644-cea0b46bb764",
+        "reverses": null
+      },
+      {
+        "id": "f6fedfc3-b945-577b-b982-8b7806c1e843",
+        "date": "2026-11-03",
+        "amount": "113.59",
+        "side": "S",
+        "account": 1730,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z414",
+        "text": "Z-Bon 414 Kasse KASSE-01",
+        "source_document": "9ebbe934-764d-5bb1-8644-cea0b46bb764",
+        "reverses": null
+      }
+    ],
+    "new_personal_account": null
+  },
+  {
+    "outcome": "proposal",
+    "source_document": "78646a1d-bb95-563e-9159-d945cad228da",
+    "postings": [
+      {
+        "id": "d56822b6-d104-5a9b-b247-7e78da12ea42",
+        "date": "2026-11-04",
+        "amount": "463.50",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8400,
+        "bu_key": null,
+        "document_field_1": "Z415",
+        "text": "Z-Bon 415 Kasse KASSE-01",
+        "source_document": "78646a1d-bb95-563e-9159-d945cad228da",
+        "reverses": null
+      },
+      {
+        "id": "e19b21fa-8b02-5377-b81e-9cf30f478ef8",
+        "date": "2026-11-04",
+        "amount": "243.99",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8300,
+        "bu_key": null,
+        "document_field_1": "Z415",
+        "text": "Z-Bon 415 Kasse KASSE-01",
+        "source_document": "78646a1d-bb95-563e-9159-d945cad228da",
+        "reverses": null
+      },
+      {
+        "id": "8b92690d-4fdb-5d4c-aa50-8fe54fbeaab7",
+        "date": "2026-11-04",
+        "amount": "318.37",
+        "side": "S",
+        "account": 1360,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z415",
+        "text": "Z-Bon 415 Kasse KASSE-01",
+        "source_document": "78646a1d-bb95-563e-9159-d945cad228da",
+        "reverses": null
+      },
+      {
+        "id": "bc30d20b-d8b7-51b5-b1f3-2d01c63ed02e",
+        "date": "2026-11-04",
+        "amount": "84.90",
+        "side": "S",
+        "account": 1730,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z415",
+        "text": "Z-Bon 415 Kasse KASSE-01",
+        "source_document": "78646a1d-bb95-563e-9159-d945cad228da",
+        "reverses": null
+      }
+    ],
+    "new_personal_account": null
+  },
+  {
+    "outcome": "proposal",
+    "source_document": "cfb15e5c-3fb2-5293-a653-f6d56a78ba5b",
+    "postings": [
+      {
+        "id": "4e9a22c1-691f-5695-8348-adee85c5bdec",
+        "date": "2026-11-05",
+        "amount": "617.96",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8400,
+        "bu_key": null,
+        "document_field_1": "Z416",
+        "text": "Z-Bon 416 Kasse KASSE-01",
+        "source_document": "cfb15e5c-3fb2-5293-a653-f6d56a78ba5b",
+        "reverses": null
+      },
+      {
+        "id": "a1369d1b-be35-5d2e-b8f4-f4461ba6e140",
+        "date": "2026-11-05",
+        "amount": "312.05",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8300,
+        "bu_key": null,
+        "document_field_1": "Z416",
+        "text": "Z-Bon 416 Kasse KASSE-01",
+        "source_document": "cfb15e5c-3fb2-5293-a653-f6d56a78ba5b",
+        "reverses": null
+      },
+      {
+        "id": "165dbf70-8dbb-552a-b80a-ad837bbd4a47",
+        "date": "2026-11-05",
+        "amount": "418.50",
+        "side": "S",
+        "account": 1360,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z416",
+        "text": "Z-Bon 416 Kasse KASSE-01",
+        "source_document": "cfb15e5c-3fb2-5293-a653-f6d56a78ba5b",
+        "reverses": null
+      },
+      {
+        "id": "15c52405-e841-526b-9388-65b4b8cdd5d5",
+        "date": "2026-11-05",
+        "amount": "111.60",
+        "side": "S",
+        "account": 1730,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z416",
+        "text": "Z-Bon 416 Kasse KASSE-01",
+        "source_document": "cfb15e5c-3fb2-5293-a653-f6d56a78ba5b",
+        "reverses": null
+      }
+    ],
+    "new_personal_account": null
+  },
+  {
+    "outcome": "proposal",
+    "source_document": "99cfa6cc-4a61-52ab-9b59-6ec14ebc993d",
+    "postings": [
+      {
+        "id": "dddb37e5-61b5-56b3-b986-47cde87f4d8e",
+        "date": "2026-11-06",
+        "amount": "595.14",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8400,
+        "bu_key": null,
+        "document_field_1": "Z417",
+        "text": "Z-Bon 417 Kasse KASSE-01",
+        "source_document": "99cfa6cc-4a61-52ab-9b59-6ec14ebc993d",
+        "reverses": null
+      },
+      {
+        "id": "751b2f4d-7a67-5c94-958d-ef44383f2c57",
+        "date": "2026-11-06",
+        "amount": "136.75",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8300,
+        "bu_key": null,
+        "document_field_1": "Z417",
+        "text": "Z-Bon 417 Kasse KASSE-01",
+        "source_document": "99cfa6cc-4a61-52ab-9b59-6ec14ebc993d",
+        "reverses": null
+      },
+      {
+        "id": "8509d55a-9f65-5fff-ab3b-305e2aa30233",
+        "date": "2026-11-06",
+        "amount": "329.35",
+        "side": "S",
+        "account": 1360,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z417",
+        "text": "Z-Bon 417 Kasse KASSE-01",
+        "source_document": "99cfa6cc-4a61-52ab-9b59-6ec14ebc993d",
+        "reverses": null
+      },
+      {
+        "id": "17b120c6-97ec-5764-a5fa-57e8f3648c11",
+        "date": "2026-11-06",
+        "amount": "87.83",
+        "side": "S",
+        "account": 1730,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z417",
+        "text": "Z-Bon 417 Kasse KASSE-01",
+        "source_document": "99cfa6cc-4a61-52ab-9b59-6ec14ebc993d",
+        "reverses": null
+      }
+    ],
+    "new_personal_account": null
+  },
+  {
+    "outcome": "proposal",
+    "source_document": "fc8ecd91-e921-5171-a412-a5ceee32c7c7",
+    "postings": [
+      {
+        "id": "75405fdd-2399-55d0-9b2a-6d5b5852f9df",
+        "date": "2026-11-07",
+        "amount": "261.36",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8400,
+        "bu_key": null,
+        "document_field_1": "Z418",
+        "text": "Z-Bon 418 Kasse KASSE-01",
+        "source_document": "fc8ecd91-e921-5171-a412-a5ceee32c7c7",
+        "reverses": null
+      },
+      {
+        "id": "bae54156-dccc-5850-bd13-edfd8a489873",
+        "date": "2026-11-07",
+        "amount": "390.09",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8300,
+        "bu_key": null,
+        "document_field_1": "Z418",
+        "text": "Z-Bon 418 Kasse KASSE-01",
+        "source_document": "fc8ecd91-e921-5171-a412-a5ceee32c7c7",
+        "reverses": null
+      },
+      {
+        "id": "6eb48eab-2f1d-58b5-b513-b432f01c9c85",
+        "date": "2026-11-07",
+        "amount": "500.00",
+        "side": "H",
+        "account": 1000,
+        "contra_account": 1360,
+        "bu_key": null,
+        "document_field_1": "Z418",
+        "text": "Z-Bon 418 Kasse KASSE-01",
+        "source_document": "fc8ecd91-e921-5171-a412-a5ceee32c7c7",
+        "reverses": null
+      },
+      {
+        "id": "e6656548-c759-5a1c-95f5-c16dcf1e3914",
+        "date": "2026-11-07",
+        "amount": "293.15",
+        "side": "S",
+        "account": 1360,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z418",
+        "text": "Z-Bon 418 Kasse KASSE-01",
+        "source_document": "fc8ecd91-e921-5171-a412-a5ceee32c7c7",
+        "reverses": null
+      },
+      {
+        "id": "aaff67a8-d0b5-5a5a-8c2c-724c14d0f682",
+        "date": "2026-11-07",
+        "amount": "78.17",
+        "side": "S",
+        "account": 1730,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z418",
+        "text": "Z-Bon 418 Kasse KASSE-01",
+        "source_document": "fc8ecd91-e921-5171-a412-a5ceee32c7c7",
+        "reverses": null
+      }
+    ],
+    "new_personal_account": null
+  },
+  {
+    "outcome": "proposal",
+    "source_document": "80477f2c-2e7c-5bcb-b5bd-852725ae41cb",
+    "postings": [
+      {
+        "id": "e07981bc-9013-53d7-97ca-3840c3853c78",
+        "date": "2026-11-09",
+        "amount": "889.74",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8400,
+        "bu_key": null,
+        "document_field_1": "Z419",
+        "text": "Z-Bon 419 Kasse KASSE-01",
+        "source_document": "80477f2c-2e7c-5bcb-b5bd-852725ae41cb",
+        "reverses": null
+      },
+      {
+        "id": "43285b27-2369-550f-902a-a4be934d94bb",
+        "date": "2026-11-09",
+        "amount": "394.95",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8300,
+        "bu_key": null,
+        "document_field_1": "Z419",
+        "text": "Z-Bon 419 Kasse KASSE-01",
+        "source_document": "80477f2c-2e7c-5bcb-b5bd-852725ae41cb",
+        "reverses": null
+      },
+      {
+        "id": "13868292-52ca-5e53-a6a8-bbc97fd052cd",
+        "date": "2026-11-09",
+        "amount": "578.11",
+        "side": "S",
+        "account": 1360,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z419",
+        "text": "Z-Bon 419 Kasse KASSE-01",
+        "source_document": "80477f2c-2e7c-5bcb-b5bd-852725ae41cb",
+        "reverses": null
+      },
+      {
+        "id": "6c943150-89eb-5978-8b02-516f6d080ba6",
+        "date": "2026-11-09",
+        "amount": "154.16",
+        "side": "S",
+        "account": 1730,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z419",
+        "text": "Z-Bon 419 Kasse KASSE-01",
+        "source_document": "80477f2c-2e7c-5bcb-b5bd-852725ae41cb",
+        "reverses": null
+      }
+    ],
+    "new_personal_account": null
+  },
+  {
+    "outcome": "proposal",
+    "source_document": "be19c78f-e675-577f-8fcb-fa184326ebab",
+    "postings": [
+      {
+        "id": "5c0e6319-e0d6-5542-b3a6-128ca6a5e599",
+        "date": "2026-11-10",
+        "amount": "771.00",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8400,
+        "bu_key": null,
+        "document_field_1": "Z420",
+        "text": "Z-Bon 420 Kasse KASSE-01",
+        "source_document": "be19c78f-e675-577f-8fcb-fa184326ebab",
+        "reverses": null
+      },
+      {
+        "id": "6e0c7bc5-44fe-5bed-b35e-3dba895ec576",
+        "date": "2026-11-10",
+        "amount": "178.21",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8300,
+        "bu_key": null,
+        "document_field_1": "Z420",
+        "text": "Z-Bon 420 Kasse KASSE-01",
+        "source_document": "be19c78f-e675-577f-8fcb-fa184326ebab",
+        "reverses": null
+      },
+      {
+        "id": "a74f4ad9-8e0a-5773-a178-002e94ed37ec",
+        "date": "2026-11-10",
+        "amount": "427.14",
+        "side": "S",
+        "account": 1360,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z420",
+        "text": "Z-Bon 420 Kasse KASSE-01",
+        "source_document": "be19c78f-e675-577f-8fcb-fa184326ebab",
+        "reverses": null
+      },
+      {
+        "id": "c869c147-5be7-56c8-a656-66b3b828ad6f",
+        "date": "2026-11-10",
+        "amount": "113.91",
+        "side": "S",
+        "account": 1730,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z420",
+        "text": "Z-Bon 420 Kasse KASSE-01",
+        "source_document": "be19c78f-e675-577f-8fcb-fa184326ebab",
+        "reverses": null
+      }
+    ],
+    "new_personal_account": null
+  },
+  {
+    "outcome": "proposal",
+    "source_document": "0f1ff5e5-f36f-5690-a26e-ec966d02d54a",
+    "postings": [
+      {
+        "id": "867d5bb3-5ef7-5b99-93cd-947370e4327b",
+        "date": "2026-11-11",
+        "amount": "575.46",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8400,
+        "bu_key": null,
+        "document_field_1": "Z421",
+        "text": "Z-Bon 421 Kasse KASSE-01",
+        "source_document": "0f1ff5e5-f36f-5690-a26e-ec966d02d54a",
+        "reverses": null
+      },
+      {
+        "id": "38005f60-15bb-5c97-8667-d156b54dbe75",
+        "date": "2026-11-11",
+        "amount": "242.91",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8300,
+        "bu_key": null,
+        "document_field_1": "Z421",
+        "text": "Z-Bon 421 Kasse KASSE-01",
+        "source_document": "0f1ff5e5-f36f-5690-a26e-ec966d02d54a",
+        "reverses": null
+      },
+      {
+        "id": "c5be8dea-99de-556e-a7c3-a00f0d728e2c",
+        "date": "2026-11-11",
+        "amount": "50.00",
+        "side": "H",
+        "account": 1000,
+        "contra_account": 1800,
+        "bu_key": null,
+        "document_field_1": "Z421",
+        "text": "Z-Bon 421 Kasse KASSE-01",
+        "source_document": "0f1ff5e5-f36f-5690-a26e-ec966d02d54a",
+        "reverses": null
+      },
+      {
+        "id": "ea0c8c55-9ad5-5353-a07e-e9d435e4a6e0",
+        "date": "2026-11-11",
+        "amount": "368.27",
+        "side": "S",
+        "account": 1360,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z421",
+        "text": "Z-Bon 421 Kasse KASSE-01",
+        "source_document": "0f1ff5e5-f36f-5690-a26e-ec966d02d54a",
+        "reverses": null
+      },
+      {
+        "id": "a1a49646-2fe5-5e14-9612-d5e7331e870c",
+        "date": "2026-11-11",
+        "amount": "98.20",
+        "side": "S",
+        "account": 1730,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z421",
+        "text": "Z-Bon 421 Kasse KASSE-01",
+        "source_document": "0f1ff5e5-f36f-5690-a26e-ec966d02d54a",
+        "reverses": null
+      }
+    ],
+    "new_personal_account": null
+  },
+  {
+    "outcome": "proposal",
+    "source_document": "cb469c68-aff8-5c07-8f63-a188ed7f8e31",
+    "postings": [
+      {
+        "id": "432e986f-da81-5e8b-94f5-db13617edcc4",
+        "date": "2026-11-12",
+        "amount": "519.36",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8400,
+        "bu_key": null,
+        "document_field_1": "Z422",
+        "text": "Z-Bon 422 Kasse KASSE-01",
+        "source_document": "cb469c68-aff8-5c07-8f63-a188ed7f8e31",
+        "reverses": null
+      },
+      {
+        "id": "558e56f0-1d9f-5bf5-93d8-8fa4a33705f0",
+        "date": "2026-11-12",
+        "amount": "249.85",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8300,
+        "bu_key": null,
+        "document_field_1": "Z422",
+        "text": "Z-Bon 422 Kasse KASSE-01",
+        "source_document": "cb469c68-aff8-5c07-8f63-a188ed7f8e31",
+        "reverses": null
+      },
+      {
+        "id": "8e7f1297-9d5b-5c01-9280-6fa645d1cb7e",
+        "date": "2026-11-12",
+        "amount": "346.14",
+        "side": "S",
+        "account": 1360,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z422",
+        "text": "Z-Bon 422 Kasse KASSE-01",
+        "source_document": "cb469c68-aff8-5c07-8f63-a188ed7f8e31",
+        "reverses": null
+      },
+      {
+        "id": "8d61c9cf-beaf-571f-965e-944913fa1833",
+        "date": "2026-11-12",
+        "amount": "92.31",
+        "side": "S",
+        "account": 1730,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z422",
+        "text": "Z-Bon 422 Kasse KASSE-01",
+        "source_document": "cb469c68-aff8-5c07-8f63-a188ed7f8e31",
+        "reverses": null
+      }
+    ],
+    "new_personal_account": null
+  },
+  {
+    "outcome": "proposal",
+    "source_document": "b38c5e24-7633-57a9-9af9-4201d1efeaa8",
+    "postings": [
+      {
+        "id": "8703a66b-73f6-552c-8e6b-e4522ab673ec",
+        "date": "2026-11-13",
+        "amount": "453.74",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8400,
+        "bu_key": null,
+        "document_field_1": "Z423",
+        "text": "Z-Bon 423 Kasse KASSE-01",
+        "source_document": "b38c5e24-7633-57a9-9af9-4201d1efeaa8",
+        "reverses": null
+      },
+      {
+        "id": "e5d4bd3f-75c0-5d3e-93e5-d42ced402c2b",
+        "date": "2026-11-13",
+        "amount": "282.23",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8300,
+        "bu_key": null,
+        "document_field_1": "Z423",
+        "text": "Z-Bon 423 Kasse KASSE-01",
+        "source_document": "b38c5e24-7633-57a9-9af9-4201d1efeaa8",
+        "reverses": null
+      },
+      {
+        "id": "ebe8bcda-ae67-5ea2-acb9-f2f2ffac8d03",
+        "date": "2026-11-13",
+        "amount": "331.19",
+        "side": "S",
+        "account": 1360,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z423",
+        "text": "Z-Bon 423 Kasse KASSE-01",
+        "source_document": "b38c5e24-7633-57a9-9af9-4201d1efeaa8",
+        "reverses": null
+      },
+      {
+        "id": "a554aa28-76df-5385-9a39-53f2ebdd1dd7",
+        "date": "2026-11-13",
+        "amount": "88.32",
+        "side": "S",
+        "account": 1730,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z423",
+        "text": "Z-Bon 423 Kasse KASSE-01",
+        "source_document": "b38c5e24-7633-57a9-9af9-4201d1efeaa8",
+        "reverses": null
+      }
+    ],
+    "new_personal_account": null
+  },
+  {
+    "outcome": "proposal",
+    "source_document": "e80a46ef-3c32-5442-bfea-6c29a50215df",
+    "postings": [
+      {
+        "id": "b5fbbb6f-0f56-5fb2-b628-db80b601cfe1",
+        "date": "2026-11-16",
+        "amount": "817.24",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8400,
+        "bu_key": null,
+        "document_field_1": "Z424",
+        "text": "Z-Bon 424 Kasse KASSE-01",
+        "source_document": "e80a46ef-3c32-5442-bfea-6c29a50215df",
+        "reverses": null
+      },
+      {
+        "id": "182b3e33-8e24-576a-8335-fba0c0abbff9",
+        "date": "2026-11-16",
+        "amount": "180.05",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8300,
+        "bu_key": null,
+        "document_field_1": "Z424",
+        "text": "Z-Bon 424 Kasse KASSE-01",
+        "source_document": "e80a46ef-3c32-5442-bfea-6c29a50215df",
+        "reverses": null
+      },
+      {
+        "id": "bc4b2dee-2a21-546e-8fa0-022a171b0733",
+        "date": "2026-11-16",
+        "amount": "448.78",
+        "side": "S",
+        "account": 1360,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z424",
+        "text": "Z-Bon 424 Kasse KASSE-01",
+        "source_document": "e80a46ef-3c32-5442-bfea-6c29a50215df",
+        "reverses": null
+      },
+      {
+        "id": "2229dc06-b699-5227-9956-71e9ddc2de4a",
+        "date": "2026-11-16",
+        "amount": "119.67",
+        "side": "S",
+        "account": 1730,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z424",
+        "text": "Z-Bon 424 Kasse KASSE-01",
+        "source_document": "e80a46ef-3c32-5442-bfea-6c29a50215df",
+        "reverses": null
+      }
+    ],
+    "new_personal_account": null
+  },
+  {
+    "outcome": "proposal",
+    "source_document": "3a1938e6-3c6b-5319-98e9-afcfcf164904",
+    "postings": [
+      {
+        "id": "0cb7eb8d-ccea-59a4-96d1-ab6d2e677d58",
+        "date": "2026-11-17",
+        "amount": "657.86",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8400,
+        "bu_key": null,
+        "document_field_1": "Z425",
+        "text": "Z-Bon 425 Kasse KASSE-01",
+        "source_document": "3a1938e6-3c6b-5319-98e9-afcfcf164904",
+        "reverses": null
+      },
+      {
+        "id": "b1e725e9-c40a-5a9d-a487-be93c03b679c",
+        "date": "2026-11-17",
+        "amount": "144.27",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8300,
+        "bu_key": null,
+        "document_field_1": "Z425",
+        "text": "Z-Bon 425 Kasse KASSE-01",
+        "source_document": "3a1938e6-3c6b-5319-98e9-afcfcf164904",
+        "reverses": null
+      },
+      {
+        "id": "63687f44-2c86-5f5c-9881-caa1b372d997",
+        "date": "2026-11-17",
+        "amount": "360.96",
+        "side": "S",
+        "account": 1360,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z425",
+        "text": "Z-Bon 425 Kasse KASSE-01",
+        "source_document": "3a1938e6-3c6b-5319-98e9-afcfcf164904",
+        "reverses": null
+      },
+      {
+        "id": "b0b8f360-f146-5af9-8ff8-3b5e55ea4f89",
+        "date": "2026-11-17",
+        "amount": "96.26",
+        "side": "S",
+        "account": 1730,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z425",
+        "text": "Z-Bon 425 Kasse KASSE-01",
+        "source_document": "3a1938e6-3c6b-5319-98e9-afcfcf164904",
+        "reverses": null
+      }
+    ],
+    "new_personal_account": null
+  },
+  {
+    "outcome": "proposal",
+    "source_document": "3f058faa-2fb4-5cea-98b0-0fc889a0755d",
+    "postings": [
+      {
+        "id": "11bb4b3c-6fa4-58b9-acf7-843ff286c557",
+        "date": "2026-11-18",
+        "amount": "743.60",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8400,
+        "bu_key": null,
+        "document_field_1": "Z426",
+        "text": "Z-Bon 426 Kasse KASSE-01",
+        "source_document": "3f058faa-2fb4-5cea-98b0-0fc889a0755d",
+        "reverses": null
+      },
+      {
+        "id": "29114577-6b1c-545e-a671-e71d7e5c4c4e",
+        "date": "2026-11-18",
+        "amount": "281.13",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8300,
+        "bu_key": null,
+        "document_field_1": "Z426",
+        "text": "Z-Bon 426 Kasse KASSE-01",
+        "source_document": "3f058faa-2fb4-5cea-98b0-0fc889a0755d",
+        "reverses": null
+      },
+      {
+        "id": "8f220705-d17c-5a05-907a-7b319cd58eb9",
+        "date": "2026-11-18",
+        "amount": "461.13",
+        "side": "S",
+        "account": 1360,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z426",
+        "text": "Z-Bon 426 Kasse KASSE-01",
+        "source_document": "3f058faa-2fb4-5cea-98b0-0fc889a0755d",
+        "reverses": null
+      },
+      {
+        "id": "5ca85040-09f4-507a-bb79-d05349900401",
+        "date": "2026-11-18",
+        "amount": "122.97",
+        "side": "S",
+        "account": 1730,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z426",
+        "text": "Z-Bon 426 Kasse KASSE-01",
+        "source_document": "3f058faa-2fb4-5cea-98b0-0fc889a0755d",
+        "reverses": null
+      }
+    ],
+    "new_personal_account": null
+  },
+  {
+    "outcome": "proposal",
+    "source_document": "91eda527-d28a-59ad-a202-14a597b39e62",
+    "postings": [
+      {
+        "id": "a51feea6-151a-583c-9e1c-772769244f4a",
+        "date": "2026-11-19",
+        "amount": "883.82",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8400,
+        "bu_key": null,
+        "document_field_1": "Z427",
+        "text": "Z-Bon 427 Kasse KASSE-01",
+        "source_document": "91eda527-d28a-59ad-a202-14a597b39e62",
+        "reverses": null
+      },
+      {
+        "id": "eba000e7-9b94-53d0-9cf4-df23ae75aa36",
+        "date": "2026-11-19",
+        "amount": "248.87",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8300,
+        "bu_key": null,
+        "document_field_1": "Z427",
+        "text": "Z-Bon 427 Kasse KASSE-01",
+        "source_document": "91eda527-d28a-59ad-a202-14a597b39e62",
+        "reverses": null
+      },
+      {
+        "id": "f8980ef9-3d6d-57bf-a9aa-de2ddbd468fc",
+        "date": "2026-11-19",
+        "amount": "509.71",
+        "side": "S",
+        "account": 1360,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z427",
+        "text": "Z-Bon 427 Kasse KASSE-01",
+        "source_document": "91eda527-d28a-59ad-a202-14a597b39e62",
+        "reverses": null
+      },
+      {
+        "id": "83131aa9-ea1c-5529-89c1-1dc7385d815d",
+        "date": "2026-11-19",
+        "amount": "135.92",
+        "side": "S",
+        "account": 1730,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z427",
+        "text": "Z-Bon 427 Kasse KASSE-01",
+        "source_document": "91eda527-d28a-59ad-a202-14a597b39e62",
+        "reverses": null
+      }
+    ],
+    "new_personal_account": null
+  },
+  {
+    "outcome": "needs_review",
+    "source_document": "2074c8e3-46a4-5295-a2fc-bcda6592fe6d",
+    "reasons": [
+      {
+        "code": "payment_type",
+        "payment_type": "Guthabenkarte"
+      }
+    ],
+    "draft": [
+      {
+        "id": "35b01c37-efc4-5b05-9da2-2b4c349544f7",
+        "date": "2026-11-20",
+        "amount": "402.92",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8400,
+        "bu_key": null,
+        "document_field_1": "Z428",
+        "text": "Z-Bon 428 Kasse KASSE-01",
+        "source_document": "2074c8e3-46a4-5295-a2fc-bcda6592fe6d",
+        "reverses": null
+      },
+      {
+        "id": "c41fd537-6dd3-569c-b213-1494c3427614",
+        "date": "2026-11-20",
+        "amount": "140.93",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8300,
+        "bu_key": null,
+        "document_field_1": "Z428",
+        "text": "Z-Bon 428 Kasse KASSE-01",
+        "source_document": "2074c8e3-46a4-5295-a2fc-bcda6592fe6d",
+        "reverses": null
+      },
+      {
+        "id": "387304f9-e957-5b48-867d-9795d2cd6465",
+        "date": "2026-11-20",
+        "amount": "244.73",
+        "side": "S",
+        "account": 1360,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z428",
+        "text": "Z-Bon 428 Kasse KASSE-01",
+        "source_document": "2074c8e3-46a4-5295-a2fc-bcda6592fe6d",
+        "reverses": null
+      },
+      {
+        "id": "189e853e-1e50-532c-b985-81a9bbb6737e",
+        "date": "2026-11-20",
+        "amount": "65.26",
+        "side": "S",
+        "account": 1730,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z428",
+        "text": "Z-Bon 428 Kasse KASSE-01",
+        "source_document": "2074c8e3-46a4-5295-a2fc-bcda6592fe6d",
+        "reverses": null
+      }
+    ],
+    "new_personal_account": null
+  },
+  {
+    "outcome": "proposal",
+    "source_document": "63032c12-898c-5fc8-bbde-91e7135fdf73",
+    "postings": [
+      {
+        "id": "ba766fb5-ac8c-5769-a82f-6acb2e1f0374",
+        "date": "2026-11-21",
+        "amount": "332.42",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8400,
+        "bu_key": null,
+        "document_field_1": "Z429",
+        "text": "Z-Bon 429 Kasse KASSE-01",
+        "source_document": "63032c12-898c-5fc8-bbde-91e7135fdf73",
+        "reverses": null
+      },
+      {
+        "id": "1291d8cf-c3e4-5f8c-bc8b-b1b58e08bf24",
+        "date": "2026-11-21",
+        "amount": "373.31",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8300,
+        "bu_key": null,
+        "document_field_1": "Z429",
+        "text": "Z-Bon 429 Kasse KASSE-01",
+        "source_document": "63032c12-898c-5fc8-bbde-91e7135fdf73",
+        "reverses": null
+      },
+      {
+        "id": "2c87548d-dda9-51f6-aaec-9433c4dd79a8",
+        "date": "2026-11-21",
+        "amount": "500.00",
+        "side": "H",
+        "account": 1000,
+        "contra_account": 1360,
+        "bu_key": null,
+        "document_field_1": "Z429",
+        "text": "Z-Bon 429 Kasse KASSE-01",
+        "source_document": "63032c12-898c-5fc8-bbde-91e7135fdf73",
+        "reverses": null
+      },
+      {
+        "id": "8ed44046-c912-57db-b901-14ec53d66708",
+        "date": "2026-11-21",
+        "amount": "317.58",
+        "side": "S",
+        "account": 1360,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z429",
+        "text": "Z-Bon 429 Kasse KASSE-01",
+        "source_document": "63032c12-898c-5fc8-bbde-91e7135fdf73",
+        "reverses": null
+      },
+      {
+        "id": "db5e3f83-5ee0-513c-8b4f-4f309c1c77b3",
+        "date": "2026-11-21",
+        "amount": "84.69",
+        "side": "S",
+        "account": 1730,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z429",
+        "text": "Z-Bon 429 Kasse KASSE-01",
+        "source_document": "63032c12-898c-5fc8-bbde-91e7135fdf73",
+        "reverses": null
+      }
+    ],
+    "new_personal_account": null
+  },
+  {
+    "outcome": "proposal",
+    "source_document": "eb53e069-aaae-5f06-a45c-894432e8042b",
+    "postings": [
+      {
+        "id": "6c66abe8-b827-527e-9b30-53138e0dd5f0",
+        "date": "2026-11-23",
+        "amount": "831.68",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8400,
+        "bu_key": null,
+        "document_field_1": "Z430",
+        "text": "Z-Bon 430 Kasse KASSE-01",
+        "source_document": "eb53e069-aaae-5f06-a45c-894432e8042b",
+        "reverses": null
+      },
+      {
+        "id": "fd927cf6-ee7b-5b13-a722-bf7690fdb374",
+        "date": "2026-11-23",
+        "amount": "358.49",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8300,
+        "bu_key": null,
+        "document_field_1": "Z430",
+        "text": "Z-Bon 430 Kasse KASSE-01",
+        "source_document": "eb53e069-aaae-5f06-a45c-894432e8042b",
+        "reverses": null
+      },
+      {
+        "id": "158359ce-52a9-56c7-a62e-b66615611aba",
+        "date": "2026-11-23",
+        "amount": "535.58",
+        "side": "S",
+        "account": 1360,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z430",
+        "text": "Z-Bon 430 Kasse KASSE-01",
+        "source_document": "eb53e069-aaae-5f06-a45c-894432e8042b",
+        "reverses": null
+      },
+      {
+        "id": "57fe4432-125c-500d-95af-10cf89a83342",
+        "date": "2026-11-23",
+        "amount": "142.82",
+        "side": "S",
+        "account": 1730,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z430",
+        "text": "Z-Bon 430 Kasse KASSE-01",
+        "source_document": "eb53e069-aaae-5f06-a45c-894432e8042b",
+        "reverses": null
+      }
+    ],
+    "new_personal_account": null
+  },
+  {
+    "outcome": "proposal",
+    "source_document": "03be6eb1-5502-5657-af69-1f4af0430ebd",
+    "postings": [
+      {
+        "id": "8416b940-4680-5810-b61b-db121ea468c4",
+        "date": "2026-11-24",
+        "amount": "864.30",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8400,
+        "bu_key": null,
+        "document_field_1": "Z431",
+        "text": "Z-Bon 431 Kasse KASSE-01",
+        "source_document": "03be6eb1-5502-5657-af69-1f4af0430ebd",
+        "reverses": null
+      },
+      {
+        "id": "3505d2d1-a366-5717-8c1f-c8cee938242f",
+        "date": "2026-11-24",
+        "amount": "136.15",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8300,
+        "bu_key": null,
+        "document_field_1": "Z431",
+        "text": "Z-Bon 431 Kasse KASSE-01",
+        "source_document": "03be6eb1-5502-5657-af69-1f4af0430ebd",
+        "reverses": null
+      },
+      {
+        "id": "8a07f81c-09bb-5a82-aae4-d63f39c0c498",
+        "date": "2026-11-24",
+        "amount": "450.20",
+        "side": "S",
+        "account": 1360,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z431",
+        "text": "Z-Bon 431 Kasse KASSE-01",
+        "source_document": "03be6eb1-5502-5657-af69-1f4af0430ebd",
+        "reverses": null
+      },
+      {
+        "id": "62c0995b-491d-5bcc-a18f-c3c9018c9c18",
+        "date": "2026-11-24",
+        "amount": "120.05",
+        "side": "S",
+        "account": 1730,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z431",
+        "text": "Z-Bon 431 Kasse KASSE-01",
+        "source_document": "03be6eb1-5502-5657-af69-1f4af0430ebd",
+        "reverses": null
+      }
+    ],
+    "new_personal_account": null
+  },
+  {
+    "outcome": "proposal",
+    "source_document": "013cb885-ca33-54f0-9dbe-70478d0799f6",
+    "postings": [
+      {
+        "id": "7afb9b2f-50e7-5f81-bf73-79f1140df6fa",
+        "date": "2026-11-25",
+        "amount": "277.72",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8400,
+        "bu_key": null,
+        "document_field_1": "Z432",
+        "text": "Z-Bon 432 Kasse KASSE-01",
+        "source_document": "013cb885-ca33-54f0-9dbe-70478d0799f6",
+        "reverses": null
+      },
+      {
+        "id": "97dddd9a-dbf2-536b-b8e9-cfe2ca383698",
+        "date": "2026-11-25",
+        "amount": "368.05",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8300,
+        "bu_key": null,
+        "document_field_1": "Z432",
+        "text": "Z-Bon 432 Kasse KASSE-01",
+        "source_document": "013cb885-ca33-54f0-9dbe-70478d0799f6",
+        "reverses": null
+      },
+      {
+        "id": "bb32c9d7-806c-5e82-b792-be2f27447e0b",
+        "date": "2026-11-25",
+        "amount": "290.60",
+        "side": "S",
+        "account": 1360,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z432",
+        "text": "Z-Bon 432 Kasse KASSE-01",
+        "source_document": "013cb885-ca33-54f0-9dbe-70478d0799f6",
+        "reverses": null
+      },
+      {
+        "id": "d842da6a-eea3-5b1f-bac1-210639f2a8a3",
+        "date": "2026-11-25",
+        "amount": "77.49",
+        "side": "S",
+        "account": 1730,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z432",
+        "text": "Z-Bon 432 Kasse KASSE-01",
+        "source_document": "013cb885-ca33-54f0-9dbe-70478d0799f6",
+        "reverses": null
+      }
+    ],
+    "new_personal_account": null
+  },
+  {
+    "outcome": "proposal",
+    "source_document": "8fe0742d-309d-5623-8426-59dfb7857db9",
+    "postings": [
+      {
+        "id": "59079391-2faa-579a-b3d8-ead351fd3ed4",
+        "date": "2026-11-26",
+        "amount": "583.86",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8400,
+        "bu_key": null,
+        "document_field_1": "Z433",
+        "text": "Z-Bon 433 Kasse KASSE-01",
+        "source_document": "8fe0742d-309d-5623-8426-59dfb7857db9",
+        "reverses": null
+      },
+      {
+        "id": "7607f007-0f71-5bd1-9ff4-fbbad682e137",
+        "date": "2026-11-26",
+        "amount": "121.07",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8300,
+        "bu_key": null,
+        "document_field_1": "Z433",
+        "text": "Z-Bon 433 Kasse KASSE-01",
+        "source_document": "8fe0742d-309d-5623-8426-59dfb7857db9",
+        "reverses": null
+      },
+      {
+        "id": "8753294d-5047-5e2e-b8dd-4b3100d958da",
+        "date": "2026-11-26",
+        "amount": "317.22",
+        "side": "S",
+        "account": 1360,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z433",
+        "text": "Z-Bon 433 Kasse KASSE-01",
+        "source_document": "8fe0742d-309d-5623-8426-59dfb7857db9",
+        "reverses": null
+      },
+      {
+        "id": "5f2c4395-3087-5a80-8f74-5eb38b34c278",
+        "date": "2026-11-26",
+        "amount": "84.59",
+        "side": "S",
+        "account": 1730,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z433",
+        "text": "Z-Bon 433 Kasse KASSE-01",
+        "source_document": "8fe0742d-309d-5623-8426-59dfb7857db9",
+        "reverses": null
+      }
+    ],
+    "new_personal_account": null
+  },
+  {
+    "outcome": "proposal",
+    "source_document": "74f4ef85-7d91-5f1a-ad45-b9afa0208af6",
+    "postings": [
+      {
+        "id": "4f8037e4-57bd-5e8e-adc6-ca7f39188c1e",
+        "date": "2026-11-27",
+        "amount": "287.60",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8400,
+        "bu_key": null,
+        "document_field_1": "Z434",
+        "text": "Z-Bon 434 Kasse KASSE-01",
+        "source_document": "74f4ef85-7d91-5f1a-ad45-b9afa0208af6",
+        "reverses": null
+      },
+      {
+        "id": "38ba3313-c240-5fcc-b75e-33dd1aaf5311",
+        "date": "2026-11-27",
+        "amount": "82.57",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8300,
+        "bu_key": null,
+        "document_field_1": "Z434",
+        "text": "Z-Bon 434 Kasse KASSE-01",
+        "source_document": "74f4ef85-7d91-5f1a-ad45-b9afa0208af6",
+        "reverses": null
+      },
+      {
+        "id": "3863e060-7862-5c71-a9c4-415534887b5d",
+        "date": "2026-11-27",
+        "amount": "166.58",
+        "side": "S",
+        "account": 1360,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z434",
+        "text": "Z-Bon 434 Kasse KASSE-01",
+        "source_document": "74f4ef85-7d91-5f1a-ad45-b9afa0208af6",
+        "reverses": null
+      },
+      {
+        "id": "e9903da8-f014-5e9d-8c1a-ecc49fd50fa9",
+        "date": "2026-11-27",
+        "amount": "44.42",
+        "side": "S",
+        "account": 1730,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z434",
+        "text": "Z-Bon 434 Kasse KASSE-01",
+        "source_document": "74f4ef85-7d91-5f1a-ad45-b9afa0208af6",
+        "reverses": null
+      }
+    ],
+    "new_personal_account": null
+  },
+  {
+    "outcome": "proposal",
+    "source_document": "e53ea95f-36fd-5431-ba33-ab9b50c447e4",
+    "postings": [
+      {
+        "id": "812a7eda-15d8-5d1b-ae76-e460987ddf64",
+        "date": "2026-11-28",
+        "amount": "678.06",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8400,
+        "bu_key": null,
+        "document_field_1": "Z435",
+        "text": "Z-Bon 435 Kasse KASSE-01",
+        "source_document": "e53ea95f-36fd-5431-ba33-ab9b50c447e4",
+        "reverses": null
+      },
+      {
+        "id": "71341183-1f59-566a-aa7b-4b5d4b825fad",
+        "date": "2026-11-28",
+        "amount": "235.91",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8300,
+        "bu_key": null,
+        "document_field_1": "Z435",
+        "text": "Z-Bon 435 Kasse KASSE-01",
+        "source_document": "e53ea95f-36fd-5431-ba33-ab9b50c447e4",
+        "reverses": null
+      },
+      {
+        "id": "fdd7b554-d566-50fa-b1fa-4b5a8da335a6",
+        "date": "2026-11-28",
+        "amount": "500.00",
+        "side": "H",
+        "account": 1000,
+        "contra_account": 1360,
+        "bu_key": null,
+        "document_field_1": "Z435",
+        "text": "Z-Bon 435 Kasse KASSE-01",
+        "source_document": "e53ea95f-36fd-5431-ba33-ab9b50c447e4",
+        "reverses": null
+      },
+      {
+        "id": "0be25638-d587-54dd-a8f8-faa5822d44ee",
+        "date": "2026-11-28",
+        "amount": "411.29",
+        "side": "S",
+        "account": 1360,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z435",
+        "text": "Z-Bon 435 Kasse KASSE-01",
+        "source_document": "e53ea95f-36fd-5431-ba33-ab9b50c447e4",
+        "reverses": null
+      },
+      {
+        "id": "b889498e-73c9-57e6-a926-8c96008a5f18",
+        "date": "2026-11-28",
+        "amount": "109.68",
+        "side": "S",
+        "account": 1730,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z435",
+        "text": "Z-Bon 435 Kasse KASSE-01",
+        "source_document": "e53ea95f-36fd-5431-ba33-ab9b50c447e4",
+        "reverses": null
+      }
+    ],
+    "new_personal_account": null
+  },
+  {
+    "outcome": "proposal",
+    "source_document": "68cf1db9-e47e-5794-a810-be134aa82f22",
+    "postings": [
+      {
+        "id": "a738e6dc-c8f4-5d85-a2b1-7d66a15387f2",
+        "date": "2026-11-30",
+        "amount": "662.20",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8400,
+        "bu_key": null,
+        "document_field_1": "Z436",
+        "text": "Z-Bon 436 Kasse KASSE-01",
+        "source_document": "68cf1db9-e47e-5794-a810-be134aa82f22",
+        "reverses": null
+      },
+      {
+        "id": "a6b66c58-a804-51fc-b7ea-f77752226957",
+        "date": "2026-11-30",
+        "amount": "183.01",
+        "side": "S",
+        "account": 1000,
+        "contra_account": 8300,
+        "bu_key": null,
+        "document_field_1": "Z436",
+        "text": "Z-Bon 436 Kasse KASSE-01",
+        "source_document": "68cf1db9-e47e-5794-a810-be134aa82f22",
+        "reverses": null
+      },
+      {
+        "id": "3f67dde1-7621-5bd8-a5b1-f229f77ed066",
+        "date": "2026-11-30",
+        "amount": "380.34",
+        "side": "S",
+        "account": 1360,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z436",
+        "text": "Z-Bon 436 Kasse KASSE-01",
+        "source_document": "68cf1db9-e47e-5794-a810-be134aa82f22",
+        "reverses": null
+      },
+      {
+        "id": "0993bb22-d273-5860-9513-7f051388a165",
+        "date": "2026-11-30",
+        "amount": "101.43",
+        "side": "S",
+        "account": 1730,
+        "contra_account": 1000,
+        "bu_key": null,
+        "document_field_1": "Z436",
+        "text": "Z-Bon 436 Kasse KASSE-01",
+        "source_document": "68cf1db9-e47e-5794-a810-be134aa82f22",
+        "reverses": null
+      }
+    ],
+    "new_personal_account": null
+  }
+]

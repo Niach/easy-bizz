@@ -1,0 +1,27 @@
+[package]
+name = "accounting"
+description = "The easy-bizz accounting eApp: SKR03 chart and BU tax keys, postings and Buchungsstapel with period lock (GoBD), Debitoren/Kreditoren, posting proposals from e-invoices and POS closings, the monthly close checklist."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["std", "serde"] }
+einvoice = { path = "../einvoice" }
+intake = { path = "../intake", optional = true }
+rust_decimal = { version = "1.43.0", default-features = false, features = ["std", "serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10.9"
+thiserror = "2.0.21"
+uuid = { version = "1.29.3", features = ["serde", "v5"] }
+vault = { path = "../vault", optional = true }
+
+[features]
+# The posting hand-off behind intake (`handoff`).
+intake = ["dep:intake", "dep:vault"]
+
+[lints]
+workspace = true

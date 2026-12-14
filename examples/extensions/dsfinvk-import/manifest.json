@@ -1,0 +1,12 @@
+{
+  "$schema": "https://github.com/Niach/easy-bizz/schema/intake/extension/v1",
+  "id": "example.intake.dsfinvk",
+  "name": "DSFinV-K export (hot folder)",
+  "version": "0.1.0",
+  "description": "Imports the DSFinV-K 2.3/3.0 export ZIPs a German POS writes into a folder: one Z-Bon per daily closing (with its CashClosing for accounting) and one Kassenbeleg per receipt with its TSE data.",
+  "produces": ["z_bon", "kassenbeleg"],
+  "trigger": { "kind": "schedule", "every_minutes": 60 },
+  "files": true,
+  "folders": [{ "id": "exports", "label": "Folder your POS writes its DSFinV-K exports (ZIP) to" }],
+  "sandbox": { "runtime": "rhai", "entry": "main.rhai" }
+}

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://github.com/Niach/easy-bizz/schema/intake/extension/v1",
+  "id": "easybizz.intake.imap",
+  "name": "E-Mail-Postfach (IMAP)",
+  "version": "0.1.0",
+  "description": "Holt Rechnungen (XML und PDF) aus den Anhängen eines E-Mail-Postfachs. Liest nur: im Postfach wird nichts verändert oder gelöscht.",
+  "produces": ["eingangsrechnung"],
+  "trigger": { "kind": "schedule", "every_minutes": 30 },
+  "credentials": [
+    { "id": "username", "label": "Benutzername (meist die E-Mail-Adresse)", "kind": "username" },
+    { "id": "password", "label": "Passwort (bei vielen Anbietern ein App-Passwort)", "kind": "password" }
+  ],
+  "mailboxes": [{ "id": "invoices", "label": "Postfach, in dem Rechnungen ankommen" }],
+  "sandbox": { "runtime": "rhai", "entry": "main.rhai" }
+}

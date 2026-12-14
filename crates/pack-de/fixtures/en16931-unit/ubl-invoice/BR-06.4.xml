@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<Invoice xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2">
+			<cac:AccountingSupplierParty>
+				<cac:Party>
+					<!--
+				<cac:PartyLegalEntity>
+					<cbc:RegistrationName>The Sellercompany ASA</cbc:RegistrationName>
+				</cac:PartyLegalEntity>
+				-->
+				</cac:Party>
+			</cac:AccountingSupplierParty>
+		</Invoice>

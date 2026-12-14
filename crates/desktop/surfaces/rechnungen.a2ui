@@ -1,0 +1,13 @@
+$/busy = false
+$/state = ""
+$/rows = []
+title = Heading(text="Rechnungen", level="h2")
+import = Button(label="Importieren", icon="ui-download", disabled=$/busy, on={press: Event("importieren")})
+head = Stack(direction="horizontal", justify="between", align="center", style={minHeight: 40}, children=[title, import])
+badge = Badge(text=$check, variant=$variant)
+check = Box(style={display: "flex", alignItems: "center", height: 24}, children=[badge])
+list = Table(columns=[{key: "party", label: "Von", width: 240, truncate: true}, {key: "number", label: "Nummer", truncate: true}, {key: "date", label: "Datum", type: "date", width: 130, sortable: true}, {key: "due", label: "Fällig", type: "date", width: 130, sortable: true}, {key: "total", label: "Betrag", type: "currency", currency: "EUR", align: "end", width: 140}, {key: "check", label: "Prüfung", type: "slot", slot: "check", width: 150}], rows=$/rows, rowKey="id", slots={check: check})
+list_card = Card(padded=false, children=[list], visible=eq(a=$/state, b="liste"))
+empty = EmptyState(icon="ui-file", title="Noch keine Rechnungen", description="Dateien hierher ziehen oder importieren: XRechnung, ZUGFeRD oder PDF.")
+empty_card = Card(children=[empty], visible=eq(a=$/state, b="leer"))
+root = Stack(gap="xl", children=[head, list_card, empty_card])

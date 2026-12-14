@@ -1,0 +1,34 @@
+{
+  "id": "example.intake.mail",
+  "name": "Example mailbox",
+  "version": "0.1.0",
+  "produces": [
+    "eingangsrechnung"
+  ],
+  "trigger": {
+    "kind": "schedule",
+    "every_minutes": 60
+  },
+  "credentials": [
+    {
+      "id": "username",
+      "label": "User name",
+      "kind": "username"
+    },
+    {
+      "id": "password",
+      "label": "App password",
+      "kind": "password"
+    }
+  ],
+  "mailboxes": [
+    {
+      "id": "invoices",
+      "label": "Invoice mailbox",
+      "origin": "imaps://imap.provider.example"
+    }
+  ],
+  "sandbox": {
+    "entry": "main.rhai"
+  }
+}

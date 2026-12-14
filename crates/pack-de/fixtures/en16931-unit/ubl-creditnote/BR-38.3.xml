@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<CreditNote xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns="urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2">
+            
+            <cac:AllowanceCharge>
+                <cbc:ChargeIndicator>true</cbc:ChargeIndicator>
+                <!-- <cbc:AllowanceChargeReason>Freight</cbc:AllowanceChargeReason> -->
+                <!-- <cbc:AllowanceChargeReasonCode>94</cbc:AllowanceChargeReasonCode> -->           
+            </cac:AllowanceCharge>
+            
+        </CreditNote>

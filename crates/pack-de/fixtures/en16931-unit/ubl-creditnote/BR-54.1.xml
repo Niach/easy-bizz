@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<CreditNote xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns="urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2">
+			<cac:CreditNoteLine>
+				<cac:Item>
+					<cac:AdditionalItemProperty>
+						<cbc:Name>Color</cbc:Name>
+						<cbc:Value>Black</cbc:Value>
+					</cac:AdditionalItemProperty>
+				</cac:Item>
+			</cac:CreditNoteLine>
+		</CreditNote>

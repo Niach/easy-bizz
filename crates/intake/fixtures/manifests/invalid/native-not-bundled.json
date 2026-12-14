@@ -1,0 +1,8 @@
+{
+  "id": "example.intake.native",
+  "name": "Native from the store",
+  "version": "0.1.0",
+  "produces": ["kassenbeleg"],
+  "trigger": { "kind": "manual" },
+  "sandbox": { "runtime": "native" }
+}

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Parity harness only: accepts any content under the root element, so that the
+     KoSIT validator runs the CEN rules on the CEN rule unit test fragments. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" targetNamespace="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100" elementFormDefault="qualified">
+  <xs:element name="CrossIndustryInvoice">
+    <xs:complexType mixed="true">
+      <xs:sequence>
+        <xs:any processContents="skip" namespace="##any" minOccurs="0" maxOccurs="unbounded"/>
+      </xs:sequence>
+      <xs:anyAttribute processContents="skip" namespace="##any"/>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>

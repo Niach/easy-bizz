@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Placeholder: a paper invoice on the theme's teal (theme.json: primary,
+       background, accent). The real logo is still to be decided. -->
+  <rect x="16" y="16" width="224" height="224" rx="48" fill="#0d5c58"/>
+  <path d="M76 56h74l34 34v102a8 8 0 0 1-8 8H76a8 8 0 0 1-8-8V64a8 8 0 0 1 8-8z" fill="#f5f4ef"/>
+  <path d="M150 56l34 34h-26a8 8 0 0 1-8-8z" fill="#b9d6d2"/>
+  <path d="M90 102h38M90 124h26" stroke="#8fb3af" stroke-width="10" stroke-linecap="round" fill="none"/>
+  <path d="M94 158l20 20 42-44" stroke="#0d5c58" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</svg>

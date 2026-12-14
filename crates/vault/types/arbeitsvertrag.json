@@ -1,0 +1,67 @@
+{
+  "$schema": "../schema/doctype.schema.json",
+  "id": "arbeitsvertrag",
+  "label": {
+    "de": "Arbeitsvertrag",
+    "en": "Employment contract"
+  },
+  "owner": {
+    "kind": "person",
+    "role": "employee"
+  },
+  "fields": [
+    {
+      "name": "start_date",
+      "type": "date",
+      "label": {
+        "de": "Beginn",
+        "en": "Start"
+      },
+      "required": true
+    },
+    {
+      "name": "end_date",
+      "type": "date",
+      "label": {
+        "de": "Ende",
+        "en": "End"
+      }
+    },
+    {
+      "name": "position",
+      "type": "string",
+      "label": {
+        "de": "Tätigkeit",
+        "en": "Position"
+      }
+    }
+  ],
+  "date_field": "start_date",
+  "retention": {
+    "DE": {
+      "category": "handelsbrief",
+      "years": 6,
+      "basis": "§ 147 Abs. 1 Nr. 2, 3, Abs. 3 AO; § 257 HGB (6 Jahre)",
+      "anchor_field": "end_date",
+      "gdpr": true
+    }
+  },
+  "visible_to": [
+    "owner"
+  ],
+  "booking": "none",
+  "recognition": {
+    "media_types": [
+      "application/pdf"
+    ],
+    "keywords": [
+      "Arbeitsvertrag",
+      "Arbeitnehmer",
+      "Arbeitgeber"
+    ],
+    "filename": [
+      "arbeitsvertrag",
+      "vertrag"
+    ]
+  }
+}

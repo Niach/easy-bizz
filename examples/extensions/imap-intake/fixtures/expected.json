@@ -1,0 +1,8 @@
+{
+  "puts": 4,
+  "filed": 2,
+  "inbox": 1,
+  "rejected": 1,
+  "postings": 2,
+  "logs_contain": ["plaene.pdf", "rechnung.pdf aus", "report.xml aus"]
+}

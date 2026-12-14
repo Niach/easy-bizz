@@ -1,0 +1,31 @@
+# Rule layer of the Factur-X 1.10.0 / ZUGFeRD 2.6.0 profile BASIC: the official
+# compiled Schematron with its code lists (`document()`). The identifiers of the
+# scenario are those the profile's own code list allows for BT-24: `factur-x.eu:1p0`
+# and `zugferd.de:2p0` (ZUGFeRD 2.0). A failed assert without a flag is fatal, as
+# the KoSIT validator reads it.
+#
+# An einvoice-validator bundle manifest (format 2) without a `schema` key: the
+# profile's XML schema belongs to the format layer of einvoice-validate. Paths are
+# relative to artefacts/factur-x-1.10.0/basic/.
+
+format = 2
+name = "factur-x-basic"
+title = "Factur-X BASIC"
+version = "1.10.0"
+
+[[stylesheet]]
+name = "FACTUR-X_BASIC"
+path = "xsl/FACTUR-X_BASIC.xslt"
+sha256 = "966c5c4adfd94586d49503f9675b0b835729ee26d9a182daa9ccb570024a7c8f"
+version = "1.10.0"
+unflagged-assert = "fatal"
+
+[[resource]]
+path = "xsl/FACTUR-X_BASIC_codedb.xml"
+sha256 = "3ccec3d440cd5ccb8727d62895ba3ce2c5e6ec9a7ae5aab7e98a927bb877091c"
+
+[[scenario]]
+name = "Factur-X BASIC"
+namespaces = "rsm=urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100 ram=urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"
+match = "exists(/rsm:CrossIndustryInvoice[rsm:ExchangedDocumentContext/ram:GuidelineSpecifiedDocumentContextParameter/ram:ID/text() = 'urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:basic' or rsm:ExchangedDocumentContext/ram:GuidelineSpecifiedDocumentContextParameter/ram:ID/text() = 'urn:cen.eu:en16931:2017#compliant#urn:zugferd.de:2p0:basic'])"
+stylesheets = "FACTUR-X_BASIC"

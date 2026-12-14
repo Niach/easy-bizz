@@ -1,0 +1,11 @@
+{
+  "$schema": "../../../schema/extension.schema.json",
+  "id": "example.intake.statements",
+  "name": "Example statement files",
+  "version": "0.1.0",
+  "description": "A fictional file import of bank statements a person picks.",
+  "produces": ["kontoauszug"],
+  "trigger": { "kind": "manual" },
+  "files": true,
+  "sandbox": { "entry": "main.rhai" }
+}

@@ -1,0 +1,10 @@
+{
+  "id": "example.intake.folder",
+  "name": "Folder twice",
+  "version": "0.1.0",
+  "produces": ["z_bon"],
+  "trigger": { "kind": "manual" },
+  "files": true,
+  "folders": [{ "id": "exports", "label": "A" }, { "id": "exports", "label": "B" }],
+  "sandbox": { "entry": "main.rhai" }
+}

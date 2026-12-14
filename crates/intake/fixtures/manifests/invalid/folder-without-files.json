@@ -1,0 +1,9 @@
+{
+  "id": "example.intake.folder",
+  "name": "Folder without files",
+  "version": "0.1.0",
+  "produces": ["z_bon"],
+  "trigger": { "kind": "manual" },
+  "folders": [{ "id": "exports", "label": "Export folder" }],
+  "sandbox": { "entry": "main.rhai" }
+}

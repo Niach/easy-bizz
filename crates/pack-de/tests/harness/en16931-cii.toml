@@ -1,0 +1,20 @@
+# Parity harness only (never shipped as a profile): the CEN EN 16931 rules alone
+# for CII, as tests/harness/kosit/scenarios-en16931.xml runs them in the KoSIT
+# validator. See en16931-ubl.toml.
+format = 2
+name = "en16931-cii-harness"
+title = "EN 16931 CII (parity harness)"
+version = "1.3.16"
+
+[[stylesheet]]
+name = "EN16931-CII"
+path = "xsl/EN16931-CII-validation.xsl"
+sha256 = "0911e927f13f9ae2cdc7f973643f27bf0ad3c5da02483c04a5b8a47eb4822199"
+version = "1.3.16"
+unflagged-assert = "fatal"
+
+[[scenario]]
+name = "EN16931 harness (CII)"
+namespaces = "rsm=urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"
+match = "exists(/rsm:CrossIndustryInvoice)"
+stylesheets = "EN16931-CII"

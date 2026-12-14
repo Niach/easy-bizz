@@ -1,0 +1,74 @@
+{
+  "$schema": "../schema/doctype.schema.json",
+  "id": "lohnjournal",
+  "label": {
+    "de": "Lohnjournal",
+    "en": "Payroll journal"
+  },
+  "owner": {
+    "kind": "business"
+  },
+  "fields": [
+    {
+      "name": "period",
+      "type": "string",
+      "label": {
+        "de": "Abrechnungsmonat (JJJJ-MM)",
+        "en": "Pay period (YYYY-MM)"
+      },
+      "required": true
+    },
+    {
+      "name": "period_end",
+      "type": "date",
+      "label": {
+        "de": "Monatsende",
+        "en": "End of period"
+      },
+      "required": true
+    },
+    {
+      "name": "gross_total",
+      "type": "money",
+      "label": {
+        "de": "Brutto gesamt",
+        "en": "Gross total"
+      }
+    },
+    {
+      "name": "employer_cost",
+      "type": "money",
+      "label": {
+        "de": "Arbeitgeberkosten",
+        "en": "Employer cost"
+      }
+    }
+  ],
+  "date_field": "period_end",
+  "retention": {
+    "DE": {
+      "category": "buch",
+      "years": 10,
+      "basis": "§ 147 Abs. 1 Nr. 1, Abs. 3 AO; § 257 HGB (10 Jahre)"
+    }
+  },
+  "visible_to": [
+    "owner",
+    "steuerberater"
+  ],
+  "booking": "payroll_journal",
+  "recognition": {
+    "media_types": [
+      "application/pdf",
+      "text/csv"
+    ],
+    "keywords": [
+      "Lohnjournal",
+      "Buchungsliste"
+    ],
+    "filename": [
+      "lohnjournal",
+      "journal"
+    ]
+  }
+}

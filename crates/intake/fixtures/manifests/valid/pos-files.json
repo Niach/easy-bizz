@@ -1,0 +1,12 @@
+{
+  "$schema": "../../../schema/extension.schema.json",
+  "id": "example.intake.pos-files",
+  "name": "Example POS export files",
+  "version": "0.1.0",
+  "description": "A fictional POS export picked up from a hot folder.",
+  "produces": ["z_bon", "kassenbeleg"],
+  "trigger": { "kind": "schedule", "every_minutes": 15 },
+  "files": true,
+  "folders": [{ "id": "exports", "label": "Export folder" }],
+  "sandbox": { "runtime": "rhai", "entry": "main.rhai" }
+}

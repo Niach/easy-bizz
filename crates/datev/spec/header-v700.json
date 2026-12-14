@@ -1,0 +1,222 @@
+{
+  "header_version": 700,
+  "sources": [
+    {
+      "title": "DATEV-Format, Formatbeschreibung › Header (developer portal)",
+      "url": "https://developer.datev.de/datev/platform/en/schnittstellenvorgaben/dtvf"
+    },
+    {
+      "title": "the same page as served by the portal's content API",
+      "url": "https://developer.datev.de/mediator/strapi/file-formats/edabeecu20kg6dhcbgxyews5"
+    }
+  ],
+  "retrieved": "2026-12-07",
+  "examples": [
+    "\"EXTF\";700;21;\"Buchungsstapel\";13;20240130140440439;;\"RE\";\"\";\"\";29098;55003;20240101;4;20240101;20240831;\"Buchungsstapel\";\"WD\";1;0;0;\"EUR\";;\"\";;;\"03\";;;\"\";\"\"",
+    "\"EXTF\";700;16;\"Debitoren/Kreditoren\";5;20240130140659583;;\"RE\";\"\";\"\";29098;55003;20240101;4;;;\"\";\"\";;;;\"\";;\"\";;;\"03\";;;\"\";\"\""
+  ],
+  "notes": [
+    "Fields 15 to 22 describe a batch of postings. Master data leaves them empty.",
+    "Field 19: 1 bookkeeping, 2 annual accounts. Field 20: 0 no special purpose, 30 tax law, 40 costing, 50 commercial law, 64 IFRS. Field 21: 0 open, 1 locked; empty counts as locked.",
+    "Files in circulation do not always leave the reserved fields empty, so the validator only warns about them."
+  ],
+  "fields": [
+    {
+      "number": 1,
+      "name": "Kennzeichen",
+      "quoted": true,
+      "pattern": "^(EXTF|DTVF)$"
+    },
+    {
+      "number": 2,
+      "name": "Versionsnummer",
+      "quoted": false,
+      "pattern": "^700$"
+    },
+    {
+      "number": 3,
+      "name": "Formatkategorie",
+      "quoted": false,
+      "pattern": "^(16|2[01]|4[68]|65)$"
+    },
+    {
+      "number": 4,
+      "name": "Formatname",
+      "quoted": true,
+      "pattern": "^(Debitoren/Kreditoren|Kontenbeschriftungen|Buchungsstapel|Zahlungsbedingungen|Diverse Adressen|Wiederkehrende Buchungen)$"
+    },
+    {
+      "number": 5,
+      "name": "Formatversion",
+      "quoted": false,
+      "pattern": "^([2-5]|13)$",
+      "note": "3 for Kontenbeschriftungen, 5 for Debitoren/Kreditoren, 13 for Buchungsstapel."
+    },
+    {
+      "number": 6,
+      "name": "Erzeugt am",
+      "quoted": false,
+      "pattern": "^20[0-9]{2}(0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])([01][0-9]|2[0-3])[0-5][0-9][0-5][0-9]{4}$"
+    },
+    {
+      "number": 7,
+      "name": "Importiert",
+      "quoted": false,
+      "pattern": "^$",
+      "reserved": true
+    },
+    {
+      "number": 8,
+      "name": "Herkunft",
+      "quoted": true,
+      "pattern": "^[0-9A-Za-z_]{0,2}$"
+    },
+    {
+      "number": 9,
+      "name": "Exportiert von",
+      "quoted": true,
+      "pattern": "^.{0,25}$",
+      "note": "Spaces are accepted."
+    },
+    {
+      "number": 10,
+      "name": "Importiert von",
+      "quoted": true,
+      "pattern": "^.{0,25}$",
+      "note": "Spaces are accepted."
+    },
+    {
+      "number": 11,
+      "name": "Beraternummer",
+      "quoted": false,
+      "pattern": "^[0-9]{4,7}$"
+    },
+    {
+      "number": 12,
+      "name": "Mandantennummer",
+      "quoted": false,
+      "pattern": "^[0-9]{1,5}$"
+    },
+    {
+      "number": 13,
+      "name": "WJ-Beginn",
+      "quoted": false,
+      "pattern": "^20[0-9]{2}(0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])$"
+    },
+    {
+      "number": 14,
+      "name": "Sachkontenlänge",
+      "quoted": false,
+      "pattern": "^[4-8]$"
+    },
+    {
+      "number": 15,
+      "name": "Datum von",
+      "quoted": false,
+      "pattern": "^20[0-9]{2}(0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])$"
+    },
+    {
+      "number": 16,
+      "name": "Datum bis",
+      "quoted": false,
+      "pattern": "^20[0-9]{2}(0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])$"
+    },
+    {
+      "number": 17,
+      "name": "Bezeichnung",
+      "quoted": true,
+      "pattern": "^[0-9A-Za-z_./ -]{0,30}$",
+      "note": "A hyphen is accepted too."
+    },
+    {
+      "number": 18,
+      "name": "Diktatkürzel",
+      "quoted": true,
+      "pattern": "^([A-Z]{2}([A-Z]{2})?)?$"
+    },
+    {
+      "number": 19,
+      "name": "Buchungstyp",
+      "quoted": false,
+      "pattern": "^[12]$"
+    },
+    {
+      "number": 20,
+      "name": "Rechnungslegungszweck",
+      "quoted": false,
+      "pattern": "^(0|[345]0|64)$"
+    },
+    {
+      "number": 21,
+      "name": "Festschreibung",
+      "quoted": false,
+      "pattern": "^[01]$"
+    },
+    {
+      "number": 22,
+      "name": "WKZ",
+      "quoted": true,
+      "pattern": "^[A-Z]{3}$"
+    },
+    {
+      "number": 23,
+      "name": "Reserviert",
+      "quoted": false,
+      "pattern": "^$",
+      "reserved": true
+    },
+    {
+      "number": 24,
+      "name": "Derivatskennzeichen",
+      "quoted": true,
+      "pattern": "^$",
+      "reserved": true
+    },
+    {
+      "number": 25,
+      "name": "Reserviert",
+      "quoted": false,
+      "pattern": "^$",
+      "reserved": true
+    },
+    {
+      "number": 26,
+      "name": "Reserviert",
+      "quoted": false,
+      "pattern": "^$",
+      "reserved": true
+    },
+    {
+      "number": 27,
+      "name": "Sachkontenrahmen",
+      "quoted": true,
+      "pattern": "^([0-9]{2}([0-9]{2})?)?$"
+    },
+    {
+      "number": 28,
+      "name": "ID der Branchenlösung",
+      "quoted": false,
+      "pattern": "^[0-9]{0,4}$"
+    },
+    {
+      "number": 29,
+      "name": "Reserviert",
+      "quoted": false,
+      "pattern": "^$",
+      "reserved": true
+    },
+    {
+      "number": 30,
+      "name": "Reserviert",
+      "quoted": true,
+      "pattern": "^$",
+      "reserved": true
+    },
+    {
+      "number": 31,
+      "name": "Anwendungsinformation",
+      "quoted": true,
+      "pattern": "^.{0,16}$"
+    }
+  ]
+}

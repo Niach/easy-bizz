@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<Invoice xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2">
+			<cbc:DocumentCurrencyCode>NOK</cbc:DocumentCurrencyCode>
+			<cac:TaxTotal>
+				<cbc:TaxAmount currencyID="NOK">250</cbc:TaxAmount>
+			</cac:TaxTotal>
+			
+			<cac:LegalMonetaryTotal>
+				<cbc:TaxExclusiveAmount currencyID="NOK">1000.00</cbc:TaxExclusiveAmount>
+				<cbc:TaxInclusiveAmount currencyID="NOK">1250.01</cbc:TaxInclusiveAmount>
+			</cac:LegalMonetaryTotal>
+		</Invoice>

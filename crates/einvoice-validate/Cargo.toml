@@ -1,0 +1,24 @@
+[package]
+name = "einvoice-validate"
+description = "Two-layer e-invoice validation for easy-bizz: format (well-formed XML, CII/UBL syntax, XML schema) apart from business rules (official Schematron artefacts of a country pack), at parity with the KoSIT validator."
+version.workspace = true
+edition.workspace = true
+# einvoice-validator 0.4 needs Rust 1.99.
+rust-version = "1.99"
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+# The pure-Rust XSLT 2 / XPath 2 engine that runs the official compiled Schematron
+# (MIT). Pinned exactly: the parity golden files are only valid for this engine.
+# No default features: the rule sets come from the country packs, not the crate.
+einvoice-validator = { version = "=0.4.0", default-features = false }
+einvoice-xml = "=0.4.0"
+einvoice-xsd = "=0.4.0"
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1"
+
+[lints]
+workspace = true

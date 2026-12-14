@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<CreditNote xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns="urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2">
+			<cac:Delivery>
+			<cac:DeliveryLocation>
+				<cac:Address>
+					<cac:Country>
+						<!-- <cbc:IdentificationCode listID="ISO3166-1:Alpha2">NO</cbc:IdentificationCode> -->
+					</cac:Country>
+				</cac:Address>
+			</cac:DeliveryLocation>
+			</cac:Delivery>
+		</CreditNote>

@@ -1,0 +1,471 @@
+{
+ "suite": "ferd-zugferd",
+ "mode": "auto",
+ "reference": {
+  "engine": "KoSIT Validator 1.6.3",
+  "engine_sha256": "799e64befca97d4080e03608c80b85dd5a5ecc5f4ae4f35d1116ec2855b9a7c9",
+  "configuration": "xrechnung-3.0.2-validator-configuration-2026-08-31 + factur-x-1.10.0-zugferd-2.6.0",
+  "configuration_sha256": "2530cd107c414511c5d0462ec10f886910395abfca820db82e83d70bf01221a8"
+ },
+ "files": {
+  "basic/B01_01_Einfach.xml": {
+   "accept": true,
+   "scenario": "Factur-X BASIC",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "basic/B02_01_Rechnungskorrektur.xml": {
+   "accept": true,
+   "scenario": "Factur-X BASIC",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "basic/B03_01_Taxifahrt.xml": {
+   "accept": true,
+   "scenario": "Factur-X BASIC",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "basic-wl/BASIC-WL_Buchungshilfe.xml": {
+   "accept": false,
+   "scenario": null,
+   "wellformed": true,
+   "schema_valid": null,
+   "rules": {}
+  },
+  "basic-wl/BASIC-WL_Einfach.xml": {
+   "accept": false,
+   "scenario": null,
+   "wellformed": true,
+   "schema_valid": null,
+   "rules": {}
+  },
+  "en16931/E01_01_1_Teilrechnung.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/E02_01_2_Teilrechnung.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/E03_01_AbweichenderZahlungsempf.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/E04_01_Betriebskostenabrechnung_NEU.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/E05_01_Einfach.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/E06_01_Einfach_DueDate.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/E07_01_Einfach_negativePaymentDue.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/E08_01_Elektron_Anlage_XML.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/E09_01_ElektronischeAdresse.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/E10_01_Gutschrift.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/E11_01_Haftpflichtversicherung_Versicherungssteuer.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/E12_01_Innergemeinschaftliche_Lieferungen.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/E13_01_Kleinunternehmer_ohneUStId.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/E14_01_Kraftfahrversicherung.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/E15_01_Miete.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/E16_01_OEPNV.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/E17_01_Photovoltaik.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/E18_01_Physiotherapeut.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/E19_01_Rabatte.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/E20_01_Rechnungskorrektur.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/E22_01_RechnungsUebertragung.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/E22_01_Reisekosten.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/E23_01_Sachversicherung_berechneter_Steuersatz.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/E24_01_SEPA_Prenotification.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/E25_01_steuerbefreite_Auslandslieferung.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/X01_01_600700800900_Dauermietrechnung_unbefristet_.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/X01_02_600700801000_NK_Abrechnung_zur_Dauermietrechnung.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/X01_03_7600700800900_Dauermietrechnung_KorrekturRE_.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/X02_01_SubInvoiceLines_Buero_Material_Bsp3__.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/X03_01_Abschlagsrechnung_SubInvoiceLine_u_LV_Nr.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/X04_01_Sammelrechnung_3_Bestellungen.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/X05_01_einfach_Bau__1_Abschlagsrechnung.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/X05_02_einfach_Bau__2_Abschlagsrechnung.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/X05_03_einfach_Bau_Schlussrechnung_mit_Steuer_Zusammenstellung.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/X06_01_Fallschutz-Set_SubInvoiceLine_Bsp5.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/X07_01_Fremdwaehrung.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/X08_01_Herkunftsland_Zolltarif-Nummer__HS___UNSPSC__TST___eCl_ss__STQ.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/X09_01_InnergemeinschLieferungMehrereBestellungen.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/X10_01_Kleinunternehmer_ohneUStId.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "BR-FXEXT-E-08rev": [
+     "warning"
+    ]
+   }
+  },
+  "extended/X11_01_Kostenrechnung.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/X12_01_Maschinen-Serial_NR__BT-X-307.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/X13_01_Projektabschlussrechnung.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/X14_01_Rechnungskorrektur.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/X15_01_steuerfreie_Innergemeinschaftliche_Lieferung.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "BR-FXEXT-E-08rev": [
+     "warning"
+    ]
+   }
+  },
+  "extended/X16_01_Stornogutschrift_zu_RE.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/X16_02_Rechnung_für_Storno_Gutschrift_.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/X17_01_SubInvoiceLines_Hardware_Bsp2.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/X18_01_SubInvoiceLines_Kaffee_Bundle_Set_Bsp4___.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/X19_01_Warenrechnung.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/X20_01_SubInvoiceLines_Buero_Material_Bsp3__.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "minimum/MINIMUM_Buchungshilfe.xml": {
+   "accept": false,
+   "scenario": null,
+   "wellformed": true,
+   "schema_valid": null,
+   "rules": {}
+  },
+  "minimum/MINIMUM_Rechnung.xml": {
+   "accept": false,
+   "scenario": null,
+   "wellformed": true,
+   "schema_valid": null,
+   "rules": {}
+  },
+  "xrechnung/XRECHNUNG_Betriebskostenabrechnung.xml": {
+   "accept": false,
+   "scenario": null,
+   "wellformed": true,
+   "schema_valid": null,
+   "rules": {}
+  },
+  "xrechnung/XRECHNUNG_Einfach.xml": {
+   "accept": false,
+   "scenario": "EN16931 XRechnung (CII)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "CII-SR-465": [
+     "warning"
+    ]
+   }
+  },
+  "xrechnung/XRECHNUNG_Elektron.xml": {
+   "accept": false,
+   "scenario": "EN16931 XRechnung (CII)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "CII-SR-465": [
+     "warning"
+    ],
+    "CII-SR-475": [
+     "warning"
+    ],
+    "CII-SR-476": [
+     "warning"
+    ]
+   }
+  },
+  "xrechnung/XRECHNUNG_Reisekostenabrechnung.xml": {
+   "accept": false,
+   "scenario": "EN16931 XRechnung (CII)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "CII-SR-465": [
+     "warning"
+    ],
+    "CII-SR-475": [
+     "warning"
+    ],
+    "CII-SR-476": [
+     "warning"
+    ]
+   }
+  }
+ }
+}

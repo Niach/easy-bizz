@@ -1,0 +1,84 @@
+# Rule layer of the XRechnung 3.0.2 profile (UBL), as the KoSIT validator runs
+# the validator configuration for XRechnung 3.0.2 of 2026-08-31 (scenarios.xml):
+# a document must match exactly one scenario (`match`), which names the
+# stylesheets that run and gives rule ids levels of their own (KoSIT
+# `customLevel`: error = fatal, information = other). A document that matches no
+# scenario is rejected. A failed assert without a flag is fatal.
+#
+# This is an einvoice-validator bundle manifest (format 2). It is derived from
+# scenarios.xml (as einvoice-validator 0.4.0's fetch-xrechnung writes it) with one
+# change: no `schema` key. The XML schema belongs to the format layer of
+# einvoice-validate, which runs it first; the rule layer never reports schema
+# errors. Paths are relative to artefacts/xrechnung-3.0.2-config-2026-08-31/.
+
+format = 2
+name = "xrechnung-ubl"
+title = "XRechnung UBL"
+version = "3.0.2"
+
+[[stylesheet]]
+name = "EN16931-UBL"
+path = "xsl/EN16931-UBL-validation.xsl"
+sha256 = "759f2d2e830c7fd1d5a6e8b4f61e5dbafc7a7805862c4ae1c749eeac6adde698"
+version = "1.3.16"
+unflagged-assert = "fatal"
+
+[[stylesheet]]
+name = "XRechnung-UBL"
+path = "xsl/XRechnung-UBL-validation.xsl"
+sha256 = "e32d831668facbbd5136cc0119bf1dd6f92ac20738aa3b3f021586f5a305c738"
+version = "2.6.0"
+unflagged-assert = "fatal"
+
+[[scenario]]
+name = "EN16931 XRechnung (UBL Invoice)"
+namespaces = "cbc=urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2 invoice=urn:oasis:names:specification:ubl:schema:xsd:Invoice-2 rep=http://www.xoev.de/de/validator/varl/1"
+match = "exists(/invoice:Invoice/cbc:CustomizationID[ . = 'urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0']) "
+stylesheets = "EN16931-UBL XRechnung-UBL"
+fatal = "UBL-CR-646"
+warning = "BR-CL-23 BR-CL-21"
+
+[[scenario]]
+name = "EN16931 XRechnung Extension (UBL Invoice)"
+namespaces = "cbc=urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2 invoice=urn:oasis:names:specification:ubl:schema:xsd:Invoice-2 rep=http://www.xoev.de/de/validator/varl/1"
+match = "exists(/invoice:Invoice/cbc:CustomizationID[ . = 'urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0'])"
+stylesheets = "EN16931-UBL XRechnung-UBL"
+warning = "BR-CL-23"
+other = "BR-CL-21 BR-CL-24 BR-CL-10 BR-CL-11 BR-CL-25 BR-CL-26 BR-CO-16 UBL-CR-470 UBL-CR-646"
+
+[[scenario]]
+name = "EN16931 XRechnung CVD (UBL Invoice)"
+namespaces = "cbc=urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2 invoice=urn:oasis:names:specification:ubl:schema:xsd:Invoice-2 rep=http://www.xoev.de/de/validator/varl/1"
+match = "exists(/invoice:Invoice/cbc:CustomizationID[ . = 'urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#compliant#urn:xeinkauf.de:kosit:xrechnung:cvd_0.9']) "
+stylesheets = "EN16931-UBL XRechnung-UBL"
+fatal = "UBL-CR-646"
+warning = "BR-CL-23 BR-CL-21"
+other = "BR-CL-13"
+
+[[scenario]]
+name = "EN16931 XRechnung (UBL CreditNote)"
+namespaces = "cbc=urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2 creditnote=urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2 rep=http://www.xoev.de/de/validator/varl/1"
+match = "exists(/creditnote:CreditNote[ cbc:CustomizationID/text() = 'urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0'])"
+stylesheets = "EN16931-UBL XRechnung-UBL"
+warning = "BR-CL-23 BR-CL-21"
+
+[[scenario]]
+name = "EN16931 XRechnung CVD (UBL CreditNote)"
+namespaces = "cbc=urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2 creditnote=urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2 rep=http://www.xoev.de/de/validator/varl/1"
+match = "exists(/creditnote:CreditNote[ cbc:CustomizationID/text() = 'urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#compliant#urn:xeinkauf.de:kosit:xrechnung:cvd_0.9'])"
+stylesheets = "EN16931-UBL XRechnung-UBL"
+fatal = "UBL-CR-646"
+warning = "BR-CL-23 BR-CL-21"
+other = "BR-CL-13"
+
+[[scenario]]
+name = "EN16931 (UBL Invoice)"
+namespaces = "cbc=urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2 invoice=urn:oasis:names:specification:ubl:schema:xsd:Invoice-2 rep=http://www.xoev.de/de/validator/varl/1"
+match = "exists(/invoice:Invoice[ cbc:CustomizationID/text() = 'urn:cen.eu:en16931:2017' ])"
+stylesheets = "EN16931-UBL"
+
+[[scenario]]
+name = "EN16931 (UBL CreditNote)"
+namespaces = "cbc=urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2 creditnote=urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2 rep=http://www.xoev.de/de/validator/varl/1"
+match = "exists(/creditnote:CreditNote[cbc:CustomizationID/text() = 'urn:cen.eu:en16931:2017'])"
+stylesheets = "EN16931-UBL"

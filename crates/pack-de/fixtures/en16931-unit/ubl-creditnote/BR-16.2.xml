@@ -1,0 +1,4 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<CreditNote xmlns="urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2">
+			<!-- <cac:CreditNoteLine></cac:CreditNoteLine> -->
+		</CreditNote>

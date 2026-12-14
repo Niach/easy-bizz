@@ -1,0 +1,12 @@
+{
+  "id": "example.intake.dupslot",
+  "name": "Duplicate slot",
+  "version": "0.1.0",
+  "produces": ["kassenbeleg"],
+  "trigger": { "kind": "manual" },
+  "credentials": [
+    { "id": "token", "label": "Token", "kind": "api_key" },
+    { "id": "token", "label": "Token again", "kind": "api_key" }
+  ],
+  "sandbox": { "runtime": "rhai", "entry": "main.rhai" }
+}

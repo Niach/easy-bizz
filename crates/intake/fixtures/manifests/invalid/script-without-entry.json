@@ -1,0 +1,8 @@
+{
+  "id": "example.intake.noentry",
+  "name": "No entry",
+  "version": "0.1.0",
+  "produces": ["kassenbeleg"],
+  "trigger": { "kind": "manual" },
+  "sandbox": { "runtime": "rhai" }
+}

@@ -1,0 +1,5 @@
+# No line-ending conversion anywhere: scripts must keep LF, and the official
+# artefacts and fixtures are checked byte for byte.
+* -text
+# DATEV golden files are Windows-1252 with CR/LF: compare them byte for byte.
+crates/datev/tests/golden/* -text

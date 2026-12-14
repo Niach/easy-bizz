@@ -1,0 +1,94 @@
+{
+  "$schema": "../schema/doctype.schema.json",
+  "id": "anlagenkarte",
+  "label": {
+    "de": "Anlagenkarte",
+    "en": "Fixed asset card"
+  },
+  "owner": {
+    "kind": "business"
+  },
+  "fields": [
+    {
+      "name": "asset_number",
+      "type": "string",
+      "label": {
+        "de": "Anlagennummer",
+        "en": "Asset number"
+      },
+      "required": true
+    },
+    {
+      "name": "description",
+      "type": "string",
+      "label": {
+        "de": "Bezeichnung",
+        "en": "Description"
+      },
+      "required": true
+    },
+    {
+      "name": "acquisition_date",
+      "type": "date",
+      "label": {
+        "de": "Anschaffungsdatum",
+        "en": "Acquisition date"
+      },
+      "required": true
+    },
+    {
+      "name": "acquisition_cost",
+      "type": "money",
+      "label": {
+        "de": "Anschaffungskosten",
+        "en": "Acquisition cost"
+      },
+      "required": true
+    },
+    {
+      "name": "useful_life_years",
+      "type": "integer",
+      "label": {
+        "de": "Nutzungsdauer (Jahre)",
+        "en": "Useful life (years)"
+      }
+    },
+    {
+      "name": "disposal_date",
+      "type": "date",
+      "label": {
+        "de": "Abgang",
+        "en": "Disposal date"
+      }
+    }
+  ],
+  "date_field": "acquisition_date",
+  "retention": {
+    "DE": {
+      "category": "buch",
+      "years": 10,
+      "basis": "§ 147 Abs. 1 Nr. 1, Abs. 3 AO; § 257 HGB (10 Jahre); Frist ab dem Jahr des Abgangs",
+      "anchor_field": "disposal_date"
+    }
+  },
+  "visible_to": [
+    "owner",
+    "steuerberater"
+  ],
+  "booking": "asset",
+  "recognition": {
+    "media_types": [
+      "application/pdf",
+      "text/csv"
+    ],
+    "keywords": [
+      "Anlagenkarte",
+      "Anlagenverzeichnis",
+      "AfA"
+    ],
+    "filename": [
+      "anlage",
+      "afa"
+    ]
+  }
+}

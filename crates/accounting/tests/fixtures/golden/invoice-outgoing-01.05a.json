@@ -1,0 +1,26 @@
+{
+  "outcome": "proposal",
+  "source_document": "4d210c51-6cc2-539e-9e10-26f2eb640d52",
+  "postings": [
+    {
+      "id": "b6aeb1a5-9a1f-569d-9664-3653ee71f104",
+      "date": "2015-04-24",
+      "amount": "10555.30",
+      "side": "S",
+      "account": 10000,
+      "contra_account": 8400,
+      "bu_key": null,
+      "document_field_1": "PRG1502112",
+      "text": "[Buyer name] PRG1502112",
+      "source_document": "4d210c51-6cc2-539e-9e10-26f2eb640d52",
+      "reverses": null
+    }
+  ],
+  "new_personal_account": {
+    "number": 10000,
+    "role": "debitor",
+    "key": "hash:84b6678fd443e11197a2748bd56c0bbc",
+    "name": "[Buyer name]",
+    "vat_id": null
+  }
+}

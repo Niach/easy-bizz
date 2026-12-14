@@ -1,0 +1,10 @@
+{
+  "$schema": "../../../schema/extension.schema.json",
+  "id": "example.intake.pos-push",
+  "name": "Example POS (push)",
+  "version": "0.1.0",
+  "produces": ["kassenbeleg"],
+  "trigger": { "kind": "push", "path": "receipts" },
+  "credentials": [{ "id": "webhook_secret", "label": "Webhook secret", "kind": "api_key" }],
+  "sandbox": { "runtime": "quickjs", "entry": "main.js" }
+}

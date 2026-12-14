@@ -1,0 +1,11 @@
+{
+  "id": "test.intake.pos-api",
+  "name": "Fictional POS API",
+  "version": "0.1.0",
+  "description": "A fictional POS vendor API (api.pos.example), to test the kit's HTTP path.",
+  "produces": ["z_bon"],
+  "trigger": { "kind": "schedule", "every_minutes": 60 },
+  "network": { "origins": ["https://api.pos.example"] },
+  "credentials": [{ "id": "api_token", "label": "API token", "kind": "api_key" }],
+  "sandbox": { "entry": "main.rhai" }
+}

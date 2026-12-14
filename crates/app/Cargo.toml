@@ -1,0 +1,34 @@
+[package]
+name = "easy-bizz-app"
+description = "easy-bizz's UI-free core: the persistent workspace behind the desktop shell (vault, intake, checks, invoices, postings, DATEV export, backup)."
+version.workspace = true
+edition.workspace = true
+# pack-de (einvoice-validator 0.4) needs Rust 1.99.
+rust-version = "1.99"
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+accounting = { path = "../accounting", features = ["intake"] }
+chrono = { version = "0.4.45", default-features = false, features = ["std", "clock", "serde"] }
+einvoice = { path = "../einvoice" }
+einvoice-validate = { path = "../einvoice-validate" }
+getrandom = "0.4.3"
+hex = "0.4.3"
+intake = { path = "../intake" }
+pack-de = { path = "../pack-de" }
+# The OS key store: Secret Service (pure Rust over D-Bus), Keychain, Credential
+# Manager.
+keyring = "4.2.0"
+rust_decimal = { version = "1.43.0", default-features = false, features = ["std", "serde-with-float"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2.0.21"
+uuid = { version = "1.29.3", features = ["v4", "serde"] }
+vault = { path = "../vault" }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

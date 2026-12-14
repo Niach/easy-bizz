@@ -1,0 +1,17 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<Invoice xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2">
+			<cac:AllowanceCharge>
+				<cbc:ChargeIndicator>true</cbc:ChargeIndicator>
+				<cbc:Amount currencyID="NOK">100</cbc:Amount>
+			</cac:AllowanceCharge>
+
+			<cac:AllowanceCharge>
+				<cbc:ChargeIndicator>false</cbc:ChargeIndicator>
+				<cbc:Amount currencyID="NOK">100</cbc:Amount>
+			</cac:AllowanceCharge>
+
+			<cac:LegalMonetaryTotal>
+				<cbc:AllowanceTotalAmount>100</cbc:AllowanceTotalAmount>
+			</cac:LegalMonetaryTotal>
+
+		</Invoice>

@@ -1,0 +1,12 @@
+{
+  "$schema": "../schema/extension.schema.json",
+  "id": "easybizz.intake.upload",
+  "name": "Upload",
+  "version": "0.1.0",
+  "description": "E-invoices (XRechnung, ZUGFeRD/Factur-X XML) a person picks.",
+  "bundled": true,
+  "produces": ["eingangsrechnung", "ausgangsrechnung"],
+  "trigger": { "kind": "manual" },
+  "files": true,
+  "sandbox": { "runtime": "native" }
+}

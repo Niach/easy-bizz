@@ -1,0 +1,303 @@
+# The Germany country pack: data only. The Rust code of this crate reads this
+# file and embeds the files it names (build.rs); the validator is the shared
+# engine of einvoice-validate. Shape: profile + syntax +
+# transport + rules.
+
+[pack]
+id = "de"
+version = "2026.12.1"
+country = "DE"
+# The version of the pack format this file follows.
+engine = 1
+# The obligation to receive e-invoices (§14 UStG, Wachstumschancengesetz).
+valid_from = "2025-01-01"
+# Validates a document whose specification identifier (BT-24) no other profile names.
+default_profile = "xrechnung-3.0.2"
+# DE uses UBL and CII from the core codec: no syntax module.
+syntax = "none"
+
+# Legal data, no code. Sources: §14 UStG (as amended by the Wachstumschancengesetz),
+# §147 AO and §14b UStG (as amended by the Bürokratieentlastungsgesetz IV).
+[rules]
+# Retention period of invoices (Buchungsbelege) in years, since 2025-01-01.
+retention_years = 8
+# Invoices must carry a unique, sequential number; several ranges are allowed,
+# gaps are not forbidden by law.
+numbering = "unique-sequential"
+# Invoices for B2B supplies must be issued within six months (§14 Abs. 2 UStG).
+issue_within_months = 6
+# The official language (§87 AO): the tax office may ask for a German
+# translation of an invoice written in another language.
+copy_language = "de"
+
+# When an EN 16931 e-invoice becomes mandatory for domestic B2B invoices.
+[[rules.mandate]]
+what = "receive"
+from = "2025-01-01"
+[[rules.mandate]]
+what = "issue"
+from = "2027-01-01"
+condition = "prior-year turnover above EUR 800,000"
+[[rules.mandate]]
+what = "issue"
+from = "2028-01-01"
+
+# ---------------------------------------------------------------------------
+# Profiles: CIUS rules + code lists as data. The EN 16931 code lists (ISO 4217,
+# ISO 3166, UNTDID 1001/4461/5305/7143/7161, UN/ECE Rec 20/21, EAS, ISO 6523,
+# VATEX, MIME) are part of the official Schematron (the BR-CL-* rules), so they
+# ship inside the stylesheets, pinned with them.
+
+[[profile]]
+id = "xrechnung-3.0.2"
+title = "XRechnung 3.0.2 (CIUS, Extension and CVD) on EN 16931"
+version = "3.0.2"
+base = "en16931"
+# The official KoSIT validator configuration this profile is, file for file.
+configuration = "xrechnung-3.0.2-validator-configuration-2026-08-31"
+dir = "artefacts/xrechnung-3.0.2-config-2026-08-31"
+
+[profile.ubl]
+manifest = "profiles/xrechnung-3.0.2/ubl.toml"
+schema_dir = "xsd/ubl"
+schema_entry_points = ["maindoc/UBL-Invoice-2.1.xsd", "maindoc/UBL-CreditNote-2.1.xsd"]
+
+[profile.cii]
+manifest = "profiles/xrechnung-3.0.2/cii.toml"
+schema_dir = "xsd/cii"
+schema_entry_points = ["CrossIndustryInvoice_100pD16B.xsd"]
+
+[[profile.artefact]]
+name = "KoSIT validator configuration for XRechnung 3.0.2 (scenarios)"
+version = "2026-08-31"
+licence = "Apache-2.0"
+source = "https://github.com/itplr-kosit/validator-configuration-xrechnung/releases/tag/v2026-08-31"
+
+[[profile.artefact]]
+name = "CEN EN 16931 validation artefacts (UBL, CII)"
+version = "1.3.16"
+licence = "EUPL-1.2"
+source = "https://github.com/ConnectingEurope/eInvoicing-EN16931/releases/tag/validation-1.3.16"
+
+[[profile.artefact]]
+name = "XRechnung Schematron (CIUS, Extension, CVD)"
+version = "2.6.0"
+licence = "Apache-2.0"
+source = "https://github.com/itplr-kosit/xrechnung-schematron/releases/tag/v2.6.0"
+
+[[profile.artefact]]
+name = "OASIS UBL 2.1 XML schemas (Invoice, CreditNote)"
+version = "2.1"
+licence = "LicenseRef-OASIS-Copyright-Notice"
+source = "https://docs.oasis-open.org/ubl/os-UBL-2.1/UBL-2.1.zip"
+
+[[profile.artefact]]
+name = "UN/CEFACT Cross Industry Invoice XML schemas (uncoupled)"
+version = "D16B"
+licence = "LicenseRef-UN-CEFACT-Copyright-Notice"
+source = "https://unece.org/trade/uncefact/xml-schemas"
+
+# ZUGFeRD 2.x / Factur-X: one profile each, with its own official XML schema and
+# Schematron. In CII the plain EN 16931 identifier is the ZUGFeRD profile EN16931;
+# in UBL it stays with the KoSIT configuration above. The ZUGFeRD profile
+# XRECHNUNG has the XRechnung identifier, so it is xrechnung-3.0.2.
+
+[[profile]]
+id = "factur-x-1.10.0-basic"
+title = "ZUGFeRD 2.6 / Factur-X 1.10 BASIC"
+version = "1.10.0"
+base = "en16931"
+configuration = "Factur-X 1.10.0 / ZUGFeRD 2.6.0, release 2026-12-08, effective 2027-01-04"
+dir = "artefacts/factur-x-1.10.0/basic"
+specification_identifiers = [
+    "urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:basic",
+    "urn:cen.eu:en16931:2017#compliant#urn:zugferd.de:2p0:basic",
+]
+
+[profile.cii]
+manifest = "profiles/factur-x-1.10.0/basic.toml"
+schema_dir = "xsd"
+schema_entry_points = ["Factur-X_1.10.0_BASIC.xsd"]
+
+[[profile.artefact]]
+name = "Factur-X / ZUGFeRD BASIC XML schema, Schematron and code lists"
+version = "1.10.0"
+licence = "Apache-2.0"
+source = "https://www.ferd-net.de/download-zugferd"
+
+[[profile]]
+id = "factur-x-1.10.0-en16931"
+title = "ZUGFeRD 2.6 / Factur-X 1.10 EN16931"
+version = "1.10.0"
+base = "en16931"
+configuration = "Factur-X 1.10.0 / ZUGFeRD 2.6.0, release 2026-12-08, effective 2027-01-04"
+dir = "artefacts/factur-x-1.10.0/en16931"
+specification_identifiers = [
+    "urn:cen.eu:en16931:2017",
+]
+
+[profile.cii]
+manifest = "profiles/factur-x-1.10.0/en16931.toml"
+schema_dir = "xsd"
+schema_entry_points = ["Factur-X_1.10.0_EN16931.xsd"]
+
+[[profile.artefact]]
+name = "Factur-X / ZUGFeRD EN16931 XML schema, Schematron and code lists"
+version = "1.10.0"
+licence = "Apache-2.0"
+source = "https://www.ferd-net.de/download-zugferd"
+
+[[profile]]
+id = "factur-x-1.10.0-extended"
+title = "ZUGFeRD 2.6 / Factur-X 1.10 EXTENDED"
+version = "1.10.0"
+base = "en16931"
+configuration = "Factur-X 1.10.0 / ZUGFeRD 2.6.0, release 2026-12-08, effective 2027-01-04"
+dir = "artefacts/factur-x-1.10.0/extended"
+specification_identifiers = [
+    "urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended",
+    "urn:cen.eu:en16931:2017#conformant#urn:zugferd.de:2p0:extended",
+]
+
+[profile.cii]
+manifest = "profiles/factur-x-1.10.0/extended.toml"
+schema_dir = "xsd"
+schema_entry_points = ["Factur-X_1.10.0_EXTENDED.xsd"]
+
+[[profile.artefact]]
+name = "Factur-X / ZUGFeRD EXTENDED XML schema, Schematron and code lists"
+version = "1.10.0"
+licence = "Apache-2.0"
+source = "https://www.ferd-net.de/download-zugferd"
+
+# ---------------------------------------------------------------------------
+# Profiles that are not e-invoices: booking aids without the mandatory content of
+# an invoice (no lines, MINIMUM no VAT breakdown either). The Federal Ministry of
+# Finance excludes them in its letter of 15 October 2024 on e-invoicing.
+
+[[excluded]]
+id = "factur-x-minimum"
+title = "ZUGFeRD / Factur-X MINIMUM"
+specification_identifiers = ["urn:factur-x.eu:1p0:minimum", "urn:zugferd.de:2p0:minimum"]
+reason = "the ZUGFeRD profile MINIMUM is a booking aid, not an e-invoice"
+
+[[excluded]]
+id = "factur-x-basic-wl"
+title = "ZUGFeRD / Factur-X BASIC WL"
+specification_identifiers = ["urn:factur-x.eu:1p0:basicwl", "urn:zugferd.de:2p0:basicwl"]
+reason = "the ZUGFeRD profile BASIC WL is a booking aid, not an e-invoice"
+
+# ---------------------------------------------------------------------------
+# Conformance fixtures, replayed by tests/parity.rs against the reference
+# verdicts of the KoSIT validator (fixtures/golden, made by
+# tools/kosit-parity/regenerate.sh). Sources and licences: fixtures/SOURCES.md.
+
+[[fixture]]
+suite = "kosit-testsuite"
+mode = "de"
+expect = "kosit-parity"
+
+[[fixture]]
+suite = "xrechnung-schematron"
+mode = "de"
+expect = "kosit-parity"
+
+[[fixture]]
+suite = "en16931-examples"
+mode = "de"
+expect = "kosit-parity"
+
+[[fixture]]
+suite = "en16931-examples"
+mode = "en16931-rules"
+expect = "kosit-parity"
+
+[[fixture]]
+suite = "en16931-unit"
+mode = "en16931-rules"
+expect = "kosit-parity"
+
+[[fixture]]
+suite = "format-negative"
+mode = "de"
+expect = "kosit-parity"
+
+# `auto`: the profile picked by BT-24, all profiles of the pack. Reference: the
+# KoSIT validator with the official XRechnung scenarios and one per Factur-X profile.
+[[fixture]]
+suite = "ferd-zugferd"
+path = "../einvoice/tests/fixtures/ferd-zugferd-2.5"
+mode = "auto"
+expect = "kosit-parity"
+
+[[fixture]]
+suite = "zugferd-negative"
+mode = "auto"
+expect = "kosit-parity"
+
+[[fixture]]
+suite = "en16931-examples"
+mode = "auto"
+expect = "kosit-parity"
+
+[[fixture]]
+suite = "kosit-testsuite"
+mode = "auto"
+expect = "kosit-parity"
+
+[[fixture]]
+suite = "format-negative"
+mode = "auto"
+expect = "kosit-parity"
+
+# The Schematron of one Factur-X profile alone, whatever the schema says.
+[[fixture]]
+suite = "zugferd-negative"
+mode = "factur-x-basic-rules"
+expect = "kosit-parity"
+
+[[fixture]]
+suite = "xrechnung-schematron-cii"
+path = "fixtures/xrechnung-schematron/cii"
+mode = "factur-x-basic-rules"
+expect = "kosit-parity"
+
+[[fixture]]
+suite = "en16931-unit-cii"
+path = "fixtures/en16931-unit/cii"
+mode = "factur-x-basic-rules"
+expect = "kosit-parity"
+
+[[fixture]]
+suite = "zugferd-negative"
+mode = "factur-x-en16931-rules"
+expect = "kosit-parity"
+
+[[fixture]]
+suite = "xrechnung-schematron-cii"
+path = "fixtures/xrechnung-schematron/cii"
+mode = "factur-x-en16931-rules"
+expect = "kosit-parity"
+
+[[fixture]]
+suite = "en16931-unit-cii"
+path = "fixtures/en16931-unit/cii"
+mode = "factur-x-en16931-rules"
+expect = "kosit-parity"
+
+[[fixture]]
+suite = "zugferd-negative"
+mode = "factur-x-extended-rules"
+expect = "kosit-parity"
+
+[[fixture]]
+suite = "xrechnung-schematron-cii"
+path = "fixtures/xrechnung-schematron/cii"
+mode = "factur-x-extended-rules"
+expect = "kosit-parity"
+
+[[fixture]]
+suite = "en16931-unit-cii"
+path = "fixtures/en16931-unit/cii"
+mode = "factur-x-extended-rules"
+expect = "kosit-parity"

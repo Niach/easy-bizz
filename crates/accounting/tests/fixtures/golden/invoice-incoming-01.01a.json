@@ -1,0 +1,26 @@
+{
+  "outcome": "proposal",
+  "source_document": "06556773-8261-55b8-ab9f-81917804c276",
+  "postings": [
+    {
+      "id": "31bf9808-6adb-597c-b812-1030b9160673",
+      "date": "2016-04-04",
+      "amount": "336.90",
+      "side": "H",
+      "account": 70000,
+      "contra_account": 3300,
+      "bu_key": null,
+      "document_field_1": "123456XX",
+      "text": "[Seller name] 123456XX",
+      "source_document": "06556773-8261-55b8-ab9f-81917804c276",
+      "reverses": null
+    }
+  ],
+  "new_personal_account": {
+    "number": 70000,
+    "role": "kreditor",
+    "key": "vat:DE123456789",
+    "name": "[Seller name]",
+    "vat_id": "DE123456789"
+  }
+}

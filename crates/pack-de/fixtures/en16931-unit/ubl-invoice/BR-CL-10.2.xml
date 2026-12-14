@@ -1,0 +1,37 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<Invoice xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2">
+			
+			<cac:AccountingSupplierParty>
+				<cac:Party>
+					<cac:PartyIdentification>
+						<cbc:ID schemeID="9901"/>
+						</cac:PartyIdentification>
+				</cac:Party>
+			</cac:AccountingSupplierParty>
+			
+			<cac:AccountingCustomerParty>
+				<cac:Party>
+					<cac:PartyIdentification>
+						<cbc:ID schemeID="0181"/>
+					</cac:PartyIdentification>
+					<cac:PartyIdentification>
+						<cbc:ID schemeID="SEPA"/>
+					</cac:PartyIdentification>
+				</cac:Party>
+			</cac:AccountingCustomerParty>
+			
+			<cac:PayeeParty>
+				<cac:PartyIdentification>
+					<cbc:ID schemeID="0249"/>
+				</cac:PartyIdentification>
+				<cac:PartyIdentification>
+					<cbc:ID schemeID="0250"/>
+				</cac:PartyIdentification>
+			</cac:PayeeParty>
+			
+			<cac:TaxRepresentativeParty>
+				<cac:PartyIdentification>
+					<cbc:ID schemeID="9908"/>
+				</cac:PartyIdentification>
+			</cac:TaxRepresentativeParty>
+		</Invoice>

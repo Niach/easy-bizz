@@ -1,0 +1,28 @@
+[package]
+name = "datev"
+description = "DATEV handover, stage 1: EXTF Buchungsstapel, Debitoren/Kreditoren and Kontenbeschriftungen files, the Beleg-ZIP for the DATEV XML-Schnittstelle online, and a validator for both against DATEV's published format."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+accounting = { path = "../accounting" }
+chrono = { version = "0.4.45", default-features = false, features = ["std"] }
+crc32fast = "1.5.0"
+encoding_rs = "0.8.44"
+flate2 = "1.1.11"
+regex = "1.13.2"
+roxmltree = "0.21.2"
+rust_decimal = { version = "1.43.0", default-features = false, features = ["std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2.0.21"
+uuid = "1.29.3"
+
+[dev-dependencies]
+einvoice = { path = "../einvoice" }
+
+[lints]
+workspace = true

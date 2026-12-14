@@ -1,0 +1,43 @@
+[package]
+name = "ext-runtime"
+description = "The easy-bizz extension runtime and agent authoring kit: a Rhai sandbox worker per extension over stdio JSON-RPC, the host functions bound to intake's IntakeHost, the host API spec as data (host-api.json), and the easy-bizz-ext CLI (new, test, install)."
+version.workspace = true
+edition.workspace = true
+# intake (pack-de, einvoice-validator 0.4) needs Rust 1.99.
+rust-version = "1.99"
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "easy-bizz-ext"
+path = "src/main.rs"
+
+[dependencies]
+base64 = "0.22.1"
+chrono = { version = "0.4.45", default-features = false, features = ["std", "clock"] }
+flate2 = "1"
+intake = { path = "../intake" }
+mail-parser = "1.0.5"
+rhai = { version = "1.23", default-features = false, features = ["std", "decimal", "metadata", "no_module"] }
+roxmltree = "0.21.2"
+rust_decimal = { version = "1.43.0", default-features = false, features = ["std"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10.9"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+vault = { path = "../vault" }
+webpki-roots = "1"
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+
+[dev-dependencies]
+accounting = { path = "../accounting", features = ["intake"] }
+chrono = { version = "0.4.45", default-features = false, features = ["std", "serde"] }
+datev = { path = "../datev" }
+einvoice = { path = "../einvoice" }
+rcgen = { version = "0.14.12", default-features = false, features = ["ring"] }
+rust_decimal = { version = "1.43.0", default-features = false, features = ["std", "serde-str"] }
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

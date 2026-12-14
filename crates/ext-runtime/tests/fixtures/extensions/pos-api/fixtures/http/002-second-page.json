@@ -1,0 +1,7 @@
+{
+  "request": {
+    "url": "https://api.pos.example/v1/closings?after=c2",
+    "headers": { "authorization": "Bearer {{credential:api_token}}" }
+  },
+  "response": { "json": { "closings": [], "next": "c2" } }
+}

@@ -1,0 +1,91 @@
+{
+  "$schema": "../schema/doctype.schema.json",
+  "id": "steuerbescheid",
+  "label": {
+    "de": "Steuerbescheid",
+    "en": "Tax assessment"
+  },
+  "owner": {
+    "kind": "business"
+  },
+  "fields": [
+    {
+      "name": "tax_kind",
+      "type": "enum",
+      "label": {
+        "de": "Steuerart",
+        "en": "Tax"
+      },
+      "required": true,
+      "values": [
+        "einkommensteuer",
+        "koerperschaftsteuer",
+        "gewerbesteuer",
+        "umsatzsteuer",
+        "sonstige"
+      ]
+    },
+    {
+      "name": "year",
+      "type": "integer",
+      "label": {
+        "de": "Veranlagungsjahr",
+        "en": "Tax year"
+      },
+      "required": true
+    },
+    {
+      "name": "issue_date",
+      "type": "date",
+      "label": {
+        "de": "Bescheiddatum",
+        "en": "Date of notice"
+      },
+      "required": true
+    },
+    {
+      "name": "amount",
+      "type": "money",
+      "label": {
+        "de": "Festgesetzt",
+        "en": "Assessed amount"
+      }
+    },
+    {
+      "name": "objection_deadline",
+      "type": "date",
+      "label": {
+        "de": "Einspruchsfrist",
+        "en": "Objection deadline"
+      }
+    }
+  ],
+  "date_field": "issue_date",
+  "retention": {
+    "DE": {
+      "category": "keine",
+      "years": 10,
+      "basis": "Keine Aufbewahrungspflicht nach § 147 AO; 10 Jahre empfohlen (Festsetzungsfrist, Änderungsbescheide)"
+    }
+  },
+  "visible_to": [
+    "owner",
+    "steuerberater"
+  ],
+  "booking": "none",
+  "recognition": {
+    "media_types": [
+      "application/pdf"
+    ],
+    "keywords": [
+      "Bescheid",
+      "Finanzamt",
+      "Steuernummer",
+      "Festsetzung"
+    ],
+    "filename": [
+      "bescheid",
+      "steuerbescheid"
+    ]
+  }
+}

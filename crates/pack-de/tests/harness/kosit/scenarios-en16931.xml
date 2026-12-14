@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Parity harness only: runs the CEN EN 16931 stylesheets of the XRechnung
+     validator configuration alone, selected by root element, for the CEN rule unit
+     tests. Copied into a copy of the configuration as harness/ by
+     tools/kosit-parity/regenerate.sh. -->
+<scenarios xmlns="http://www.xoev.de/de/validator/framework/1/scenarios" frameworkVersion="1.0.0">
+  <name>EN16931 rules harness (CEN 1.3.16 from the XRechnung 3.0.2 configuration)</name>
+  <author>easy-bizz parity harness</author>
+  <date>2026-12-02</date>
+  <description><p>Parity harness.</p></description>
+  <scenario>
+    <name>EN16931 harness (UBL Invoice)</name>
+    <description><p>Parity harness: CEN EN 16931 rules only, permissive schema.</p></description>
+    <namespace prefix="invoice">urn:oasis:names:specification:ubl:schema:xsd:Invoice-2</namespace>
+    <namespace prefix="rep">http://www.xoev.de/de/validator/varl/1</namespace>
+    <match>exists(/invoice:Invoice)</match>
+    <validateWithXmlSchema><resource><name>permissive</name><location>harness/xsd/permissive-invoice.xsd</location></resource></validateWithXmlSchema>
+    <validateWithSchematron><resource><name>Schematron rules for EN16931</name><location>resources/ubl/2.1/xsl/EN16931-UBL-validation.xsl</location></resource></validateWithSchematron>
+    <createReport><resource><name>Validation report for XRechnung</name><location>resources/xrechnung-report.xsl</location></resource></createReport>
+    <acceptMatch>/rep:report/rep:assessment[1]/rep:accept[1]</acceptMatch>
+  </scenario>
+  <scenario>
+    <name>EN16931 harness (UBL CreditNote)</name>
+    <description><p>Parity harness: CEN EN 16931 rules only, permissive schema.</p></description>
+    <namespace prefix="creditnote">urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2</namespace>
+    <namespace prefix="rep">http://www.xoev.de/de/validator/varl/1</namespace>
+    <match>exists(/creditnote:CreditNote)</match>
+    <validateWithXmlSchema><resource><name>permissive</name><location>harness/xsd/permissive-creditnote.xsd</location></resource></validateWithXmlSchema>
+    <validateWithSchematron><resource><name>Schematron rules for EN16931</name><location>resources/ubl/2.1/xsl/EN16931-UBL-validation.xsl</location></resource></validateWithSchematron>
+    <createReport><resource><name>Validation report for XRechnung</name><location>resources/xrechnung-report.xsl</location></resource></createReport>
+    <acceptMatch>/rep:report/rep:assessment[1]/rep:accept[1]</acceptMatch>
+  </scenario>
+  <scenario>
+    <name>EN16931 harness (CII)</name>
+    <description><p>Parity harness: CEN EN 16931 rules only, permissive schema.</p></description>
+    <namespace prefix="rsm">urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100</namespace>
+    <namespace prefix="rep">http://www.xoev.de/de/validator/varl/1</namespace>
+    <match>exists(/rsm:CrossIndustryInvoice)</match>
+    <validateWithXmlSchema><resource><name>permissive</name><location>harness/xsd/permissive-cii.xsd</location></resource></validateWithXmlSchema>
+    <validateWithSchematron><resource><name>Schematron rules for EN16931</name><location>resources/cii/16b/xsl/EN16931-CII-validation.xsl</location></resource></validateWithSchematron>
+    <createReport><resource><name>Validation report for XRechnung</name><location>resources/xrechnung-report.xsl</location></resource></createReport>
+    <acceptMatch>/rep:report/rep:assessment[1]/rep:accept[1]</acceptMatch>
+  </scenario>
+  <noScenarioReport>
+    <resource>
+      <name>Default Report</name>
+      <location>resources/default-report.xsl</location>
+    </resource>
+  </noScenarioReport>
+</scenarios>

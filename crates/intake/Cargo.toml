@@ -1,0 +1,26 @@
+[package]
+name = "intake"
+description = "Intake as extensions for the easy-bizz vault: one manifest contract for every source, intake.put (idempotent on source_ref, cursor per run), the shared pipeline, and the bundled upload and hot-folder e-invoice extensions."
+version.workspace = true
+edition.workspace = true
+# pack-de (einvoice-validator 0.4) needs Rust 1.99.
+rust-version = "1.99"
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["std", "clock", "serde"] }
+einvoice = { path = "../einvoice" }
+einvoice-validate = { path = "../einvoice-validate" }
+pack-de = { path = "../pack-de" }
+rust_decimal = { version = "1.43.0", default-features = false, features = ["std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2.0.21"
+vault = { path = "../vault" }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

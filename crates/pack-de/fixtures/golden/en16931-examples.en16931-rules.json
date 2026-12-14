@@ -1,0 +1,453 @@
+{
+ "suite": "en16931-examples",
+ "mode": "en16931-rules",
+ "reference": {
+  "engine": "KoSIT Validator 1.6.3",
+  "engine_sha256": "799e64befca97d4080e03608c80b85dd5a5ecc5f4ae4f35d1116ec2855b9a7c9",
+  "configuration": "xrechnung-3.0.2-validator-configuration-2026-08-31",
+  "configuration_sha256": "2530cd107c414511c5d0462ec10f886910395abfca820db82e83d70bf01221a8"
+ },
+ "files": {
+  "cii/CII-BR-CO-10-RoundingIssue.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (CII)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "cii/CII_business_example_01.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (CII)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "cii/CII_business_example_02.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (CII)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "cii/CII_business_example_Z.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (CII)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "cii/CII_example1.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (CII)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "cii/CII_example2.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (CII)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "cii/CII_example3.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (CII)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "cii/CII_example4.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (CII)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "cii/CII_example5.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (CII)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "cii/CII_example6.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (CII)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "cii/CII_example7.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (CII)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "cii/CII_example8.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (CII)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "cii/CII_example9.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (CII)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "cii/XRechnung-O.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (CII)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "cii/huf_example_cii.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (CII)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl/BIS3_Invoice_negativ.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl/BIS3_Invoice_positive.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl/FT_G2G_TD01_con_Allegato_Bonifico_e_Split_Payment.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl/guide-example1.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl/guide-example2.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl/guide-example3.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl/issue116.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl/sample-discount-price.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl/ubl-tc434-creditnote1.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL CreditNote)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl/ubl-tc434-example1.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl/ubl-tc434-example10.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl/ubl-tc434-example2.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl/ubl-tc434-example3.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl/ubl-tc434-example4.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl/ubl-tc434-example5.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl/ubl-tc434-example6.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl/ubl-tc434-example7.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl/ubl-tc434-example8.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl/ubl-tc434-example9.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl-testfiles/BIS_Billing_30-DataIT.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl-testfiles/BIS_Billing_30-Elhandel.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl-testfiles/BIS_Billing_30-Elnat.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl-testfiles/BIS_Billing_30-Factoring.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl-testfiles/BIS_Billing_30-Forskott__ej_moms_.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl-testfiles/BIS_Billing_30-Forskott_slutreglering.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl-testfiles/BIS_Billing_30-Hyrbil.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl-testfiles/BIS_Billing_30-Inkopskort.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl-testfiles/BIS_Billing_30-InomstatligFakturering.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl-testfiles/BIS_Billing_30-Kreditering__urspr_faktura_.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl-testfiles/BIS_Billing_30-Kreditering_med_kreditnota.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL CreditNote)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl-testfiles/BIS_Billing_30-Kreditering_med_negativ_faktura.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl-testfiles/BIS_Billing_30-OmvandSkattskyldighet.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl-testfiles/BIS_Billing_30-Rabatter_och_avgifter.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl-testfiles/BIS_Billing_30-Rantefaktura_Enkel.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl-testfiles/BIS_Billing_30-Rantefaktura_Saml.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl-testfiles/BIS_Billing_30-Resor_Bokning.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl-testfiles/BIS_Billing_30-Resor_Taxi.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl-testfiles/BIS_Billing_30-Telefoni.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl-testfiles/BIS_Billing_30-Tjanster_Bevakning.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl-testfiles/BIS_Billing_30-Tjanster_Kopiering.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl-testfiles/BIS_Billing_30-Valutor_i_faktura.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl-testfiles/CreditNote-Max_content.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL CreditNote)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl-testfiles/CreditNote-Min_content_with_VAT.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL CreditNote)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl-testfiles/CreditNote-Min_content_without_VAT.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL CreditNote)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl-testfiles/Invoice-Max_content.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl-testfiles/Invoice-Min_content_with_VAT.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl-testfiles/Invoice-Min_content_without_VAT.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "ubl-testfiles/ubl-tc434-test-1.xml": {
+   "accept": true,
+   "scenario": "EN16931 harness (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  }
+ }
+}

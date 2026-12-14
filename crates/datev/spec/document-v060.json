@@ -1,0 +1,97 @@
+{
+  "format": "document.xml (Verwaltungsdatendatei) of the DATEV XML-Schnittstelle online",
+  "version": "6.0",
+  "namespace": "http://xml.datev.de/bedi/tps/document/v06.0",
+  "schema_location": "http://xml.datev.de/bedi/tps/document/v06.0 Document_v060.xsd",
+  "accepted_namespaces": {
+    "http://xml.datev.de/bedi/tps/document/v06.0": "6.0",
+    "http://xml.datev.de/bedi/tps/document/v05.0": "5.0",
+    "http://xml.datev.de/bedi/tps/document/v04.0": "4.0"
+  },
+  "sources": [
+    {
+      "title": "DATEV XML-Schnittstelle online, Einstieg / Zeichensatz / Formatbeschreibung › Verwaltungsdatendatei (developer portal)",
+      "url": "https://developer.datev.de/datev/platform/en/schnittstellenvorgaben/dxso"
+    },
+    {
+      "title": "the same pages as served by the portal's content API",
+      "url": "https://developer.datev.de/mediator/strapi/file-formats/fjtc1k4juxxd4dlsw5suiyhe"
+    },
+    {
+      "title": "XSD files Document_v060.xsd and Document_types_v060.xsd",
+      "url": "https://developer.datev.de/assets/XSD_3c866dbe96.zip"
+    }
+  ],
+  "retrieved": "2026-12-07",
+  "file_name": "document.xml",
+  "max_documents": 4999,
+  "max_extensions_per_document": 50,
+  "max_package_bytes": 487587840,
+  "recommended_package_bytes": 104857600,
+  "max_file_bytes": 20971520,
+  "file_types": [
+    "pdf",
+    "xml",
+    "tif",
+    "tiff",
+    "bmp",
+    "csv",
+    "doc",
+    "docx",
+    "gif",
+    "jpeg",
+    "jpg",
+    "ods",
+    "odt",
+    "pkcs7",
+    "png",
+    "rtf",
+    "txt",
+    "xls",
+    "xlsx"
+  ],
+  "guid_pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+  "date_pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$",
+  "lengths": {
+    "generatingSystem": [
+      1,
+      40
+    ],
+    "header/description": [
+      1,
+      255
+    ],
+    "document/description": [
+      1,
+      40
+    ],
+    "document/keywords": [
+      1,
+      255
+    ],
+    "extension/@name": [
+      1,
+      255
+    ],
+    "extension/@datafile": [
+      1,
+      255
+    ],
+    "repository/level/@name": [
+      1,
+      30
+    ]
+  },
+  "notes": [
+    "easy-bizz writes the archive-only variant: one <document guid=… processID=\"2\"> per vault document, one <extension xsi:type=\"File\"> per file, and a <repository>. The guid is what ties a document to its posting.",
+    "No ledger or invoice data file: both carry booking data, and the documents would be booked a second time next to the EXTF Buchungsstapel.",
+    "processID 2 files the document in the repository folder. processID 1 puts it into the inbox for booking, with the same risk of booking it twice.",
+    "Number of documents: the sources say 5000 or 4999. The lower value is used.",
+    "Package at most 465 MB (100 MB recommended), 20 MB per file. No archives inside the archive, ASCII file names. document.xml is UTF-8 with precomposed characters, its elements in the schema's order, none of them empty.",
+    "The characters allowed inside document.xml are listed in `allowed_xml_char` (src/package.rs)."
+  ],
+  "unverified": [
+    "Whether DATEV Rechnungswesen resolves a Beleglink to a document from this archive-only package has to be confirmed in a pilot import.",
+    "Whether the case of a GUID matters. easy-bizz writes upper case in the Beleglink and in document.xml."
+  ]
+}

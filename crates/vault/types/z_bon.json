@@ -1,0 +1,110 @@
+{
+  "$schema": "../schema/doctype.schema.json",
+  "id": "z_bon",
+  "label": {
+    "de": "Z-Bon (Tagesabschluss)",
+    "en": "Z report (daily closing)"
+  },
+  "owner": {
+    "kind": "business"
+  },
+  "fields": [
+    {
+      "name": "closing_number",
+      "type": "string",
+      "label": {
+        "de": "Z-Nummer",
+        "en": "Closing number"
+      },
+      "required": true
+    },
+    {
+      "name": "closing_date",
+      "type": "date",
+      "label": {
+        "de": "Datum",
+        "en": "Closing date"
+      },
+      "required": true
+    },
+    {
+      "name": "register_id",
+      "type": "string",
+      "label": {
+        "de": "Kassen-ID",
+        "en": "Register ID"
+      },
+      "required": true
+    },
+    {
+      "name": "gross_total",
+      "type": "money",
+      "label": {
+        "de": "Tagesumsatz brutto",
+        "en": "Gross takings"
+      },
+      "required": true
+    },
+    {
+      "name": "cash_total",
+      "type": "money",
+      "label": {
+        "de": "Bar",
+        "en": "Cash"
+      }
+    },
+    {
+      "name": "card_total",
+      "type": "money",
+      "label": {
+        "de": "Karte",
+        "en": "Card"
+      }
+    },
+    {
+      "name": "dsfinvk_version",
+      "type": "enum",
+      "label": {
+        "de": "DSFinV-K-Version",
+        "en": "DSFinV-K version"
+      },
+      "values": [
+        "2.3",
+        "3.0"
+      ]
+    }
+  ],
+  "date_field": "closing_date",
+  "retention": {
+    "DE": {
+      "category": "buchungsbeleg",
+      "years": 8,
+      "basis": "§ 147 Abs. 1 Nr. 4, Abs. 3 AO; § 14b UStG (8 Jahre seit BEG IV, ab 1.1.2025)"
+    }
+  },
+  "visible_to": [
+    "owner",
+    "steuerberater"
+  ],
+  "booking": "cash_closing",
+  "recognition": {
+    "media_types": [
+      "application/zip",
+      "text/csv",
+      "application/json",
+      "application/pdf"
+    ],
+    "keywords": [
+      "Z-Bon",
+      "Tagesabschluss",
+      "Kassenabschluss",
+      "DSFinV-K"
+    ],
+    "filename": [
+      "z-bon",
+      "zbon",
+      "tagesabschluss",
+      "dsfinv"
+    ]
+  }
+}

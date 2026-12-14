@@ -1,0 +1,95 @@
+{
+  "$schema": "../schema/doctype.schema.json",
+  "id": "kontoauszug",
+  "label": {
+    "de": "Kontoauszug",
+    "en": "Bank statement"
+  },
+  "owner": {
+    "kind": "business"
+  },
+  "fields": [
+    {
+      "name": "iban",
+      "type": "iban",
+      "label": {
+        "de": "IBAN",
+        "en": "IBAN"
+      },
+      "required": true
+    },
+    {
+      "name": "statement_number",
+      "type": "string",
+      "label": {
+        "de": "Auszugsnummer",
+        "en": "Statement number"
+      }
+    },
+    {
+      "name": "period_start",
+      "type": "date",
+      "label": {
+        "de": "Von",
+        "en": "From"
+      }
+    },
+    {
+      "name": "period_end",
+      "type": "date",
+      "label": {
+        "de": "Bis",
+        "en": "To"
+      },
+      "required": true
+    },
+    {
+      "name": "opening_balance",
+      "type": "money",
+      "label": {
+        "de": "Anfangssaldo",
+        "en": "Opening balance"
+      }
+    },
+    {
+      "name": "closing_balance",
+      "type": "money",
+      "label": {
+        "de": "Endsaldo",
+        "en": "Closing balance"
+      }
+    }
+  ],
+  "date_field": "period_end",
+  "retention": {
+    "DE": {
+      "category": "buchungsbeleg",
+      "years": 8,
+      "basis": "§ 147 Abs. 1 Nr. 4, Abs. 3 AO; § 14b UStG (8 Jahre seit BEG IV, ab 1.1.2025)"
+    }
+  },
+  "visible_to": [
+    "owner",
+    "steuerberater"
+  ],
+  "booking": "bank_statement",
+  "recognition": {
+    "media_types": [
+      "application/xml",
+      "application/pdf",
+      "text/plain"
+    ],
+    "keywords": [
+      "Kontoauszug",
+      "camt.053",
+      "MT940",
+      "Saldo"
+    ],
+    "filename": [
+      "kontoauszug",
+      "camt",
+      "mt940",
+      "statement"
+    ]
+  }
+}

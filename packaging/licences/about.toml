@@ -1,0 +1,27 @@
+# The third-party notices (notices.sh). `accepted` equals deny.toml's `allow`,
+# most preferred first: the first one a crate offers is printed.
+accepted = [
+    "Apache-2.0",
+    "MIT",
+    "MIT-0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Unlicense",
+]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+
+[einvoice-validator]
+accepted = ["EUPL-1.2", "LicenseRef-OASIS-Copyright-Notice", "LicenseRef-UN-CEFACT-Copyright-Notice", "W3C-19980720"]
+
+[einvoice-xsd]
+accepted = ["LicenseRef-OASIS-Copyright-Notice", "LicenseRef-UN-CEFACT-Copyright-Notice", "W3C-19980720"]

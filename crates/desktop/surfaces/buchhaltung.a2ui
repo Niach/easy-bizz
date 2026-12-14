@@ -1,0 +1,15 @@
+$/busy = false
+$/state = ""
+$/month = ""
+$/months = []
+$/rows = []
+title = Heading(text="Buchhaltung", level="h2")
+month = Select(name="month", value=$/month, options=$/months, style={width: 200}, visible=eq(a=$/state, b="liste"), on={change: Event("monat", {month: $/month})})
+export = Button(label="DATEV-Export speichern", icon="ui-download", disabled=$/busy, visible=eq(a=$/state, b="liste"), on={press: Event("exportieren", {month: $/month})})
+tools = Stack(direction="horizontal", gap="sm", align="center", children=[month, export])
+head = Stack(direction="horizontal", justify="between", align="center", style={minHeight: 40}, children=[title, tools])
+list = Table(columns=[{key: "date", label: "Datum", type: "date", width: 130}, {key: "text", label: "Beschreibung", truncate: true}, {key: "account", label: "Konto", width: 110}, {key: "contra", label: "Gegenkonto", width: 130}, {key: "amount", label: "Betrag", type: "currency", currency: "EUR", align: "end", width: 140}], rows=$/rows, rowKey="id", emptyText="Keine Buchungen in diesem Monat")
+list_card = Card(padded=false, children=[list], visible=eq(a=$/state, b="liste"))
+empty = EmptyState(icon="ui-docs", title="Noch keine Buchungen", description="Buchungen entstehen aus den importierten und erstellten Rechnungen.")
+empty_card = Card(children=[empty], visible=eq(a=$/state, b="leer"))
+root = Stack(gap="xl", children=[head, list_card, empty_card])

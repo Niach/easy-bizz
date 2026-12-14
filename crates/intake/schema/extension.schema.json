@@ -1,0 +1,271 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Niach/easy-bizz/schema/intake/extension/v1",
+  "title": "Intake extension manifest",
+  "description": "Declares one intake source for the easy-bizz vault: what it produces, when it runs, which network origins it may reach, which credential slots it needs and where its code runs. Every source, bundled or written on demand (by a person or an AI agent), uses this contract and writes only through the host's put. The host refuses unknown keys anywhere, so a secret value can never sit in a manifest: secrets go into credential slots, which the host keeps sealed in the vault's keys port.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name", "version", "produces", "trigger", "sandbox"],
+  "properties": {
+    "$schema": {
+      "description": "Optional path or URL of this schema, for editors.",
+      "type": "string",
+      "examples": ["../schema/extension.schema.json"]
+    },
+    "id": {
+      "description": "Stable reverse-domain id, lower case. Also the namespace of the extension's credential slots and cursor. Never reuse an id for a different source.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_-]*)+$",
+      "examples": ["easybizz.intake.upload", "example.intake.pos"]
+    },
+    "name": {
+      "description": "Display name shown in the vault's extension list.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "examples": ["Hot folder", "Example POS"]
+    },
+    "version": {
+      "description": "Version of the extension, MAJOR.MINOR.PATCH.",
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "examples": ["0.1.0", "1.2.0"]
+    },
+    "description": {
+      "description": "One or two sentences on what the source delivers, for the person installing it.",
+      "type": "string",
+      "maxLength": 500,
+      "examples": ["Daily closings and single receipts with TSE data from the POS vendor's API."]
+    },
+    "bundled": {
+      "description": "True only for extensions that ship inside easy-bizz and are implemented in Rust (sandbox.runtime native). Extensions written on demand or installed from the store leave it out or set false.",
+      "type": "boolean",
+      "default": false,
+      "examples": [false]
+    },
+    "produces": {
+      "description": "The vault document type ids (crates/vault/types/<id>.json) this extension may put. The host refuses a put of any other type. At least one.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "description": "A built-in document type id.",
+        "type": "string",
+        "enum": [
+          "eingangsrechnung",
+          "ausgangsrechnung",
+          "kassenbeleg",
+          "z_bon",
+          "kontoauszug",
+          "lohnabrechnung",
+          "lohnjournal",
+          "arbeitsvertrag",
+          "au",
+          "lohnsteuerbescheinigung",
+          "vertrag",
+          "steuerbescheid",
+          "inventurliste",
+          "anlagenkarte"
+        ]
+      },
+      "examples": [["z_bon", "kassenbeleg"], ["eingangsrechnung"]]
+    },
+    "trigger": {
+      "description": "When the host runs the extension. Exactly one of manual, schedule or push.",
+      "oneOf": [
+        {
+          "title": "manual",
+          "description": "A person starts it (an upload, a file import).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "description": "Started by a person.", "const": "manual" }
+          }
+        },
+        {
+          "title": "schedule",
+          "description": "The host polls it on an interval (a vendor API, a folder). Each run resumes from the cursor of the last one.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "every_minutes"],
+          "properties": {
+            "kind": { "description": "Polled on an interval.", "const": "schedule" },
+            "every_minutes": {
+              "description": "Minutes between runs, 1 to 10080 (a week).",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10080,
+              "examples": [5, 60, 1440]
+            }
+          }
+        },
+        {
+          "title": "push",
+          "description": "A webhook received through the local bridge at /intake/<id>/<path>; the host runs the extension with the request body.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "path"],
+          "properties": {
+            "kind": { "description": "Started by a webhook.", "const": "push" },
+            "path": {
+              "description": "Relative bridge path below /intake/<id>/, lower case.",
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9/_-]*$",
+              "examples": ["receipts", "closings/daily"]
+            }
+          }
+        }
+      ],
+      "examples": [{ "kind": "manual" }, { "kind": "schedule", "every_minutes": 60 }, { "kind": "push", "path": "receipts" }]
+    },
+    "network": {
+      "description": "Network access. Absent = no network at all. The host only lets the extension reach these exact origins.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["origins"],
+      "properties": {
+        "origins": {
+          "description": "Exact origins: https, a lower-case host, an optional port; no path, no wildcard.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "description": "One origin, https://host[:port].",
+            "type": "string",
+            "pattern": "^https://[a-z0-9-]+(\\.[a-z0-9-]+)*(:[0-9]{1,5})?$"
+          },
+          "examples": [["https://api.pos.example", "https://auth.pos.example:8443"]]
+        }
+      },
+      "examples": [{ "origins": ["https://api.pos.example"] }]
+    },
+    "files": {
+      "description": "True if it reads files a person picked or a configured folder (the fs/hotfolder port). Required for folders.",
+      "type": "boolean",
+      "default": false,
+      "examples": [true]
+    },
+    "credentials": {
+      "description": "Credential slots the extension needs. Only the slot is declared here; a person enters the secret in the vault, which seals it with the space key. The extension reads only its own slots, through the host.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "description": "One credential slot.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "label", "kind"],
+        "properties": {
+          "id": {
+            "description": "Slot id, unique in the manifest; stored as <extension id>/<slot id>.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "examples": ["api_token", "client_id"]
+          },
+          "label": {
+            "description": "What the settings screen asks for.",
+            "type": "string",
+            "minLength": 1,
+            "examples": ["API token"]
+          },
+          "kind": {
+            "description": "What the slot holds; decides how the field is shown and masked.",
+            "type": "string",
+            "enum": ["api_key", "username", "password", "oauth_token", "certificate"],
+            "examples": ["api_key"]
+          }
+        }
+      },
+      "examples": [[{ "id": "api_token", "label": "API token", "kind": "api_key" }]]
+    },
+    "folders": {
+      "description": "Folder slots (hot folders) the extension may list and read, nothing outside them. Only the slot is declared here; a person binds it to a directory when installing. Needs files: true.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "description": "One folder slot.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "label"],
+        "properties": {
+          "id": {
+            "description": "Slot id, unique in the manifest; the name the script passes to hotfolder_list and hotfolder_read.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "examples": ["exports"]
+          },
+          "label": {
+            "description": "What the settings screen asks the person to pick.",
+            "type": "string",
+            "minLength": 1,
+            "examples": ["Folder the POS writes its DSFinV-K exports to"]
+          }
+        }
+      },
+      "examples": [[{ "id": "exports", "label": "DSFinV-K export folder" }]]
+    },
+    "mailboxes": {
+      "description": "Mailbox slots: for each, one IMAP folder the extension may read over TLS (imap_fetch), read only. Only the slot is declared here; a person grants the server and the folder when installing, and the script never names either. No network.origins entry is needed. The login goes into credential slots (kinds username and password).",
+      "type": "array",
+      "default": [],
+      "items": {
+        "description": "One mailbox slot.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "label"],
+        "properties": {
+          "id": {
+            "description": "Slot id, unique in the manifest; the name the script passes to imap_fetch.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "examples": ["invoices"]
+          },
+          "label": {
+            "description": "What the settings screen asks the person for.",
+            "type": "string",
+            "minLength": 1,
+            "examples": ["Mailbox your suppliers send invoices to"]
+          },
+          "origin": {
+            "description": "Optional: the only server a person may grant, imaps://host[:port] (default port 993), when the extension is for one mail provider. It limits the grant and never replaces it. Leave it out when every person has their own mail server.",
+            "type": "string",
+            "pattern": "^imaps://[a-z0-9-]+(\\.[a-z0-9-]+)*(:[0-9]{1,5})?$",
+            "examples": ["imaps://imap.provider.example"]
+          }
+        }
+      },
+      "examples": [[{ "id": "invoices", "label": "Mailbox your suppliers send invoices to" }]]
+    },
+    "sandbox": {
+      "description": "Where the extension's code runs: one worker per extension, with only the host API. rhai (default) or quickjs need an entry script; native is reserved for bundled extensions.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runtime": {
+          "description": "rhai is the default, quickjs the fallback, native only with bundled: true.",
+          "type": "string",
+          "enum": ["rhai", "quickjs", "native"],
+          "default": "rhai",
+          "examples": ["rhai"]
+        },
+        "entry": {
+          "description": "The script file, relative to the extension package. Required for rhai and quickjs.",
+          "type": "string",
+          "examples": ["main.rhai", "main.js"]
+        }
+      },
+      "examples": [{ "runtime": "rhai", "entry": "main.rhai" }, { "runtime": "native" }]
+    }
+  },
+  "examples": [
+    {
+      "id": "example.intake.pos",
+      "name": "Example POS",
+      "version": "1.2.0",
+      "produces": ["z_bon", "kassenbeleg"],
+      "trigger": { "kind": "schedule", "every_minutes": 60 },
+      "network": { "origins": ["https://api.pos.example"] },
+      "credentials": [{ "id": "api_token", "label": "API token", "kind": "api_key" }],
+      "sandbox": { "runtime": "rhai", "entry": "main.rhai" }
+    }
+  ]
+}

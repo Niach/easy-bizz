@@ -1,0 +1,75 @@
+{
+  "$schema": "../schema/doctype.schema.json",
+  "id": "lohnsteuerbescheinigung",
+  "label": {
+    "de": "Lohnsteuerbescheinigung",
+    "en": "Annual wage tax certificate"
+  },
+  "owner": {
+    "kind": "person",
+    "role": "employee"
+  },
+  "fields": [
+    {
+      "name": "year",
+      "type": "integer",
+      "label": {
+        "de": "Jahr",
+        "en": "Year"
+      },
+      "required": true
+    },
+    {
+      "name": "issue_date",
+      "type": "date",
+      "label": {
+        "de": "Ausgestellt am",
+        "en": "Issued on"
+      },
+      "required": true
+    },
+    {
+      "name": "gross_pay",
+      "type": "money",
+      "label": {
+        "de": "Bruttoarbeitslohn",
+        "en": "Gross pay"
+      }
+    },
+    {
+      "name": "wage_tax",
+      "type": "money",
+      "label": {
+        "de": "Lohnsteuer",
+        "en": "Wage tax"
+      }
+    }
+  ],
+  "date_field": "issue_date",
+  "retention": {
+    "DE": {
+      "category": "lohnkonto",
+      "years": 6,
+      "basis": "§ 41 Abs. 1 S. 9 EStG (bis Ende des 6. Kalenderjahres nach der letzten Eintragung)",
+      "gdpr": true
+    }
+  },
+  "visible_to": [
+    "owner",
+    "steuerberater"
+  ],
+  "booking": "none",
+  "recognition": {
+    "media_types": [
+      "application/pdf"
+    ],
+    "keywords": [
+      "Lohnsteuerbescheinigung",
+      "Ausdruck der elektronischen Lohnsteuerbescheinigung"
+    ],
+    "filename": [
+      "lohnsteuerbescheinigung",
+      "lstb"
+    ]
+  }
+}

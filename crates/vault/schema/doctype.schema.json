@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Niach/easy-bizz/schema/vault/doctype/v1",
+  "title": "Vault document type",
+  "description": "One document type of the vault (crates/vault/types/*.json). The data is the contract: the Rust side (vault::doctype) reads exactly this shape and refuses unknown keys.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "label", "owner", "fields", "retention", "visible_to", "booking", "recognition"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "id": {
+      "description": "Stable id, also the file name (types/<id>.json).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "label": { "$ref": "#/$defs/label" },
+    "owner": {
+      "description": "Who owns a document of this type: the business, or a person in one role. Decides the space the document is stored in.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "const": "business" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "role"],
+          "properties": {
+            "kind": { "const": "person" },
+            "role": { "enum": ["employee", "customer", "supplier"] }
+          }
+        }
+      ]
+    },
+    "fields": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/field" }
+    },
+    "date_field": {
+      "description": "The field that dates the document (retention and periods). Absent: the day the document was received.",
+      "type": "string"
+    },
+    "retention": {
+      "description": "Retention per country (ISO 3166-1 alpha-2). Only DE so far.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["DE"],
+      "properties": {
+        "DE": { "$ref": "#/$defs/retention" }
+      }
+    },
+    "visible_to": {
+      "description": "Which key holders may see documents of this type, on top of having the space's key.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["owner", "steuerberater"] }
+    },
+    "booking": {
+      "description": "What the accounting eApp books from it; none = archived only.",
+      "enum": [
+        "none",
+        "incoming_invoice",
+        "outgoing_invoice",
+        "cash_receipt",
+        "cash_closing",
+        "bank_statement",
+        "payroll",
+        "payroll_journal",
+        "asset"
+      ]
+    },
+    "recognition": {
+      "description": "Hints for the intake pipeline to recognise a document of this type.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "einvoice": {
+          "description": "An EN 16931 e-invoice (XRechnung, ZUGFeRD) of this type: the XML is the original.",
+          "type": "boolean"
+        },
+        "media_types": { "type": "array", "items": { "type": "string" } },
+        "keywords": { "type": "array", "items": { "type": "string" } },
+        "filename": {
+          "description": "Lower-case substrings of the file name.",
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "label": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["de", "en"],
+      "properties": {
+        "de": { "type": "string", "minLength": 1 },
+        "en": { "type": "string", "minLength": 1 }
+      }
+    },
+    "field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "type", "label"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+        "type": {
+          "description": "money = rust_decimal amount + ISO 4217 currency; date = ISO date.",
+          "enum": ["string", "text", "date", "money", "decimal", "integer", "boolean", "iban", "enum"]
+        },
+        "label": { "$ref": "#/$defs/label" },
+        "required": { "type": "boolean" },
+        "values": {
+          "description": "The allowed values of an enum field.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "retention": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["category", "years", "basis"],
+      "properties": {
+        "category": {
+          "description": "buchungsbeleg 8 y (§ 147 Abs. 1 Nr. 4, Abs. 3 AO as of BEG IV); buch 10 y (books, inventories, opening balances, financial statements: § 147 Abs. 1 Nr. 1); handelsbrief 6 y (§ 147 Abs. 1 Nr. 2, 3); lohnkonto 6 y (§ 41 Abs. 1 S. 9 EStG); keine = no statutory duty.",
+          "enum": ["buchungsbeleg", "buch", "handelsbrief", "lohnkonto", "keine"]
+        },
+        "years": {
+          "description": "Counted from the end of the calendar year of the anchor date; at least the category's statutory minimum.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "anchor_field": {
+          "description": "The date field the period starts from (end of that year), e.g. a contract's end. Absent or empty: the document date.",
+          "type": "string"
+        },
+        "gdpr": {
+          "description": "Personal data under GDPR: after the period the document must be erased (Art. 17), not just may be.",
+          "type": "boolean"
+        },
+        "basis": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

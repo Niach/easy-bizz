@@ -1,0 +1,1326 @@
+{
+  "format": "Buchungsstapel",
+  "category": 21,
+  "version": 13,
+  "header_version": 700,
+  "sources": [
+    {
+      "title": "DATEV-Format, Formatbeschreibung › Buchungsstapel (developer portal)",
+      "url": "https://developer.datev.de/datev/platform/en/schnittstellenvorgaben/dtvf"
+    },
+    {
+      "title": "the same page as served by the portal's content API",
+      "url": "https://developer.datev.de/mediator/strapi/file-formats/edabeecu20kg6dhcbgxyews5"
+    },
+    {
+      "title": "Prüfprogramm DATEV-Format 2.2.3.0 (field types, lengths, required)",
+      "url": "https://developer.datev.de/assets/Datev_Format_Pruefprogramm_2_2_3_0_76439824cb.zip"
+    },
+    {
+      "title": "Musterdaten DATEV-Format (column names as written in files)",
+      "url": "https://developer.datev.de/assets/Musterdaten_DATEV_Format_0_7f9322b9cc.zip"
+    }
+  ],
+  "retrieved": "2026-12-07",
+  "notes": [
+    "Version 13 has one column more than version 12: 125, Abw. Skontokonto.",
+    "Generalumkehr is field 118, a text field with 0 or 1. The BU key stays the tax key.",
+    "Belegdatum is day and month; the year follows from header field 13 (WJ-Beginn).",
+    "Beleglink holds BEDI \"<GUID>\"; its inner quotes are doubled in the file, as in every text field.",
+    "Belegfeld 1 takes letters, digits and _ $ % & * + / - only."
+  ],
+  "unverified": [
+    "Belegfeld 2: the sources disagree on the length, 36 or 12 characters.",
+    "Field 118: one source also mentions the letter G. easy-bizz writes 0 or 1.",
+    "Character set: the documentation asks for Windows-1252, or Unicode with a byte order mark; a UTF-8 file without one also exists among the samples. easy-bizz writes Windows-1252."
+  ],
+  "fields": [
+    {
+      "number": 1,
+      "column": "Umsatz (ohne Soll/Haben-Kz)",
+      "quoted": false,
+      "type": "Betrag",
+      "length": 10,
+      "decimals": 2,
+      "required": true,
+      "pattern": "^[0-9]{1,10},[0-9]{2}$",
+      "nonzero": true,
+      "aliases": [
+        "Umsatz"
+      ]
+    },
+    {
+      "number": 2,
+      "column": "Soll/Haben-Kennzeichen",
+      "quoted": true,
+      "type": "Text",
+      "length": 1,
+      "decimals": 0,
+      "required": true,
+      "pattern": "^[HS]$"
+    },
+    {
+      "number": 3,
+      "column": "WKZ Umsatz",
+      "quoted": true,
+      "type": "Text",
+      "length": 3,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[A-Z]{3}$"
+    },
+    {
+      "number": 4,
+      "column": "Kurs",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 5,
+      "decimals": 6,
+      "required": false,
+      "pattern": "^[1-9][0-9]{0,3},[0-9]{2,6}$"
+    },
+    {
+      "number": 5,
+      "column": "Basis-Umsatz",
+      "quoted": false,
+      "type": "Betrag",
+      "length": 10,
+      "decimals": 2,
+      "required": false,
+      "pattern": "^[0-9]{1,10},[0-9]{2}$",
+      "nonzero": true
+    },
+    {
+      "number": 6,
+      "column": "WKZ Basis-Umsatz",
+      "quoted": true,
+      "type": "Text",
+      "length": 3,
+      "decimals": 0,
+      "required": false,
+      "pattern": ""
+    },
+    {
+      "number": 7,
+      "column": "Konto",
+      "quoted": false,
+      "type": "Konto",
+      "length": 9,
+      "decimals": 0,
+      "required": true,
+      "pattern": "^[0-9]{1,9}$",
+      "nonzero": true,
+      "aliases": [
+        "Kontonummer"
+      ]
+    },
+    {
+      "number": 8,
+      "column": "Gegenkonto (ohne BU-Schlüssel)",
+      "quoted": false,
+      "type": "Konto",
+      "length": 9,
+      "decimals": 0,
+      "required": true,
+      "pattern": "^[0-9]{1,9}$",
+      "nonzero": true
+    },
+    {
+      "number": 9,
+      "column": "BU-Schlüssel",
+      "quoted": true,
+      "type": "Text",
+      "length": 4,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{1,4}$",
+      "note": "Written without leading zeros, one to four digits."
+    },
+    {
+      "number": 10,
+      "column": "Belegdatum",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": true,
+      "pattern": "^[0-9]{4}$"
+    },
+    {
+      "number": 11,
+      "column": "Belegfeld 1",
+      "quoted": true,
+      "type": "Text",
+      "length": 36,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9A-Za-z_$%&*+/-]{0,36}$"
+    },
+    {
+      "number": 12,
+      "column": "Belegfeld 2",
+      "quoted": true,
+      "type": "Text",
+      "length": 12,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9A-Za-z_$%&*+/-]{0,36}$"
+    },
+    {
+      "number": 13,
+      "column": "Skonto",
+      "quoted": false,
+      "type": "Betrag",
+      "length": 8,
+      "decimals": 2,
+      "required": false,
+      "pattern": "^[1-9][0-9]{0,7},[0-9]{2}$"
+    },
+    {
+      "number": 14,
+      "column": "Buchungstext",
+      "quoted": true,
+      "type": "Text",
+      "length": 60,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,60}$"
+    },
+    {
+      "number": 15,
+      "column": "Postensperre",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[01]$"
+    },
+    {
+      "number": 16,
+      "column": "Diverse Adressnummer",
+      "quoted": true,
+      "type": "Text",
+      "length": 9,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9A-Za-z_]{0,9}$"
+    },
+    {
+      "number": 17,
+      "column": "Geschäftspartnerbank",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 3,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{3}$"
+    },
+    {
+      "number": 18,
+      "column": "Sachverhalt",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 2,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{2}$"
+    },
+    {
+      "number": 19,
+      "column": "Zinssperre",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[01]$"
+    },
+    {
+      "number": 20,
+      "column": "Beleglink",
+      "quoted": true,
+      "type": "Text",
+      "length": 210,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,210}$",
+      "note": "Any text. A link into a DATEV program (BEDI, DDMS or DORG, then a quoted GUID) is checked separately."
+    },
+    {
+      "number": 21,
+      "column": "Beleginfo - Art 1",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 22,
+      "column": "Beleginfo - Inhalt 1",
+      "quoted": true,
+      "type": "Text",
+      "length": 210,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,210}$"
+    },
+    {
+      "number": 23,
+      "column": "Beleginfo - Art 2",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 24,
+      "column": "Beleginfo - Inhalt 2",
+      "quoted": true,
+      "type": "Text",
+      "length": 210,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,210}$"
+    },
+    {
+      "number": 25,
+      "column": "Beleginfo - Art 3",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 26,
+      "column": "Beleginfo - Inhalt 3",
+      "quoted": true,
+      "type": "Text",
+      "length": 210,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,210}$"
+    },
+    {
+      "number": 27,
+      "column": "Beleginfo - Art 4",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 28,
+      "column": "Beleginfo - Inhalt 4",
+      "quoted": true,
+      "type": "Text",
+      "length": 210,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,210}$"
+    },
+    {
+      "number": 29,
+      "column": "Beleginfo - Art 5",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 30,
+      "column": "Beleginfo - Inhalt 5",
+      "quoted": true,
+      "type": "Text",
+      "length": 210,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,210}$"
+    },
+    {
+      "number": 31,
+      "column": "Beleginfo - Art 6",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 32,
+      "column": "Beleginfo - Inhalt 6",
+      "quoted": true,
+      "type": "Text",
+      "length": 210,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,210}$"
+    },
+    {
+      "number": 33,
+      "column": "Beleginfo - Art 7",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 34,
+      "column": "Beleginfo - Inhalt 7",
+      "quoted": true,
+      "type": "Text",
+      "length": 210,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,210}$"
+    },
+    {
+      "number": 35,
+      "column": "Beleginfo - Art 8",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 36,
+      "column": "Beleginfo - Inhalt 8",
+      "quoted": true,
+      "type": "Text",
+      "length": 210,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,210}$"
+    },
+    {
+      "number": 37,
+      "column": "KOST1 - Kostenstelle",
+      "quoted": true,
+      "type": "Text",
+      "length": 36,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9A-Za-z_ ]{0,36}$"
+    },
+    {
+      "number": 38,
+      "column": "KOST2 - Kostenstelle",
+      "quoted": true,
+      "type": "Text",
+      "length": 36,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9A-Za-z_ ]{0,36}$"
+    },
+    {
+      "number": 39,
+      "column": "Kost-Menge",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 12,
+      "decimals": 4,
+      "required": false,
+      "pattern": "^[0-9]{12},[0-9]{4}$"
+    },
+    {
+      "number": 40,
+      "column": "EU-Land u. UStID (Bestimmung)",
+      "quoted": true,
+      "type": "Text",
+      "length": 15,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,15}$",
+      "aliases": [
+        "EU-Mitgliedstaat u. UStID (Bestimmung)"
+      ]
+    },
+    {
+      "number": 41,
+      "column": "EU-Steuersatz (Bestimmung)",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 2,
+      "decimals": 2,
+      "required": false,
+      "pattern": "^[0-9]{2},[0-9]{2}$"
+    },
+    {
+      "number": 42,
+      "column": "Abw. Versteuerungsart",
+      "quoted": true,
+      "type": "Text",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[IKPS]$"
+    },
+    {
+      "number": 43,
+      "column": "Sachverhalt L+L",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 3,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{1,3}$"
+    },
+    {
+      "number": 44,
+      "column": "Funktionsergänzung L+L",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 3,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,3}$"
+    },
+    {
+      "number": 45,
+      "column": "BU 49 Hauptfunktionstyp",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$",
+      "aliases": [
+        "BU 49 Hauptfunktiontyp"
+      ]
+    },
+    {
+      "number": 46,
+      "column": "BU 49 Hauptfunktionsnummer",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 2,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,2}$"
+    },
+    {
+      "number": 47,
+      "column": "BU 49 Funktionsergänzung",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 3,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,3}$"
+    },
+    {
+      "number": 48,
+      "column": "Zusatzinformation - Art 1",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 49,
+      "column": "Zusatzinformation- Inhalt 1",
+      "quoted": true,
+      "type": "Text",
+      "length": 210,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,210}$"
+    },
+    {
+      "number": 50,
+      "column": "Zusatzinformation - Art 2",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 51,
+      "column": "Zusatzinformation- Inhalt 2",
+      "quoted": true,
+      "type": "Text",
+      "length": 210,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,210}$"
+    },
+    {
+      "number": 52,
+      "column": "Zusatzinformation - Art 3",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 53,
+      "column": "Zusatzinformation- Inhalt 3",
+      "quoted": true,
+      "type": "Text",
+      "length": 210,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,210}$"
+    },
+    {
+      "number": 54,
+      "column": "Zusatzinformation - Art 4",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 55,
+      "column": "Zusatzinformation- Inhalt 4",
+      "quoted": true,
+      "type": "Text",
+      "length": 210,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,210}$"
+    },
+    {
+      "number": 56,
+      "column": "Zusatzinformation - Art 5",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 57,
+      "column": "Zusatzinformation- Inhalt 5",
+      "quoted": true,
+      "type": "Text",
+      "length": 210,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,210}$"
+    },
+    {
+      "number": 58,
+      "column": "Zusatzinformation - Art 6",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 59,
+      "column": "Zusatzinformation- Inhalt 6",
+      "quoted": true,
+      "type": "Text",
+      "length": 210,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,210}$"
+    },
+    {
+      "number": 60,
+      "column": "Zusatzinformation - Art 7",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 61,
+      "column": "Zusatzinformation- Inhalt 7",
+      "quoted": true,
+      "type": "Text",
+      "length": 210,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,210}$"
+    },
+    {
+      "number": 62,
+      "column": "Zusatzinformation - Art 8",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 63,
+      "column": "Zusatzinformation- Inhalt 8",
+      "quoted": true,
+      "type": "Text",
+      "length": 210,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,210}$"
+    },
+    {
+      "number": 64,
+      "column": "Zusatzinformation - Art 9",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 65,
+      "column": "Zusatzinformation- Inhalt 9",
+      "quoted": true,
+      "type": "Text",
+      "length": 210,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,210}$"
+    },
+    {
+      "number": 66,
+      "column": "Zusatzinformation - Art 10",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 67,
+      "column": "Zusatzinformation- Inhalt 10",
+      "quoted": true,
+      "type": "Text",
+      "length": 210,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,210}$"
+    },
+    {
+      "number": 68,
+      "column": "Zusatzinformation - Art 11",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 69,
+      "column": "Zusatzinformation- Inhalt 11",
+      "quoted": true,
+      "type": "Text",
+      "length": 210,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,210}$"
+    },
+    {
+      "number": 70,
+      "column": "Zusatzinformation - Art 12",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 71,
+      "column": "Zusatzinformation- Inhalt 12",
+      "quoted": true,
+      "type": "Text",
+      "length": 210,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,210}$"
+    },
+    {
+      "number": 72,
+      "column": "Zusatzinformation - Art 13",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 73,
+      "column": "Zusatzinformation- Inhalt 13",
+      "quoted": true,
+      "type": "Text",
+      "length": 210,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,210}$"
+    },
+    {
+      "number": 74,
+      "column": "Zusatzinformation - Art 14",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 75,
+      "column": "Zusatzinformation- Inhalt 14",
+      "quoted": true,
+      "type": "Text",
+      "length": 210,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,210}$"
+    },
+    {
+      "number": 76,
+      "column": "Zusatzinformation - Art 15",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 77,
+      "column": "Zusatzinformation- Inhalt 15",
+      "quoted": true,
+      "type": "Text",
+      "length": 210,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,210}$"
+    },
+    {
+      "number": 78,
+      "column": "Zusatzinformation - Art 16",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 79,
+      "column": "Zusatzinformation- Inhalt 16",
+      "quoted": true,
+      "type": "Text",
+      "length": 210,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,210}$"
+    },
+    {
+      "number": 80,
+      "column": "Zusatzinformation - Art 17",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 81,
+      "column": "Zusatzinformation- Inhalt 17",
+      "quoted": true,
+      "type": "Text",
+      "length": 210,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,210}$"
+    },
+    {
+      "number": 82,
+      "column": "Zusatzinformation - Art 18",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 83,
+      "column": "Zusatzinformation- Inhalt 18",
+      "quoted": true,
+      "type": "Text",
+      "length": 210,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,210}$"
+    },
+    {
+      "number": 84,
+      "column": "Zusatzinformation - Art 19",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 85,
+      "column": "Zusatzinformation- Inhalt 19",
+      "quoted": true,
+      "type": "Text",
+      "length": 210,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,210}$"
+    },
+    {
+      "number": 86,
+      "column": "Zusatzinformation - Art 20",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 87,
+      "column": "Zusatzinformation- Inhalt 20",
+      "quoted": true,
+      "type": "Text",
+      "length": 210,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,210}$"
+    },
+    {
+      "number": 88,
+      "column": "Stück",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,8}$"
+    },
+    {
+      "number": 89,
+      "column": "Gewicht",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 8,
+      "decimals": 2,
+      "required": false,
+      "pattern": "^[0-9]{1,8},[0-9]{2}$"
+    },
+    {
+      "number": 90,
+      "column": "Zahlweise",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 2,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,2}$"
+    },
+    {
+      "number": 91,
+      "column": "Forderungsart",
+      "quoted": true,
+      "type": "Text",
+      "length": 10,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9A-Za-z_]{0,10}$"
+    },
+    {
+      "number": 92,
+      "column": "Veranlagungsjahr",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 4,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^20[0-9]{2}$"
+    },
+    {
+      "number": 93,
+      "column": "Zugeordnete Fälligkeit",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 94,
+      "column": "Skontotyp",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]$"
+    },
+    {
+      "number": 95,
+      "column": "Auftragsnummer",
+      "quoted": true,
+      "type": "Text",
+      "length": 30,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,30}$"
+    },
+    {
+      "number": 96,
+      "column": "Buchungstyp",
+      "quoted": true,
+      "type": "Text",
+      "length": 2,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[A-Z]{2}$",
+      "aliases": [
+        "Buchungstyp (Anzahlungen)"
+      ]
+    },
+    {
+      "number": 97,
+      "column": "USt-Schlüssel (Anzahlungen)",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 2,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,4}$"
+    },
+    {
+      "number": 98,
+      "column": "EU-Land (Anzahlungen)",
+      "quoted": true,
+      "type": "Text",
+      "length": 2,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[A-Z]{2}$",
+      "aliases": [
+        "EU-Mitgliedstaat (Anzahlungen)"
+      ]
+    },
+    {
+      "number": 99,
+      "column": "Sachverhalt L+L (Anzahlungen)",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 3,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{0,3}$"
+    },
+    {
+      "number": 100,
+      "column": "EU-Steuersatz (Anzahlungen)",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 2,
+      "decimals": 2,
+      "required": false,
+      "pattern": "^[0-9]{1,2},[0-9]{2}$"
+    },
+    {
+      "number": 101,
+      "column": "Erlöskonto (Anzahlungen)",
+      "quoted": false,
+      "type": "Konto",
+      "length": 9,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{4,8}$"
+    },
+    {
+      "number": 102,
+      "column": "Herkunft-Kz",
+      "quoted": true,
+      "type": "Text",
+      "length": 2,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[A-Z]{2}$"
+    },
+    {
+      "number": 103,
+      "column": "Buchungs GUID",
+      "quoted": true,
+      "type": "Text",
+      "length": 36,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,36}$",
+      "aliases": [
+        "Leerfeld"
+      ],
+      "note": "Reserved for DATEV. Leave it empty."
+    },
+    {
+      "number": 104,
+      "column": "KOST-Datum",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 105,
+      "column": "SEPA-Mandatsreferenz",
+      "quoted": true,
+      "type": "Text",
+      "length": 35,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,35}$"
+    },
+    {
+      "number": 106,
+      "column": "Skontosperre",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[01|]$"
+    },
+    {
+      "number": 107,
+      "column": "Gesellschaftername",
+      "quoted": true,
+      "type": "Text",
+      "length": 76,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,76}$"
+    },
+    {
+      "number": 108,
+      "column": "Beteiligtennummer",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 4,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{4}$"
+    },
+    {
+      "number": 109,
+      "column": "Identifikationsnummer",
+      "quoted": true,
+      "type": "Text",
+      "length": 11,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,11}$"
+    },
+    {
+      "number": 110,
+      "column": "Zeichnernummer",
+      "quoted": true,
+      "type": "Text",
+      "length": 20,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,20}$"
+    },
+    {
+      "number": 111,
+      "column": "Postensperre bis",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 112,
+      "column": "Bezeichnung SoBil-Sachverhalt",
+      "quoted": true,
+      "type": "Text",
+      "length": 30,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,30}$"
+    },
+    {
+      "number": 113,
+      "column": "Kennzeichen SoBil-Buchung",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 2,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{1,2}$"
+    },
+    {
+      "number": 114,
+      "column": "Festschreibung",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[01]$"
+    },
+    {
+      "number": 115,
+      "column": "Leistungsdatum",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 116,
+      "column": "Datum Zuord. Steuerperiode",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 117,
+      "column": "Fälligkeit",
+      "quoted": false,
+      "type": "Datum",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])20[0-9]{2}$"
+    },
+    {
+      "number": 118,
+      "column": "Generalumkehr (GU)",
+      "quoted": true,
+      "type": "Text",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[01]$",
+      "aliases": [
+        "Generalumkehr"
+      ]
+    },
+    {
+      "number": 119,
+      "column": "Steuersatz",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 2,
+      "decimals": 2,
+      "required": false,
+      "pattern": "^[0-9]{1,2},[0-9]{2}$"
+    },
+    {
+      "number": 120,
+      "column": "Land",
+      "quoted": true,
+      "type": "Text",
+      "length": 2,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[A-Z]{2}$"
+    },
+    {
+      "number": 121,
+      "column": "Abrechnungsreferenz",
+      "quoted": true,
+      "type": "Text",
+      "length": 50,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,50}$"
+    },
+    {
+      "number": 122,
+      "column": "BVV-Position",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 1,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[1-5|]$",
+      "aliases": [
+        "BVV-Position (Betriebsvermögensvergleich)"
+      ]
+    },
+    {
+      "number": 123,
+      "column": "EU-Land u. UStID (Ursprung)",
+      "quoted": true,
+      "type": "Text",
+      "length": 15,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^.{0,15}$",
+      "aliases": [
+        "EU-Mitgliedstaat u. UStID (Ursprung)"
+      ]
+    },
+    {
+      "number": 124,
+      "column": "EU-Steuersatz (Ursprung)",
+      "quoted": false,
+      "type": "Zahl",
+      "length": 2,
+      "decimals": 2,
+      "required": false,
+      "pattern": "^[0-9]{2},[0-9]{2}$"
+    },
+    {
+      "number": 125,
+      "column": "Abw. Skontokonto",
+      "quoted": false,
+      "type": "Konto",
+      "length": 8,
+      "decimals": 0,
+      "required": false,
+      "pattern": "^[0-9]{1,9}$"
+    }
+  ]
+}

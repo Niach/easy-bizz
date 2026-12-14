@@ -1,0 +1,10 @@
+$/kind = ""
+$/title = ""
+$/detail = ""
+done = Icon(name="ui-success", tone="success", visible=eq(a=$/kind, b="done"))
+error = Icon(name="ui-error", tone="danger", visible=eq(a=$/kind, b="error"))
+title = Text(text=$/title, variant="label", live="polite")
+detail = Text(text=$/detail, variant="muted", visible=not(value=eq(a=$/detail, b="")))
+words = Stack(gap="xs", children=[title, detail], style={flexGrow: 1, flexShrink: 1, minWidth: 0})
+close = Button(icon="ui-close", label="Schließen", variant="ghost", size="icon-xs", on={press: Event("schliessen")})
+root = Box(style={display: "flex", flexDirection: "row", alignItems: "center", gap: "$spacing.md", paddingVertical: "$spacing.md", paddingHorizontal: "$spacing.lg", backgroundColor: "$color.card", borderWidth: 1, borderColor: "$color.border", borderRadius: "$radius.lg"}, children=[done, error, words, close])

@@ -1,0 +1,15 @@
+{
+  "$schema": "../../../schema/extension.schema.json",
+  "id": "example.intake.pos",
+  "name": "Example POS",
+  "version": "1.2.0",
+  "description": "A fictional POS vendor API: daily closings and single receipts with TSE data.",
+  "produces": ["z_bon", "kassenbeleg"],
+  "trigger": { "kind": "schedule", "every_minutes": 60 },
+  "network": { "origins": ["https://api.pos.example", "https://auth.pos.example:8443"] },
+  "credentials": [
+    { "id": "client_id", "label": "Client ID", "kind": "username" },
+    { "id": "api_token", "label": "API token", "kind": "api_key" }
+  ],
+  "sandbox": { "runtime": "rhai", "entry": "main.rhai" }
+}

@@ -1,0 +1,335 @@
+{
+  "id": "easybizz.accounting",
+  "name": "Buchhaltung",
+  "version": "0.1.0",
+  "formatVersion": 6,
+  "description": "Bookkeeping for a German shop on top of the vault: SKR03, posting proposals from e-invoices and Z-Bons, Debitoren/Kreditoren, period lock (GoBD), monthly close checklist.",
+  "icon": {
+    "glyph": "calculator",
+    "color": "green"
+  },
+  "records": {
+    "posting": {
+      "title": "Posting",
+      "description": "One Buchung. Never changed once booked; corrections are Storno postings (reverses).",
+      "policy": {
+        "update": "owners",
+        "delete": "owners"
+      },
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "date",
+          "amount",
+          "side",
+          "account",
+          "contra_account",
+          "document_field_1",
+          "text",
+          "source_document"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 36,
+            "description": "Stable posting id (A UUID)"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "Belegdatum"
+          },
+          "amount": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "Umsatz in EUR, positive. Decimal as a string, two decimals (e.g. \"119.00\")"
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "S",
+              "H"
+            ],
+            "description": "Soll/Haben of account"
+          },
+          "account": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999999999,
+            "description": "Konto"
+          },
+          "contra_account": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999999999,
+            "description": "Gegenkonto"
+          },
+          "bu_key": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9999,
+            "description": "BU-Schlüssel; absent on automatic accounts"
+          },
+          "document_field_1": {
+            "type": "string",
+            "maxLength": 36,
+            "description": "Belegfeld 1"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "Buchungstext"
+          },
+          "source_document": {
+            "type": "string",
+            "maxLength": 36,
+            "description": "Vault document GUID (Beleglink)"
+          },
+          "reverses": {
+            "type": "string",
+            "maxLength": 36,
+            "description": "For a Storno: the reversed posting's id"
+          }
+        }
+      }
+    },
+    "batch": {
+      "title": "Buchungsstapel",
+      "description": "One period's batch and its lock (Festschreibung).",
+      "policy": {
+        "update": "owners",
+        "delete": "owners"
+      },
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "period"
+        ],
+        "properties": {
+          "period": {
+            "type": "string",
+            "maxLength": 7,
+            "description": "YYYY-MM"
+          },
+          "locked_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the period was locked; absent while open"
+          },
+          "posting_count": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "personal_account": {
+      "title": "Personal account",
+      "description": "A Debitor or Kreditor derived from an invoice party.",
+      "policy": {
+        "update": "owners",
+        "delete": "owners"
+      },
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "number",
+          "role",
+          "key",
+          "name"
+        ],
+        "properties": {
+          "number": {
+            "type": "integer",
+            "minimum": 10000,
+            "maximum": 99999,
+            "description": "10000-69999 Debitoren, 70000-99999 Kreditoren"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "debitor",
+              "kreditor"
+            ]
+          },
+          "key": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "vat:<VAT id> or hash:<name+address hash>"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "vat_id": {
+            "type": "string",
+            "maxLength": 40
+          }
+        }
+      }
+    },
+    "supplier_rule": {
+      "title": "Supplier rule",
+      "description": "Where a supplier's invoices are booked.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "supplier",
+          "mode"
+        ],
+        "properties": {
+          "supplier": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "The supplier's party key"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "goods",
+              "account"
+            ],
+            "description": "goods = Wareneingang by VAT rate"
+          },
+          "account": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 99999999,
+            "description": "The account when mode is account"
+          }
+        }
+      }
+    },
+    "review_item": {
+      "title": "Review item",
+      "description": "A proposal the rules were not sure about: the owner's inbox.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source_document",
+          "reasons",
+          "status"
+        ],
+        "properties": {
+          "source_document": {
+            "type": "string",
+            "maxLength": 36
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "description": "ReviewReason codes"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "booked",
+              "dismissed"
+            ]
+          }
+        }
+      }
+    },
+    "cash_closing": {
+      "title": "Cash closing",
+      "description": "A received Z-Bon (the full breakdown stays in the vault document).",
+      "policy": {
+        "update": "owners",
+        "delete": "owners"
+      },
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "date",
+          "register_id",
+          "z_number",
+          "source_document"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "Z_BUCHUNGSTAG"
+          },
+          "register_id": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Z_KASSE_ID"
+          },
+          "z_number": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50,
+            "description": "Z_NR, alphanumeric since DSFinV-K 3.0"
+          },
+          "sales_gross": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "Sum of sales. Decimal as a string, two decimals (e.g. \"119.00\")"
+          },
+          "source_document": {
+            "type": "string",
+            "maxLength": 36
+          }
+        }
+      }
+    },
+    "bank_item": {
+      "title": "Bank item",
+      "description": "A bank statement line and the document explaining it.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "date",
+          "amount",
+          "purpose"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "amount": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "Signed. Decimal as a string, two decimals (e.g. \"119.00\")"
+          },
+          "purpose": {
+            "type": "string",
+            "maxLength": 400,
+            "description": "Verwendungszweck"
+          },
+          "explained_by": {
+            "type": "string",
+            "maxLength": 36,
+            "description": "The explaining vault document"
+          }
+        }
+      }
+    }
+  }
+}

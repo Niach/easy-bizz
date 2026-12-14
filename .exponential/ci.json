@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "name": "ci",
+  "on": {
+    "push": {
+      "branches": [
+        "main"
+      ]
+    },
+    "pull_request": {},
+    "merge_train": {}
+  },
+  "jobs": {
+    "test": {
+      "runsOn": [
+        "linux"
+      ],
+      "steps": [
+        {
+          "name": "Format",
+          "run": "cargo fmt --all --check"
+        },
+        {
+          "name": "Licences",
+          "run": "packaging/licences/check.sh"
+        },
+        {
+          "name": "Clippy",
+          "run": "cargo clippy --workspace --exclude easy-bizz-desktop --all-targets --locked -- -D warnings"
+        },
+        {
+          "name": "Test",
+          "run": "cargo test --workspace --exclude easy-bizz-desktop --locked"
+        }
+      ]
+    },
+    "desktop": {
+      "runsOn": [
+        "linux"
+      ],
+      "steps": [
+        {
+          "name": "Clippy (desktop)",
+          "run": "cargo clippy -p easy-bizz-desktop --all-targets --locked -- -D warnings"
+        },
+        {
+          "name": "Test (desktop)",
+          "run": "cargo test -p easy-bizz-desktop --locked"
+        }
+      ]
+    }
+  }
+}
