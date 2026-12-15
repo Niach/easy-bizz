@@ -1,5 +1,5 @@
-//! Opt-in: regenerate the golden reference verdicts with the real KoSIT
-//! validator (needs Java, curl and network) and check they did not change.
+//! Opt-in: regenerate the golden reference verdicts and the encoding tables with the
+//! real KoSIT validator (needs Java, curl and network) and check they did not change.
 //!
 //! `cargo test -p pack-de --test regenerate -- --ignored`
 
@@ -19,10 +19,11 @@ fn golden_files_match_kosit() {
     let diff = Command::new("git")
         .args(["diff", "--exit-code", "--stat", "--"])
         .arg(crate_dir.join("fixtures/golden"))
+        .arg(root.join("crates/einvoice-validate/src/charsets.rs"))
         .status()
         .expect("git diff");
     assert!(
         diff.success(),
-        "the KoSIT validator now says something else: review and commit fixtures/golden"
+        "the KoSIT validator now says something else: review and commit the diff"
     );
 }

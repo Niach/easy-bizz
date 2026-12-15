@@ -156,6 +156,8 @@ mod tests {
                 ("mutedForeground", "background"),
                 ("mutedForeground", "card"),
                 ("mutedForeground", "muted"),
+                ("mutedForeground", "accent"),
+                ("primary", "accent"),
                 ("primary", "card"),
                 ("destructive", "card"),
                 ("success", "card"),

@@ -70,7 +70,13 @@ const PROCESS: &str = "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0";
 /// the page as it is: nothing is computed or checked, so validate the
 /// invoice first. Characters the bundled fonts lack are shown as □; the
 /// XML keeps them.
+///
+/// Neither profile allows terms outside EN 16931, so an invoice that has any
+/// is an [`Error::ExtensionTerms`].
 pub fn create(invoice: &Invoice, options: &Options) -> Result<Vec<u8>, Error> {
+    if invoice.has_extension_terms() {
+        return Err(Error::ExtensionTerms);
+    }
     let mut invoice = invoice.clone();
     invoice.process.specification_identifier =
         options.profile.specification_identifier().to_owned();

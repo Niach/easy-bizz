@@ -3,15 +3,34 @@
 //!
 //! The mapping follows EN 16931-3-3 (syntax binding for CII D16B). It is a
 //! pure model ↔ XML mapping: nothing is computed, defaulted or checked
-//! beyond what the model's types need. Elements outside EN 16931 (ZUGFeRD
-//! EXTENDED terms, BT-X-n) are skipped on read.
+//! beyond what the model's types need.
+//!
+//! Of ZUGFeRD EXTENDED it maps the line hierarchy, third-party payments and
+//! the terms in [`extended`](crate::extended). These are skipped on read:
+//! delivery terms and means of transport; the document's language, copy
+//! indicator and effective period; the invoice issuer's reference; prices
+//! with a type code; a second contact of a party, its type and fax number; a
+//! party's role code and the address of its legal registration; type code
+//! and measure of item attributes; type codes of accounting accounts; note
+//! codes of lines; names and banks of debited accounts; a payee per payment
+//! terms; VAT and gross totals per line.
+//!
+//! D16B allows one `ram:InvoiceReferencedDocument`. Several preceding
+//! invoices (BG-3) are all written, which only the Factur-X schemas accept:
+//! write such an XRechnung as UBL.
+
+use std::collections::HashMap;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 
 use crate::FormatError;
-use crate::codec::{date_102, non_default, parse_bool, parse_date_102, payment_terms};
+use crate::codec::{
+    date_102, non_default, parse_bool, parse_date_102, payment_terms, tax_point_code_from_cii,
+    tax_point_code_to_cii,
+};
 use crate::detect::{Format, format_of};
+use crate::extended::*;
 use crate::model::*;
 use crate::xml::{self, Element, Writer};
 
@@ -24,6 +43,9 @@ pub const RAM: &str =
 pub const UDT: &str = "urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100";
 /// `qdt:` qualified data types.
 pub const QDT: &str = "urn:un:unece:uncefact:data:standard:QualifiedDataType:100";
+
+/// How deep sub-lines nest at most, far beyond real invoices.
+const MAX_LINE_DEPTH: usize = 64;
 
 /// Reads a CII invoice.
 pub fn read(xml: &[u8]) -> Result<Invoice, FormatError> {
@@ -88,15 +110,17 @@ pub(crate) fn read_root(root: &Element) -> Result<Invoice, FormatError> {
 
     for d in agreement.all("ram:AdditionalReferencedDocument") {
         match d.text_at("ram:TypeCode").as_deref() {
-            Some("50") => inv.tender_or_lot_reference = d.text_at("ram:IssuerAssignedID"),
-            Some("130") => {
+            Some("50") if inv.tender_or_lot_reference.is_none() => {
+                inv.tender_or_lot_reference = d.text_at("ram:IssuerAssignedID")
+            }
+            Some("130") if inv.invoiced_object_identifier.is_none() => {
                 inv.invoiced_object_identifier = Some(Identifier {
                     value: d.text_at("ram:IssuerAssignedID").unwrap_or_default(),
                     scheme: d.text_at("ram:ReferenceTypeCode"),
                 })
             }
             Some("916") => inv.additional_documents.push(supporting_document(d)?),
-            _ => {}
+            _ => inv.extended.other_documents.push(reference(d)?),
         }
     }
 
@@ -120,11 +144,64 @@ pub(crate) fn read_root(root: &Element) -> Result<Invoice, FormatError> {
     }
 
     read_settlement(settlement, &mut inv)?;
+    let none = Element::default();
+    read_extended(
+        root,
+        agreement,
+        delivery.unwrap_or(&none),
+        settlement,
+        &mut inv,
+    )?;
 
+    let mut lines = Vec::new();
     for line in tx.all("ram:IncludedSupplyChainTradeLineItem") {
-        inv.lines.push(read_line(line)?);
+        let parent = line.text_at("ram:AssociatedDocumentLineDocument/ram:ParentLineID");
+        lines.push((read_line(line)?, parent));
     }
+    inv.lines = nest(lines);
     Ok(inv)
+}
+
+/// CII lists all lines flat, sub-lines naming their parent's BT-126. A line
+/// stays at the top if its parent does not exist or if its parents do not
+/// end within [`MAX_LINE_DEPTH`] steps, as in a cycle.
+fn nest(lines: Vec<(InvoiceLine, Option<String>)>) -> Vec<InvoiceLine> {
+    let mut by_id = HashMap::new();
+    for (i, (line, _)) in lines.iter().enumerate() {
+        by_id.entry(line.id.clone()).or_insert(i);
+    }
+    let parents: Vec<Option<usize>> = lines
+        .iter()
+        .map(|(_, parent)| by_id.get(parent.as_ref()?).copied())
+        .collect();
+    let ends = |line: usize| {
+        std::iter::successors(Some(line), |&at| parents[at])
+            .nth(MAX_LINE_DEPTH)
+            .is_none()
+    };
+    let mut children = vec![Vec::new(); lines.len()];
+    let mut top = Vec::new();
+    for (i, parent) in parents.iter().enumerate() {
+        match parent {
+            Some(parent) if ends(i) => children[*parent].push(i),
+            _ => top.push(i),
+        }
+    }
+    fn build(
+        ids: &[usize],
+        children: &[Vec<usize>],
+        lines: &mut [Option<InvoiceLine>],
+    ) -> Vec<InvoiceLine> {
+        ids.iter()
+            .filter_map(|&i| {
+                let mut line = lines[i].take()?;
+                line.sub_lines = build(&children[i], children, lines);
+                Some(line)
+            })
+            .collect()
+    }
+    let mut lines: Vec<_> = lines.into_iter().map(|(line, _)| Some(line)).collect();
+    build(&top, &children, &mut lines)
 }
 
 fn read_settlement(s: &Element, inv: &mut Invoice) -> Result<(), FormatError> {
@@ -174,11 +251,22 @@ fn read_settlement(s: &Element, inv: &mut Invoice) -> Result<(), FormatError> {
         card,
         direct_debit,
     });
-    inv.payment_terms = first_term("ram:Description");
-    for t in &terms {
-        if inv.due_date.is_none() {
-            inv.due_date = opt_date(t, "ram:DueDateDateTime/udt:DateTimeString")?;
-        }
+    let terms: Vec<PaymentTerms> = terms
+        .iter()
+        .map(|t| read_terms(t))
+        .collect::<Result<_, _>>()?;
+    let descriptions: Vec<&str> = terms
+        .iter()
+        .filter_map(|t| t.description.as_deref())
+        .collect();
+    inv.payment_terms = (!descriptions.is_empty()).then(|| descriptions.join("\n"));
+    // With a cash discount, its date comes first and the due date last.
+    inv.due_date = terms.iter().filter_map(|t| t.due_date).max();
+    let plain = |t: &PaymentTerms| {
+        t.partial_amount.is_none() && t.penalty.is_none() && t.discount.is_none()
+    };
+    if terms.len() > 1 || !terms.iter().all(plain) {
+        inv.extended.payment_terms = terms;
     }
 
     for tax in s.all("ram:ApplicableTradeTax") {
@@ -189,7 +277,9 @@ fn read_settlement(s: &Element, inv: &mut Invoice) -> Result<(), FormatError> {
             };
         }
         if inv.tax_point_date_code.is_none() {
-            inv.tax_point_date_code = tax.text_at("ram:DueDateTypeCode");
+            inv.tax_point_date_code = tax
+                .text_at("ram:DueDateTypeCode")
+                .map(tax_point_code_from_cii);
         }
         inv.vat_breakdown.push(VatBreakdown {
             taxable_amount: tax.req_dec("ram:BasisAmount")?,
@@ -198,6 +288,8 @@ fn read_settlement(s: &Element, inv: &mut Invoice) -> Result<(), FormatError> {
             rate: tax.dec_at("ram:RateApplicablePercent")?,
             exemption_reason: tax.text_at("ram:ExemptionReason"),
             exemption_reason_code: tax.text_at("ram:ExemptionReasonCode"),
+            line_total: tax.dec_at("ram:LineTotalBasisAmount")?,
+            allowance_charge_total: tax.dec_at("ram:AllowanceChargeBasisAmount")?,
         });
     }
 
@@ -254,6 +346,13 @@ fn read_settlement(s: &Element, inv: &mut Invoice) -> Result<(), FormatError> {
         amount_due: sum.req_dec("ram:DuePayableAmount")?,
     };
 
+    for a in s.all("ram:SpecifiedFinancialAdjustment") {
+        inv.third_party_payments.push(ThirdPartyPayment {
+            payment_type: None,
+            amount: a.req_dec("ram:ActualAmount")?,
+            description: a.text_at("ram:Reason"),
+        });
+    }
     for r in s.all("ram:InvoiceReferencedDocument") {
         inv.preceding_invoices.push(PrecedingInvoice {
             reference: r.text_at("ram:IssuerAssignedID").unwrap_or_default(),
@@ -271,15 +370,293 @@ fn read_settlement(s: &Element, inv: &mut Invoice) -> Result<(), FormatError> {
     Ok(())
 }
 
+fn read_extended(
+    root: &Element,
+    agreement: &Element,
+    delivery: &Element,
+    settlement: &Element,
+    inv: &mut Invoice,
+) -> Result<(), FormatError> {
+    let ext = &mut inv.extended;
+    ext.test = root.bool_at("rsm:ExchangedDocumentContext/ram:TestIndicator/udt:Indicator")?;
+    ext.document_name = root.text_at("rsm:ExchangedDocument/ram:Name");
+    for (section, roles) in [
+        (
+            agreement,
+            &[
+                PartyRole::SalesAgent,
+                PartyRole::BuyerTaxRepresentative,
+                PartyRole::ProductEndUser,
+                PartyRole::BuyerAgent,
+            ][..],
+        ),
+        (delivery, &[PartyRole::UltimateShipTo, PartyRole::ShipFrom]),
+        (
+            settlement,
+            &[PartyRole::Invoicer, PartyRole::Invoicee, PartyRole::Payer],
+        ),
+    ] {
+        for role in roles {
+            if let Some(p) = section.get(role.element()) {
+                ext.parties.push((*role, party(p)));
+            }
+        }
+    }
+    // Without what EN 16931 has of them, which is in the model's own terms.
+    let more = |p: &Element| {
+        let first = party_id(p);
+        let mut more = Party {
+            name: String::new(),
+            ..party(p)
+        };
+        if let Some(at) = more
+            .identifiers
+            .iter()
+            .position(|id| Some(id) == first.as_ref())
+        {
+            more.identifiers.remove(at);
+        }
+        more
+    };
+    if let Some(p) = delivery.get("ram:ShipToTradeParty") {
+        ext.ship_to = Party {
+            address: None,
+            ..more(p)
+        };
+    }
+    if let Some(p) = settlement.get("ram:PayeeTradeParty") {
+        ext.payee = Party {
+            legal_registration_identifier: None,
+            ..more(p)
+        };
+    }
+    let date = |section: &Element, document: &str| {
+        formatted_date_at(section, &format!("{document}/ram:FormattedIssueDateTime"))
+    };
+    ext.sales_order_date = date(agreement, "ram:SellerOrderReferencedDocument")?;
+    ext.purchase_order_date = date(agreement, "ram:BuyerOrderReferencedDocument")?;
+    ext.contract_date = date(agreement, "ram:ContractReferencedDocument")?;
+    ext.despatch_advice_date = date(delivery, "ram:DespatchAdviceReferencedDocument")?;
+    ext.receiving_advice_date = date(delivery, "ram:ReceivingAdviceReferencedDocument")?;
+    ext.quotation = reference_at(agreement, "ram:QuotationReferencedDocument")?;
+    ext.delivery_note = reference_at(delivery, "ram:DeliveryNoteReferencedDocument")?;
+    ext.ultimate_customer_orders =
+        references(agreement, "ram:UltimateCustomerOrderReferencedDocument")?;
+    ext.tax_currency_exchange = settlement
+        .get("ram:TaxApplicableTradeCurrencyExchange")
+        .map(|x| {
+            Ok::<_, FormatError>(CurrencyExchange {
+                source_currency: x.text_at("ram:SourceCurrencyCode").unwrap_or_default(),
+                target_currency: x.text_at("ram:TargetCurrencyCode").unwrap_or_default(),
+                rate: x.req_dec("ram:ConversionRate")?,
+                date: opt_date(x, "ram:ConversionRateDateTime/udt:DateTimeString")?,
+            })
+        })
+        .transpose()?;
+    for c in settlement.all("ram:SpecifiedLogisticsServiceCharge") {
+        ext.logistics_charges.push(LogisticsCharge {
+            description: c.text_at("ram:Description").unwrap_or_default(),
+            amount: c.req_dec("ram:AppliedAmount")?,
+            vat: included_vat(c, "ram:AppliedTradeTax")?,
+        });
+    }
+    for p in settlement.all("ram:SpecifiedAdvancePayment") {
+        ext.advance_payments.push(AdvancePayment {
+            amount: p.req_dec("ram:PaidAmount")?,
+            date: formatted_date_at(p, "ram:FormattedReceivedDateTime")?,
+            vat: included_vat(p, "ram:IncludedTradeTax")?,
+            invoice: reference_at(p, "ram:InvoiceSpecifiedReferencedDocument")?,
+        });
+    }
+    Ok(())
+}
+
+fn read_line_extended(
+    product: &Element,
+    agreement: &Element,
+    delivery: &Element,
+    settlement: &Element,
+) -> Result<LineExtended, FormatError> {
+    let summation = "ram:SpecifiedTradeSettlementLineMonetarySummation";
+    Ok(LineExtended {
+        purchase_order: DocumentReference {
+            line_id: None,
+            ..reference_at(agreement, "ram:BuyerOrderReferencedDocument")?.unwrap_or_default()
+        },
+        sales_order: reference_at(agreement, "ram:SellerOrderReferencedDocument")?,
+        quotation: reference_at(agreement, "ram:QuotationReferencedDocument")?,
+        contract: reference_at(agreement, "ram:ContractReferencedDocument")?,
+        other_documents: references(agreement, "ram:AdditionalReferencedDocument")?,
+        ultimate_customer_orders: references(
+            agreement,
+            "ram:UltimateCustomerOrderReferencedDocument",
+        )?,
+        price_adjustments: Vec::new(),
+        charge_free_quantity: delivery.quantity_at("ram:ChargeFreeQuantity")?,
+        package_quantity: delivery.quantity_at("ram:PackageQuantity")?,
+        per_package_quantity: delivery.quantity_at("ram:PerPackageUnitQuantity")?,
+        ship_to: delivery.get("ram:ShipToTradeParty").map(party),
+        ultimate_ship_to: delivery.get("ram:UltimateShipToTradeParty").map(party),
+        delivery_date: opt_date(
+            delivery,
+            "ram:ActualDeliverySupplyChainEvent/ram:OccurrenceDateTime/udt:DateTimeString",
+        )?,
+        despatch_advice: reference_at(delivery, "ram:DespatchAdviceReferencedDocument")?,
+        receiving_advice: reference_at(delivery, "ram:ReceivingAdviceReferencedDocument")?,
+        delivery_note: reference_at(delivery, "ram:DeliveryNoteReferencedDocument")?,
+        exemption_reason: settlement.text_at("ram:ApplicableTradeTax/ram:ExemptionReason"),
+        exemption_reason_code: settlement.text_at("ram:ApplicableTradeTax/ram:ExemptionReasonCode"),
+        allowance_charge_total: settlement
+            .dec_at(&format!("{summation}/ram:TotalAllowanceChargeAmount"))?,
+        preceding_invoices: references(settlement, "ram:InvoiceReferencedDocument")?,
+        industry_identifier: product.text_at("ram:IndustryAssignedID"),
+        model_identifier: product.text_at("ram:ModelID"),
+        model_name: product.text_at("ram:ModelName"),
+        brand_name: product.text_at("ram:BrandName"),
+        batches: product
+            .all("ram:BatchID")
+            .into_iter()
+            .map(Element::value)
+            .collect(),
+        pieces: product
+            .all("ram:IndividualTradeProductInstance")
+            .into_iter()
+            .map(|p| Piece {
+                batch: p.text_at("ram:BatchID"),
+                serial_number: p.text_at("ram:SupplierAssignedSerialID"),
+            })
+            .collect(),
+        manufacturer: product.get("ram:ManufacturerTradeParty").map(party),
+        included_products: product
+            .all("ram:IncludedReferencedProduct")
+            .into_iter()
+            .map(|p| {
+                Ok(IncludedProduct {
+                    name: p.text_at("ram:Name").unwrap_or_default(),
+                    description: p.text_at("ram:Description"),
+                    standard_identifiers: p
+                        .all("ram:GlobalID")
+                        .into_iter()
+                        .map(|e| e.ident("schemeID"))
+                        .collect(),
+                    sellers_identifier: p.text_at("ram:SellerAssignedID"),
+                    buyers_identifier: p.text_at("ram:BuyerAssignedID"),
+                    industry_identifier: p.text_at("ram:IndustryAssignedID"),
+                    quantity: p.quantity_at("ram:UnitQuantity")?,
+                })
+            })
+            .collect::<Result<_, FormatError>>()?,
+    })
+}
+
+impl PartyRole {
+    fn element(self) -> &'static str {
+        match self {
+            PartyRole::SalesAgent => "ram:SalesAgentTradeParty",
+            PartyRole::BuyerTaxRepresentative => "ram:BuyerTaxRepresentativeTradeParty",
+            PartyRole::ProductEndUser => "ram:ProductEndUserTradeParty",
+            PartyRole::BuyerAgent => "ram:BuyerAgentTradeParty",
+            PartyRole::UltimateShipTo => "ram:UltimateShipToTradeParty",
+            PartyRole::ShipFrom => "ram:ShipFromTradeParty",
+            PartyRole::Invoicer => "ram:InvoicerTradeParty",
+            PartyRole::Invoicee => "ram:InvoiceeTradeParty",
+            PartyRole::Payer => "ram:PayerTradeParty",
+        }
+    }
+}
+
+fn reference(d: &Element) -> Result<DocumentReference, FormatError> {
+    Ok(DocumentReference {
+        id: d.text_at("ram:IssuerAssignedID"),
+        uri: d.text_at("ram:URIID"),
+        line_id: d.text_at("ram:LineID"),
+        type_code: d.text_at("ram:TypeCode"),
+        name: d.text_at("ram:Name"),
+        reference_type_code: d.text_at("ram:ReferenceTypeCode"),
+        date: formatted_date_at(d, "ram:FormattedIssueDateTime")?,
+    })
+}
+
+fn reference_at(el: &Element, path: &str) -> Result<Option<DocumentReference>, FormatError> {
+    el.get(path).map(reference).transpose()
+}
+
+fn references(el: &Element, path: &str) -> Result<Vec<DocumentReference>, FormatError> {
+    el.all(path).into_iter().map(reference).collect()
+}
+
+/// A `qdt:FormattedDateTimeType`.
+fn formatted_date_at(el: &Element, path: &str) -> Result<Option<Date>, FormatError> {
+    opt_date(el, &format!("{path}/qdt:DateTimeString"))
+}
+
+fn included_vat(el: &Element, path: &str) -> Result<Vec<IncludedVat>, FormatError> {
+    el.all(path)
+        .into_iter()
+        .map(|t| {
+            Ok(IncludedVat {
+                amount: t.dec_at("ram:CalculatedAmount")?,
+                category_code: t.text_at("ram:CategoryCode").unwrap_or_default(),
+                rate: t.dec_at("ram:RateApplicablePercent")?,
+                exemption_reason: t.text_at("ram:ExemptionReason"),
+                exemption_reason_code: t.text_at("ram:ExemptionReasonCode"),
+            })
+        })
+        .collect()
+}
+
+fn read_terms(t: &Element) -> Result<PaymentTerms, FormatError> {
+    let condition = |path: &str, amount: &str| {
+        t.get(path)
+            .map(|c| {
+                Ok::<_, FormatError>(PaymentCondition {
+                    base_date: opt_date(c, "ram:BasisDateTime/udt:DateTimeString")?,
+                    period: c.quantity_at("ram:BasisPeriodMeasure")?,
+                    base_amount: c.dec_at("ram:BasisAmount")?,
+                    percentage: c.dec_at("ram:CalculationPercent")?,
+                    amount: c.dec_at(amount)?,
+                })
+            })
+            .transpose()
+    };
+    Ok(PaymentTerms {
+        description: t.text_at("ram:Description"),
+        due_date: opt_date(t, "ram:DueDateDateTime/udt:DateTimeString")?,
+        partial_amount: t.dec_at("ram:PartialPaymentAmount")?,
+        penalty: condition(
+            "ram:ApplicableTradePaymentPenaltyTerms",
+            "ram:ActualPenaltyAmount",
+        )?,
+        discount: condition(
+            "ram:ApplicableTradePaymentDiscountTerms",
+            "ram:ActualDiscountAmount",
+        )?,
+    })
+}
+
 fn read_line(l: &Element) -> Result<InvoiceLine, FormatError> {
     let doc = l.req("ram:AssociatedDocumentLineDocument")?;
     let product = l.req("ram:SpecifiedTradeProduct")?;
-    let agreement = l.req("ram:SpecifiedLineTradeAgreement")?;
-    let delivery = l.req("ram:SpecifiedLineTradeDelivery")?;
-    let settlement = l.req("ram:SpecifiedLineTradeSettlement")?;
-    let quantity = delivery.req("ram:BilledQuantity")?;
-    let net = agreement.req("ram:NetPriceProductTradePrice")?;
-    let gross = agreement.get("ram:GrossPriceProductTradePrice");
+    // A line that only groups others may lack any of these.
+    let none = Element::default();
+    let agreement = l.get("ram:SpecifiedLineTradeAgreement").unwrap_or(&none);
+    let delivery = l.get("ram:SpecifiedLineTradeDelivery").unwrap_or(&none);
+    let settlement = l.get("ram:SpecifiedLineTradeSettlement").unwrap_or(&none);
+    // EXTENDED allows further prices, marked with a type code.
+    let price = |path: &str| {
+        agreement
+            .all(path)
+            .into_iter()
+            .find(|p| p.get("ram:TypeCode").is_none())
+    };
+    let net = price("ram:NetPriceProductTradePrice").unwrap_or(&none);
+    let gross = price("ram:GrossPriceProductTradePrice");
+    let adjustments: Vec<(bool, LineAllowanceCharge)> = gross
+        .map(|g| g.all("ram:AppliedTradeAllowanceCharge"))
+        .unwrap_or_default()
+        .into_iter()
+        .map(|ac| Ok((indicator(ac)?, line_allowance_charge(ac)?)))
+        .collect::<Result<_, FormatError>>()?;
     let basis = net
         .get("ram:BasisQuantity")
         .or_else(|| gross.and_then(|g| g.get("ram:BasisQuantity")));
@@ -287,17 +664,11 @@ fn read_line(l: &Element) -> Result<InvoiceLine, FormatError> {
     let mut line = InvoiceLine {
         id: doc.req_text("ram:LineID")?,
         note: notes_text(doc),
-        quantity: crate::codec::parse_decimal(
-            &quantity.text,
-            &delivery.path_of("ram:BilledQuantity"),
-        )?,
-        unit_code: quantity
-            .attr("unitCode")
-            .unwrap_or_default()
-            .trim()
-            .to_owned(),
+        status_reason_code: doc.text_at("ram:LineStatusReasonCode"),
+        quantity: delivery.dec_at("ram:BilledQuantity")?,
+        unit_code: delivery.attr_at("ram:BilledQuantity", "unitCode"),
         net_amount: settlement
-            .req_dec("ram:SpecifiedTradeSettlementLineMonetarySummation/ram:LineTotalAmount")?,
+            .dec_at("ram:SpecifiedTradeSettlementLineMonetarySummation/ram:LineTotalAmount")?,
         order_line_reference: agreement.text_at("ram:BuyerOrderReferencedDocument/ram:LineID"),
         buyer_accounting_reference: settlement
             .text_at("ram:ReceivableSpecifiedTradeAccountingAccount/ram:ID"),
@@ -306,11 +677,17 @@ fn read_line(l: &Element) -> Result<InvoiceLine, FormatError> {
             .map(period)
             .transpose()?,
         price: PriceDetails {
-            net_price: net.req_dec("ram:ChargeAmount")?,
-            discount: match gross {
-                Some(g) => g.dec_at("ram:AppliedTradeAllowanceCharge/ram:ActualAmount")?,
-                None => None,
-            },
+            net_price: net.dec_at("ram:ChargeAmount")?,
+            discount: (!adjustments.is_empty()).then(|| {
+                let signed = |(charge, a): &(bool, LineAllowanceCharge)| {
+                    if *charge { -a.amount } else { a.amount }
+                };
+                let first = signed(&adjustments[0]);
+                adjustments[1..]
+                    .iter()
+                    .map(signed)
+                    .fold(first, |a, b| a + b)
+            }),
             gross_price: match gross {
                 Some(g) => g.dec_at("ram:ChargeAmount")?,
                 None => None,
@@ -336,12 +713,16 @@ fn read_line(l: &Element) -> Result<InvoiceLine, FormatError> {
             buyers_identifier: product.text_at("ram:BuyerAssignedID"),
             standard_identifier: product.ident_at("ram:GlobalID", "schemeID"),
             classifications: product
-                .all("ram:DesignatedProductClassification/ram:ClassCode")
+                .all("ram:DesignatedProductClassification")
                 .into_iter()
-                .map(|c| Classification {
-                    value: c.value(),
-                    scheme: c.attr("listID").map(|s| s.trim().to_owned()),
-                    scheme_version: c.attr("listVersionID").map(|s| s.trim().to_owned()),
+                .map(|c| {
+                    let code = c.get("ram:ClassCode").unwrap_or(&none);
+                    Classification {
+                        value: code.value(),
+                        scheme: code.attr("listID").map(|s| s.trim().to_owned()),
+                        scheme_version: code.attr("listVersionID").map(|s| s.trim().to_owned()),
+                        name: c.text_at("ram:ClassName"),
+                    }
                 })
                 .collect(),
             origin_country: product.text_at("ram:OriginTradeCountry/ram:ID"),
@@ -354,8 +735,22 @@ fn read_line(l: &Element) -> Result<InvoiceLine, FormatError> {
                 })
                 .collect(),
         },
+        extended: Box::new(read_line_extended(
+            product, agreement, delivery, settlement,
+        )?),
         ..InvoiceLine::default()
     };
+    let special = |(charge, a): &(bool, LineAllowanceCharge)| {
+        *charge
+            || *a
+                != LineAllowanceCharge {
+                    amount: a.amount,
+                    ..LineAllowanceCharge::default()
+                }
+    };
+    if adjustments.len() > 1 || adjustments.iter().any(special) {
+        line.extended.price_adjustments = adjustments;
+    }
     for d in settlement.all("ram:AdditionalReferencedDocument") {
         if d.text_at("ram:TypeCode").as_deref() == Some("130") {
             line.object_identifier = Some(Identifier {
@@ -365,13 +760,7 @@ fn read_line(l: &Element) -> Result<InvoiceLine, FormatError> {
         }
     }
     for ac in settlement.all("ram:SpecifiedTradeAllowanceCharge") {
-        let item = LineAllowanceCharge {
-            amount: ac.req_dec("ram:ActualAmount")?,
-            base_amount: ac.dec_at("ram:BasisAmount")?,
-            percentage: ac.dec_at("ram:CalculationPercent")?,
-            reason: ac.text_at("ram:Reason"),
-            reason_code: ac.text_at("ram:ReasonCode"),
-        };
+        let item = line_allowance_charge(ac)?;
         if indicator(ac)? {
             line.charges.push(item);
         } else {
@@ -379,6 +768,16 @@ fn read_line(l: &Element) -> Result<InvoiceLine, FormatError> {
         }
     }
     Ok(line)
+}
+
+fn line_allowance_charge(ac: &Element) -> Result<LineAllowanceCharge, FormatError> {
+    Ok(LineAllowanceCharge {
+        amount: ac.req_dec("ram:ActualAmount")?,
+        base_amount: ac.dec_at("ram:BasisAmount")?,
+        percentage: ac.dec_at("ram:CalculationPercent")?,
+        reason: ac.text_at("ram:Reason"),
+        reason_code: ac.text_at("ram:ReasonCode"),
+    })
 }
 
 fn indicator(ac: &Element) -> Result<bool, FormatError> {
@@ -395,6 +794,7 @@ fn note(n: &Element) -> Note {
             .map(|c| c.value())
             .collect::<Vec<_>>()
             .join("\n"),
+        content_code: n.text_at("ram:ContentCode"),
     }
 }
 
@@ -468,9 +868,14 @@ fn tax_registration(p: &Element, scheme: &str) -> Option<String> {
 }
 
 fn seller(p: &Element) -> Result<Seller, FormatError> {
+    p.req_text("ram:Name")?;
+    Ok(party(p))
+}
+
+fn party(p: &Element) -> Party {
     let identifiers = party_ids(p);
-    Ok(Seller {
-        name: p.req_text("ram:Name")?,
+    Party {
+        name: p.text_at("ram:Name").unwrap_or_default(),
         trading_name: p.text_at("ram:SpecifiedLegalOrganization/ram:TradingBusinessName"),
         identifiers,
         legal_registration_identifier: p
@@ -481,7 +886,7 @@ fn seller(p: &Element) -> Result<Seller, FormatError> {
         electronic_address: p.ident_at("ram:URIUniversalCommunication/ram:URIID", "schemeID"),
         address: p.get("ram:PostalTradeAddress").map(address),
         contact: p.get("ram:DefinedTradeContact").map(contact),
-    })
+    }
 }
 
 fn buyer(p: &Element) -> Result<Buyer, FormatError> {
@@ -576,7 +981,13 @@ pub fn write(inv: &Invoice) -> String {
         ],
     );
 
+    let ext = &inv.extended;
     w.start("rsm:ExchangedDocumentContext", &[]);
+    if let Some(test) = ext.test {
+        w.start("ram:TestIndicator", &[]);
+        w.leaf("udt:Indicator", &[], if test { "true" } else { "false" });
+        w.end();
+    }
     if let Some(bpt) = &inv.process.business_process_type {
         w.start("ram:BusinessProcessSpecifiedDocumentContextParameter", &[]);
         w.leaf("ram:ID", &[], bpt);
@@ -589,11 +1000,15 @@ pub fn write(inv: &Invoice) -> String {
 
     w.start("rsm:ExchangedDocument", &[]);
     w.leaf("ram:ID", &[], &inv.number);
+    w.opt("ram:Name", ext.document_name.as_deref());
     w.leaf("ram:TypeCode", &[], &inv.type_code);
     date_time(&mut w, "ram:IssueDateTime", inv.issue_date);
     for n in &inv.notes {
         w.start("ram:IncludedNote", &[]);
-        w.leaf("ram:Content", &[], &n.text);
+        w.opt("ram:ContentCode", n.content_code.as_deref());
+        if !n.text.is_empty() || n.content_code.is_none() {
+            w.leaf("ram:Content", &[], &n.text);
+        }
         w.opt("ram:SubjectCode", n.subject_code.as_deref());
         w.end();
     }
@@ -601,7 +1016,7 @@ pub fn write(inv: &Invoice) -> String {
 
     w.start("rsm:SupplyChainTradeTransaction", &[]);
     for line in &inv.lines {
-        write_line(&mut w, line);
+        write_line(&mut w, line, None);
     }
     write_agreement(&mut w, inv);
     write_delivery(&mut w, inv);
@@ -624,11 +1039,24 @@ fn amount(w: &mut Writer, name: &str, v: Option<&Decimal>) {
     }
 }
 
-fn write_line(w: &mut Writer, l: &InvoiceLine) {
+/// Writes a line and, after it, its sub-lines.
+fn write_line(w: &mut Writer, l: &InvoiceLine, parent: Option<&str>) {
     w.start("ram:IncludedSupplyChainTradeLineItem", &[]);
 
     w.start("ram:AssociatedDocumentLineDocument", &[]);
     w.leaf("ram:LineID", &[], &l.id);
+    w.opt("ram:ParentLineID", parent);
+    // Mandatory in a hierarchy (BR-FXEXT-06). An invoice read from UBL has
+    // no code, but there a line is the sum of its sub-lines: a `GROUP`.
+    let derived = match (l.sub_lines.is_empty(), parent) {
+        (false, _) => Some("GROUP"),
+        (true, Some(_)) => Some("DETAIL"),
+        (true, None) => None,
+    };
+    w.opt(
+        "ram:LineStatusReasonCode",
+        l.status_reason_code.as_deref().or(derived),
+    );
     if let Some(note) = &l.note {
         w.start("ram:IncludedNote", &[]);
         w.leaf("ram:Content", &[], note);
@@ -637,14 +1065,22 @@ fn write_line(w: &mut Writer, l: &InvoiceLine) {
     w.end();
 
     let item = &l.item;
+    let ext = &*l.extended;
     w.start("ram:SpecifiedTradeProduct", &[]);
     if let Some(id) = &item.standard_identifier {
         w.leaf("ram:GlobalID", &scheme_attr("schemeID", id), &id.value);
     }
     w.opt("ram:SellerAssignedID", item.sellers_identifier.as_deref());
     w.opt("ram:BuyerAssignedID", item.buyers_identifier.as_deref());
+    w.opt("ram:IndustryAssignedID", ext.industry_identifier.as_deref());
+    w.opt("ram:ModelID", ext.model_identifier.as_deref());
     w.leaf("ram:Name", &[], &item.name);
     w.opt("ram:Description", item.description.as_deref());
+    for b in &ext.batches {
+        w.leaf("ram:BatchID", &[], b);
+    }
+    w.opt("ram:BrandName", ext.brand_name.as_deref());
+    w.opt("ram:ModelName", ext.model_name.as_deref());
     for a in &item.attributes {
         w.start("ram:ApplicableProductCharacteristic", &[]);
         w.leaf("ram:Description", &[], &a.name);
@@ -661,12 +1097,25 @@ fn write_line(w: &mut Writer, l: &InvoiceLine) {
         }
         w.start("ram:DesignatedProductClassification", &[]);
         w.leaf("ram:ClassCode", &attrs, &c.value);
+        w.opt("ram:ClassName", c.name.as_deref());
+        w.end();
+    }
+    for p in &ext.pieces {
+        w.start("ram:IndividualTradeProductInstance", &[]);
+        w.opt("ram:BatchID", p.batch.as_deref());
+        w.opt("ram:SupplierAssignedSerialID", p.serial_number.as_deref());
         w.end();
     }
     if let Some(country) = &item.origin_country {
         w.start("ram:OriginTradeCountry", &[]);
         w.leaf("ram:ID", &[], country);
         w.end();
+    }
+    if let Some(p) = &ext.manufacturer {
+        write_party(w, "ram:ManufacturerTradeParty", p);
+    }
+    for p in &ext.included_products {
+        write_included_product(w, p);
     }
     w.end();
 
@@ -678,11 +1127,15 @@ fn write_line(w: &mut Writer, l: &InvoiceLine) {
         .map(|u| vec![("unitCode", u)])
         .unwrap_or_default();
     w.start("ram:SpecifiedLineTradeAgreement", &[]);
-    if let Some(r) = &l.order_line_reference {
-        w.start("ram:BuyerOrderReferencedDocument", &[]);
-        w.leaf("ram:LineID", &[], r);
-        w.end();
-    }
+    write_reference(w, "ram:SellerOrderReferencedDocument", &ext.sales_order);
+    let order = DocumentReference {
+        line_id: l.order_line_reference.clone(),
+        ..ext.purchase_order.clone()
+    };
+    write_reference(w, "ram:BuyerOrderReferencedDocument", [&order]);
+    write_reference(w, "ram:QuotationReferencedDocument", &ext.quotation);
+    write_reference(w, "ram:ContractReferencedDocument", &ext.contract);
+    write_reference(w, "ram:AdditionalReferencedDocument", &ext.other_documents);
     // CII carries BT-147 inside the gross price, so a discount without a
     // gross price (BT-148) has no place here.
     if let Some(gross) = price.gross_price {
@@ -691,36 +1144,93 @@ fn write_line(w: &mut Writer, l: &InvoiceLine) {
         if let Some(b) = &basis {
             w.leaf("ram:BasisQuantity", &basis_attrs, b);
         }
-        if let Some(d) = price.discount {
-            w.start("ram:AppliedTradeAllowanceCharge", &[]);
-            indicator_el(w, false);
-            w.leaf("ram:ActualAmount", &[], &d.to_string());
-            w.end();
+        for (charge, a) in &ext.price_adjustments {
+            write_line_allowance_charge(w, a, *charge);
+        }
+        if let Some(amount) = price.discount
+            && ext.price_adjustments.is_empty()
+        {
+            let discount = LineAllowanceCharge {
+                amount,
+                ..LineAllowanceCharge::default()
+            };
+            write_line_allowance_charge(w, &discount, false);
         }
         w.end();
     }
-    w.start("ram:NetPriceProductTradePrice", &[]);
-    w.leaf("ram:ChargeAmount", &[], &price.net_price.to_string());
-    if let Some(b) = &basis {
-        w.leaf("ram:BasisQuantity", &basis_attrs, b);
+    if let Some(net) = price.net_price {
+        w.start("ram:NetPriceProductTradePrice", &[]);
+        w.leaf("ram:ChargeAmount", &[], &net.to_string());
+        if let Some(b) = &basis {
+            w.leaf("ram:BasisQuantity", &basis_attrs, b);
+        }
+        w.end();
     }
-    w.end();
-    w.end();
-
-    w.start("ram:SpecifiedLineTradeDelivery", &[]);
-    w.leaf(
-        "ram:BilledQuantity",
-        &[("unitCode", &l.unit_code)],
-        &l.quantity.to_string(),
+    write_reference(
+        w,
+        "ram:UltimateCustomerOrderReferencedDocument",
+        &ext.ultimate_customer_orders,
     );
     w.end();
 
-    w.start("ram:SpecifiedLineTradeSettlement", &[]);
-    w.start("ram:ApplicableTradeTax", &[]);
-    w.leaf("ram:TypeCode", &[], "VAT");
-    w.leaf("ram:CategoryCode", &[], &l.vat.category_code);
-    amount(w, "ram:RateApplicablePercent", l.vat.rate.as_ref());
+    w.start("ram:SpecifiedLineTradeDelivery", &[]);
+    if let Some(q) = l.quantity {
+        let unit = [("unitCode", l.unit_code.as_str())];
+        let unit = if l.unit_code.is_empty() {
+            &[][..]
+        } else {
+            &unit
+        };
+        w.leaf("ram:BilledQuantity", unit, &q.to_string());
+    }
+    quantity(
+        w,
+        "ram:ChargeFreeQuantity",
+        ext.charge_free_quantity.as_ref(),
+    );
+    quantity(w, "ram:PackageQuantity", ext.package_quantity.as_ref());
+    quantity(
+        w,
+        "ram:PerPackageUnitQuantity",
+        ext.per_package_quantity.as_ref(),
+    );
+    if let Some(p) = &ext.ship_to {
+        write_party(w, "ram:ShipToTradeParty", p);
+    }
+    if let Some(p) = &ext.ultimate_ship_to {
+        write_party(w, "ram:UltimateShipToTradeParty", p);
+    }
+    if let Some(d) = ext.delivery_date {
+        w.start("ram:ActualDeliverySupplyChainEvent", &[]);
+        date_time(w, "ram:OccurrenceDateTime", d);
+        w.end();
+    }
+    write_reference(
+        w,
+        "ram:DespatchAdviceReferencedDocument",
+        &ext.despatch_advice,
+    );
+    write_reference(
+        w,
+        "ram:ReceivingAdviceReferencedDocument",
+        &ext.receiving_advice,
+    );
+    write_reference(w, "ram:DeliveryNoteReferencedDocument", &ext.delivery_note);
     w.end();
+
+    w.start("ram:SpecifiedLineTradeSettlement", &[]);
+    if l.vat != LineVat::default() {
+        w.start("ram:ApplicableTradeTax", &[]);
+        w.leaf("ram:TypeCode", &[], "VAT");
+        w.opt("ram:ExemptionReason", ext.exemption_reason.as_deref());
+        w.leaf("ram:CategoryCode", &[], &l.vat.category_code);
+        w.opt(
+            "ram:ExemptionReasonCode",
+            ext.exemption_reason_code.as_deref(),
+        );
+        amount(w, "ram:RateApplicablePercent", l.vat.rate.as_ref());
+        w.end();
+    }
     if let Some(p) = &l.period {
         write_period(w, p);
     }
@@ -731,17 +1241,20 @@ fn write_line(w: &mut Writer, l: &InvoiceLine) {
         .chain(l.charges.iter().map(|c| (c, true)))
     {
         w.start("ram:SpecifiedTradeAllowanceCharge", &[]);
-        indicator_el(w, charge);
-        amount(w, "ram:CalculationPercent", ac.percentage.as_ref());
-        amount(w, "ram:BasisAmount", ac.base_amount.as_ref());
-        w.leaf("ram:ActualAmount", &[], &ac.amount.to_string());
-        w.opt("ram:ReasonCode", ac.reason_code.as_deref());
-        w.opt("ram:Reason", ac.reason.as_deref());
+        line_allowance_charge_content(w, ac, charge);
         w.end();
     }
-    w.start("ram:SpecifiedTradeSettlementLineMonetarySummation", &[]);
-    w.leaf("ram:LineTotalAmount", &[], &l.net_amount.to_string());
-    w.end();
+    if l.net_amount.is_some() || ext.allowance_charge_total.is_some() {
+        w.start("ram:SpecifiedTradeSettlementLineMonetarySummation", &[]);
+        amount(w, "ram:LineTotalAmount", l.net_amount.as_ref());
+        amount(
+            w,
+            "ram:TotalAllowanceChargeAmount",
+            ext.allowance_charge_total.as_ref(),
+        );
+        w.end();
+    }
+    write_reference(w, "ram:InvoiceReferencedDocument", &ext.preceding_invoices);
     if let Some(id) = &l.object_identifier {
         w.start("ram:AdditionalReferencedDocument", &[]);
         w.leaf("ram:IssuerAssignedID", &[], &id.value);
@@ -757,6 +1270,24 @@ fn write_line(w: &mut Writer, l: &InvoiceLine) {
     w.end();
 
     w.end();
+    for sub in &l.sub_lines {
+        write_line(w, sub, Some(&l.id));
+    }
+}
+
+fn write_line_allowance_charge(w: &mut Writer, ac: &LineAllowanceCharge, charge: bool) {
+    w.start("ram:AppliedTradeAllowanceCharge", &[]);
+    line_allowance_charge_content(w, ac, charge);
+    w.end();
+}
+
+fn line_allowance_charge_content(w: &mut Writer, ac: &LineAllowanceCharge, charge: bool) {
+    indicator_el(w, charge);
+    amount(w, "ram:CalculationPercent", ac.percentage.as_ref());
+    amount(w, "ram:BasisAmount", ac.base_amount.as_ref());
+    w.leaf("ram:ActualAmount", &[], &ac.amount.to_string());
+    w.opt("ram:ReasonCode", ac.reason_code.as_deref());
+    w.opt("ram:Reason", ac.reason.as_deref());
 }
 
 fn indicator_el(w: &mut Writer, charge: bool) {
@@ -783,12 +1314,14 @@ fn write_period(w: &mut Writer, p: &Period) {
     w.end();
 }
 
-fn issuer_ref(w: &mut Writer, name: &str, id: Option<&str>) {
-    if let Some(id) = id {
-        w.start(name, &[]);
-        w.leaf("ram:IssuerAssignedID", &[], id);
-        w.end();
-    }
+/// A reference of EN 16931, which is a number, with its EXTENDED date.
+fn issuer_ref(w: &mut Writer, name: &str, id: Option<&str>, date: Option<Date>) {
+    let reference = DocumentReference {
+        id: id.map(str::to_owned),
+        date,
+        ..DocumentReference::default()
+    };
+    write_reference(w, name, [&reference]);
 }
 
 /// `ram:ID` for an identifier without scheme, `ram:GlobalID` with one.
@@ -809,35 +1342,152 @@ fn write_party_ids(w: &mut Writer, ids: &[Identifier]) {
     }
 }
 
+/// References in schema order, without those that say nothing.
+fn write_reference<'a>(
+    w: &mut Writer,
+    name: &str,
+    references: impl IntoIterator<Item = &'a DocumentReference>,
+) {
+    for r in references {
+        if *r == DocumentReference::default() {
+            continue;
+        }
+        w.start(name, &[]);
+        w.opt("ram:IssuerAssignedID", r.id.as_deref());
+        w.opt("ram:URIID", r.uri.as_deref());
+        w.opt("ram:LineID", r.line_id.as_deref());
+        w.opt("ram:TypeCode", r.type_code.as_deref());
+        w.opt("ram:Name", r.name.as_deref());
+        w.opt("ram:ReferenceTypeCode", r.reference_type_code.as_deref());
+        if let Some(d) = r.date {
+            formatted_date(w, "ram:FormattedIssueDateTime", d);
+        }
+        w.end();
+    }
+}
+
+fn formatted_date(w: &mut Writer, name: &str, d: Date) {
+    w.start(name, &[]);
+    w.leaf("qdt:DateTimeString", &[("format", "102")], &date_102(d));
+    w.end();
+}
+
+fn quantity(w: &mut Writer, name: &str, q: Option<&Quantity>) {
+    if let Some(q) = q {
+        let unit: Vec<_> = q.unit_code.iter().map(|u| ("unitCode", &**u)).collect();
+        w.leaf(name, &unit, &q.value.to_string());
+    }
+}
+
+fn write_included_vat(w: &mut Writer, name: &str, v: &IncludedVat) {
+    w.start(name, &[]);
+    amount(w, "ram:CalculatedAmount", v.amount.as_ref());
+    w.leaf("ram:TypeCode", &[], "VAT");
+    w.opt("ram:ExemptionReason", v.exemption_reason.as_deref());
+    w.leaf("ram:CategoryCode", &[], &v.category_code);
+    w.opt(
+        "ram:ExemptionReasonCode",
+        v.exemption_reason_code.as_deref(),
+    );
+    amount(w, "ram:RateApplicablePercent", v.rate.as_ref());
+    w.end();
+}
+
+fn write_included_product(w: &mut Writer, p: &IncludedProduct) {
+    w.start("ram:IncludedReferencedProduct", &[]);
+    for id in &p.standard_identifiers {
+        w.leaf("ram:GlobalID", &scheme_attr("schemeID", id), &id.value);
+    }
+    w.opt("ram:SellerAssignedID", p.sellers_identifier.as_deref());
+    w.opt("ram:BuyerAssignedID", p.buyers_identifier.as_deref());
+    w.opt("ram:IndustryAssignedID", p.industry_identifier.as_deref());
+    w.leaf("ram:Name", &[], &p.name);
+    w.opt("ram:Description", p.description.as_deref());
+    quantity(w, "ram:UnitQuantity", p.quantity.as_ref());
+    w.end();
+}
+
+fn write_terms(w: &mut Writer, t: &PaymentTerms, mandate: Option<&str>) {
+    w.start("ram:SpecifiedTradePaymentTerms", &[]);
+    w.opt(
+        "ram:Description",
+        t.description.as_deref().map(payment_terms).as_deref(),
+    );
+    if let Some(d) = t.due_date {
+        date_time(w, "ram:DueDateDateTime", d);
+    }
+    w.opt("ram:DirectDebitMandateID", mandate);
+    amount(w, "ram:PartialPaymentAmount", t.partial_amount.as_ref());
+    for (name, total, condition) in [
+        (
+            "ram:ApplicableTradePaymentPenaltyTerms",
+            "ram:ActualPenaltyAmount",
+            &t.penalty,
+        ),
+        (
+            "ram:ApplicableTradePaymentDiscountTerms",
+            "ram:ActualDiscountAmount",
+            &t.discount,
+        ),
+    ] {
+        let Some(c) = condition else { continue };
+        w.start(name, &[]);
+        if let Some(d) = c.base_date {
+            date_time(w, "ram:BasisDateTime", d);
+        }
+        quantity(w, "ram:BasisPeriodMeasure", c.period.as_ref());
+        amount(w, "ram:BasisAmount", c.base_amount.as_ref());
+        amount(w, "ram:CalculationPercent", c.percentage.as_ref());
+        amount(w, total, c.amount.as_ref());
+        w.end();
+    }
+    w.end();
+}
+
+fn write_roles(w: &mut Writer, ext: &Extended, roles: &[PartyRole]) {
+    for role in roles {
+        if let Some((_, p)) = ext.parties.iter().find(|(r, _)| r == role) {
+            write_party(w, role.element(), p);
+        }
+    }
+}
+
+fn write_party(w: &mut Writer, element: &str, p: &Party) {
+    w.start(element, &[]);
+    write_party_ids(w, &p.identifiers);
+    // EN 16931 requires the name of these two.
+    let required = matches!(element, "ram:SellerTradeParty" | "ram:PayeeTradeParty");
+    if required || !p.name.is_empty() {
+        w.leaf("ram:Name", &[], &p.name);
+    }
+    w.opt("ram:Description", p.additional_legal_information.as_deref());
+    legal_organization(
+        w,
+        p.legal_registration_identifier.as_ref(),
+        p.trading_name.as_deref(),
+    );
+    if let Some(c) = &p.contact {
+        write_contact(w, c);
+    }
+    if let Some(a) = &p.address {
+        write_address(w, a);
+    }
+    electronic_address(w, p.electronic_address.as_ref());
+    tax_registrations(
+        w,
+        &[
+            ("VA", p.vat_identifier.as_deref()),
+            ("FC", p.tax_registration_identifier.as_deref()),
+        ],
+    );
+    w.end();
+}
+
 fn write_agreement(w: &mut Writer, inv: &Invoice) {
     w.start("ram:ApplicableHeaderTradeAgreement", &[]);
     w.opt("ram:BuyerReference", inv.buyer_reference.as_deref());
 
-    let s = &inv.seller;
-    w.start("ram:SellerTradeParty", &[]);
-    write_party_ids(w, &s.identifiers);
-    w.leaf("ram:Name", &[], &s.name);
-    w.opt("ram:Description", s.additional_legal_information.as_deref());
-    legal_organization(
-        w,
-        s.legal_registration_identifier.as_ref(),
-        s.trading_name.as_deref(),
-    );
-    if let Some(c) = &s.contact {
-        write_contact(w, c);
-    }
-    if let Some(a) = &s.address {
-        write_address(w, a);
-    }
-    electronic_address(w, s.electronic_address.as_ref());
-    tax_registrations(
-        w,
-        &[
-            ("VA", s.vat_identifier.as_deref()),
-            ("FC", s.tax_registration_identifier.as_deref()),
-        ],
-    );
-    w.end();
+    write_party(w, "ram:SellerTradeParty", &inv.seller);
 
     let b = &inv.buyer;
     w.start("ram:BuyerTradeParty", &[]);
@@ -858,6 +1508,12 @@ fn write_agreement(w: &mut Writer, inv: &Invoice) {
     tax_registrations(w, &[("VA", b.vat_identifier.as_deref())]);
     w.end();
 
+    let ext = &inv.extended;
+    write_roles(
+        w,
+        ext,
+        &[PartyRole::SalesAgent, PartyRole::BuyerTaxRepresentative],
+    );
     if let Some(t) = &inv.tax_representative {
         w.start("ram:SellerTaxRepresentativeTradeParty", &[]);
         w.leaf("ram:Name", &[], &t.name);
@@ -866,20 +1522,25 @@ fn write_agreement(w: &mut Writer, inv: &Invoice) {
         w.end();
     }
 
+    write_roles(w, ext, &[PartyRole::ProductEndUser]);
     issuer_ref(
         w,
         "ram:SellerOrderReferencedDocument",
         inv.sales_order_reference.as_deref(),
+        ext.sales_order_date,
     );
     issuer_ref(
         w,
         "ram:BuyerOrderReferencedDocument",
         inv.purchase_order_reference.as_deref(),
+        ext.purchase_order_date,
     );
+    write_reference(w, "ram:QuotationReferencedDocument", &ext.quotation);
     issuer_ref(
         w,
         "ram:ContractReferencedDocument",
         inv.contract_reference.as_deref(),
+        ext.contract_date,
     );
     for d in &inv.additional_documents {
         w.start("ram:AdditionalReferencedDocument", &[]);
@@ -909,6 +1570,8 @@ fn write_agreement(w: &mut Writer, inv: &Invoice) {
         w.opt("ram:ReferenceTypeCode", id.scheme.as_deref());
         w.end();
     }
+    write_reference(w, "ram:AdditionalReferencedDocument", &ext.other_documents);
+    write_roles(w, ext, &[PartyRole::BuyerAgent]);
     if let Some(p) = &inv.project_reference {
         w.start("ram:SpecifiedProcuringProject", &[]);
         w.leaf("ram:ID", &[], p);
@@ -916,6 +1579,11 @@ fn write_agreement(w: &mut Writer, inv: &Invoice) {
         w.leaf("ram:Name", &[], "Project reference");
         w.end();
     }
+    write_reference(
+        w,
+        "ram:UltimateCustomerOrderReferencedDocument",
+        &ext.ultimate_customer_orders,
+    );
     w.end();
 }
 
@@ -982,35 +1650,41 @@ fn tax_registrations(w: &mut Writer, regs: &[(&str, Option<&str>)]) {
 }
 
 fn write_delivery(w: &mut Writer, inv: &Invoice) {
+    let ext = &inv.extended;
     w.start("ram:ApplicableHeaderTradeDelivery", &[]);
-    if let Some(d) = &inv.delivery {
-        if d.party_name.is_some() || d.location_identifier.is_some() || d.address.is_some() {
-            w.start("ram:ShipToTradeParty", &[]);
-            if let Some(id) = &d.location_identifier {
-                write_party_id(w, id);
-            }
-            w.opt("ram:Name", d.party_name.as_deref());
-            if let Some(a) = &d.address {
-                write_address(w, a);
-            }
-            w.end();
-        }
-        if let Some(date) = d.actual_delivery_date {
-            w.start("ram:ActualDeliverySupplyChainEvent", &[]);
-            date_time(w, "ram:OccurrenceDateTime", date);
-            w.end();
-        }
+    let d = inv.delivery.clone().unwrap_or_default();
+    let ship_to = Party {
+        identifiers: d
+            .location_identifier
+            .into_iter()
+            .chain(ext.ship_to.identifiers.iter().cloned())
+            .collect(),
+        name: d.party_name.unwrap_or_default(),
+        address: d.address,
+        ..ext.ship_to.clone()
+    };
+    if ship_to != Party::default() {
+        write_party(w, "ram:ShipToTradeParty", &ship_to);
+    }
+    write_roles(w, ext, &[PartyRole::UltimateShipTo, PartyRole::ShipFrom]);
+    if let Some(date) = d.actual_delivery_date {
+        w.start("ram:ActualDeliverySupplyChainEvent", &[]);
+        date_time(w, "ram:OccurrenceDateTime", date);
+        w.end();
     }
     issuer_ref(
         w,
         "ram:DespatchAdviceReferencedDocument",
         inv.despatch_advice_reference.as_deref(),
+        ext.despatch_advice_date,
     );
     issuer_ref(
         w,
         "ram:ReceivingAdviceReferencedDocument",
         inv.receiving_advice_reference.as_deref(),
+        ext.receiving_advice_date,
     );
+    write_reference(w, "ram:DeliveryNoteReferencedDocument", &ext.delivery_note);
     w.end();
 }
 
@@ -1029,13 +1703,31 @@ fn write_settlement(w: &mut Writer, inv: &Invoice) {
     w.opt("ram:TaxCurrencyCode", inv.tax_currency_code.as_deref());
     w.leaf("ram:InvoiceCurrencyCode", &[], &inv.currency_code);
 
+    let ext = &inv.extended;
+    write_roles(w, ext, &[PartyRole::Invoicer, PartyRole::Invoicee]);
     if let Some(p) = &inv.payee {
-        w.start("ram:PayeeTradeParty", &[]);
-        if let Some(id) = &p.identifier {
-            write_party_id(w, id);
+        let payee = Party {
+            identifiers: p
+                .identifier
+                .iter()
+                .chain(&ext.payee.identifiers)
+                .cloned()
+                .collect(),
+            name: p.name.clone(),
+            legal_registration_identifier: p.legal_registration_identifier.clone(),
+            ..ext.payee.clone()
+        };
+        write_party(w, "ram:PayeeTradeParty", &payee);
+    }
+    write_roles(w, ext, &[PartyRole::Payer]);
+    if let Some(x) = &ext.tax_currency_exchange {
+        w.start("ram:TaxApplicableTradeCurrencyExchange", &[]);
+        w.leaf("ram:SourceCurrencyCode", &[], &x.source_currency);
+        w.leaf("ram:TargetCurrencyCode", &[], &x.target_currency);
+        w.leaf("ram:ConversionRate", &[], &x.rate.to_string());
+        if let Some(d) = x.date {
+            date_time(w, "ram:ConversionRateDateTime", d);
         }
-        w.leaf("ram:Name", &[], &p.name);
-        legal_organization(w, p.legal_registration_identifier.as_ref(), None);
         w.end();
     }
 
@@ -1049,6 +1741,12 @@ fn write_settlement(w: &mut Writer, inv: &Invoice) {
         w.leaf("ram:TypeCode", &[], "VAT");
         w.opt("ram:ExemptionReason", v.exemption_reason.as_deref());
         w.leaf("ram:BasisAmount", &[], &v.taxable_amount.to_string());
+        amount(w, "ram:LineTotalBasisAmount", v.line_total.as_ref());
+        amount(
+            w,
+            "ram:AllowanceChargeBasisAmount",
+            v.allowance_charge_total.as_ref(),
+        );
         w.leaf("ram:CategoryCode", &[], &v.category_code);
         w.opt(
             "ram:ExemptionReasonCode",
@@ -1060,7 +1758,12 @@ fn write_settlement(w: &mut Writer, inv: &Invoice) {
                 w.leaf("udt:DateString", &[("format", "102")], &date_102(d));
                 w.end();
             }
-            w.opt("ram:DueDateTypeCode", inv.tax_point_date_code.as_deref());
+            w.opt(
+                "ram:DueDateTypeCode",
+                inv.tax_point_date_code
+                    .as_deref()
+                    .map(tax_point_code_to_cii),
+            );
         }
         amount(w, "ram:RateApplicablePercent", v.rate.as_ref());
         w.end();
@@ -1092,17 +1795,29 @@ fn write_settlement(w: &mut Writer, inv: &Invoice) {
     }
 
     let mandate = dd.and_then(|d| d.mandate_reference.as_deref());
-    if inv.payment_terms.is_some() || inv.due_date.is_some() || mandate.is_some() {
-        w.start("ram:SpecifiedTradePaymentTerms", &[]);
-        w.opt(
-            "ram:Description",
-            inv.payment_terms.as_deref().map(payment_terms).as_deref(),
-        );
-        if let Some(d) = inv.due_date {
-            date_time(w, "ram:DueDateDateTime", d);
+    for c in &ext.logistics_charges {
+        w.start("ram:SpecifiedLogisticsServiceCharge", &[]);
+        w.leaf("ram:Description", &[], &c.description);
+        w.leaf("ram:AppliedAmount", &[], &c.amount.to_string());
+        for v in &c.vat {
+            write_included_vat(w, "ram:AppliedTradeTax", v);
         }
-        w.opt("ram:DirectDebitMandateID", mandate);
         w.end();
+    }
+    let en16931 = [PaymentTerms {
+        description: inv.payment_terms.clone(),
+        due_date: inv.due_date,
+        ..PaymentTerms::default()
+    }];
+    let terms = if !ext.payment_terms.is_empty() {
+        &ext.payment_terms[..]
+    } else if mandate.is_some() || en16931[0] != PaymentTerms::default() {
+        &en16931[..]
+    } else {
+        &[]
+    };
+    for (i, t) in terms.iter().enumerate() {
+        write_terms(w, t, mandate.filter(|_| i == 0));
     }
 
     let t = &inv.totals;
@@ -1136,19 +1851,35 @@ fn write_settlement(w: &mut Writer, inv: &Invoice) {
     w.leaf("ram:DuePayableAmount", &[], &t.amount_due.to_string());
     w.end();
 
+    for p in &inv.third_party_payments {
+        w.start("ram:SpecifiedFinancialAdjustment", &[]);
+        w.opt("ram:Reason", p.description.as_deref());
+        w.leaf("ram:ActualAmount", &[], &p.amount.to_string());
+        w.end();
+    }
     for p in &inv.preceding_invoices {
         w.start("ram:InvoiceReferencedDocument", &[]);
         w.leaf("ram:IssuerAssignedID", &[], &p.reference);
         if let Some(d) = p.issue_date {
-            w.start("ram:FormattedIssueDateTime", &[]);
-            w.leaf("qdt:DateTimeString", &[("format", "102")], &date_102(d));
-            w.end();
+            formatted_date(w, "ram:FormattedIssueDateTime", d);
         }
         w.end();
     }
     if let Some(r) = &inv.buyer_accounting_reference {
         w.start("ram:ReceivableSpecifiedTradeAccountingAccount", &[]);
         w.leaf("ram:ID", &[], r);
+        w.end();
+    }
+    for p in &ext.advance_payments {
+        w.start("ram:SpecifiedAdvancePayment", &[]);
+        w.leaf("ram:PaidAmount", &[], &p.amount.to_string());
+        if let Some(d) = p.date {
+            formatted_date(w, "ram:FormattedReceivedDateTime", d);
+        }
+        for v in &p.vat {
+            write_included_vat(w, "ram:IncludedTradeTax", v);
+        }
+        write_reference(w, "ram:InvoiceSpecifiedReferencedDocument", &p.invoice);
         w.end();
     }
     w.end();

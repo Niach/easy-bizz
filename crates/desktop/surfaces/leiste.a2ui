@@ -1,3 +1,4 @@
 $/screen = "rechnungen"
-bar = NavBar(title="easy-bizz", items=[{label: "Rechnungen", value: "rechnungen"}, {label: "Neue Rechnung", value: "neue-rechnung"}, {label: "Buchhaltung", value: "buchhaltung"}, {label: "Einstellungen", value: "einstellungen"}], value=$/screen, on={select: Event("wechseln")}, style={borderBottomWidth: 0, paddingHorizontal: 0})
+settings = NavBar(items=[{label: "Einstellungen", value: "einstellungen"}], value=$/screen, on={select: Event("wechseln")}, style={borderBottomWidth: 0, paddingHorizontal: 0, gap: 0})
+bar = NavBar(title="easy-bizz", items=[{label: "Rechnungen", value: "rechnungen"}, {label: "Neue Rechnung", value: "neue-rechnung"}, {label: "Buchhaltung", value: "buchhaltung"}], value=$/screen, slots={trailing: settings}, on={select: Event("wechseln")}, style={borderBottomWidth: 0, paddingHorizontal: 0, gap: 56})
 root = Stack(gap="none", children=[bar])

@@ -26,6 +26,8 @@
 //! stylesheets with the behaviour of Saxon-HE: no JVM, no C library. `pack-de`
 //! proves parity with the KoSIT validator on the official fixtures.
 
+mod charsets;
+mod encoding;
 mod identify;
 mod report;
 mod syntax;
@@ -33,6 +35,7 @@ mod syntax;
 use std::borrow::Cow;
 use std::fmt;
 
+pub use encoding::decode;
 pub use identify::{Identity, identify};
 pub use report::{
     Artefact, Finding, FindingKind, FormatError, FormatErrorKind, FormatReport, Level, ProfileInfo,
@@ -198,9 +201,12 @@ impl Validator {
     /// rule layer.
     #[must_use]
     pub fn validate(&self, document: &[u8]) -> Report {
-        let (format, layers) = self.format(document);
-        let rules = match layers {
-            Some(layers) if format.ok => run_rules(layers, document),
+        let text = decode(document);
+        let (format, layers) = self.format(&text);
+        let rules = match (&text, layers) {
+            (Ok(text), Some(layers)) if format.ok => {
+                run_rules(layers, encoding::for_engine(document, text))
+            }
             _ => RulesReport::not_run("the format is not valid: the file is not an e-invoice"),
         };
         let verdict = if !format.ok {
@@ -225,7 +231,7 @@ impl Validator {
     /// The format layer alone.
     #[must_use]
     pub fn check_format(&self, document: &[u8]) -> FormatReport {
-        self.format(document).0
+        self.format(&decode(document)).0
     }
 
     /// The rule layer alone, whatever the format layer would say, as long as the
@@ -234,19 +240,17 @@ impl Validator {
     /// use [`Validator::validate`].
     #[must_use]
     pub fn check_rules(&self, document: &[u8]) -> RulesReport {
-        match self.detect(document) {
-            Ok((_, layers)) => run_rules(layers, document),
-            Err(error) => RulesReport::not_run(error.message),
-        }
+        let rules = decode(document).and_then(|text| {
+            let layers = self.detect(&text)?;
+            Ok(run_rules(layers, encoding::for_engine(document, &text)))
+        });
+        rules.unwrap_or_else(|error| RulesReport::not_run(error.message))
     }
 
-    /// Decodes the document, checks it is well-formed and finds the layers of its
-    /// syntax.
-    fn detect(&self, document: &[u8]) -> Result<(Syntax, &Layers), FormatError> {
-        let text = decode(document)?;
-        let syntax = root_syntax(&text)?;
-        let layers = self
-            .layers
+    /// Checks the document is well-formed and finds the layers of its syntax.
+    fn detect(&self, text: &str) -> Result<&Layers, FormatError> {
+        let syntax = root_syntax(text)?;
+        self.layers
             .iter()
             .find(|l| l.family == syntax.family())
             .ok_or_else(|| {
@@ -259,21 +263,21 @@ impl Validator {
                     ),
                     None,
                 )
-            })?;
-        Ok((syntax, layers))
+            })
     }
 
-    fn format(&self, document: &[u8]) -> (FormatReport, Option<&Layers>) {
+    /// The format layer on a decoded document.
+    fn format(&self, text: &Result<Cow<'_, str>, FormatError>) -> (FormatReport, Option<&Layers>) {
         let failed = |syntax, errors| FormatReport {
             ok: false,
             syntax,
             errors,
         };
-        let text = match decode(document) {
+        let text = match text {
             Ok(text) => text,
-            Err(e) => return (failed(None, vec![e]), None),
+            Err(e) => return (failed(None, vec![e.clone()]), None),
         };
-        let syntax = match root_syntax(&text) {
+        let syntax = match root_syntax(text) {
             Ok(syntax) => syntax,
             Err(e) => return (failed(None, vec![e]), None),
         };
@@ -289,7 +293,7 @@ impl Validator {
             );
             return (failed(Some(syntax), vec![e]), None);
         };
-        let errors = match layers.schema.validate(&text) {
+        let errors = match layers.schema.validate(text) {
             Ok(report) => report
                 .errors
                 .into_iter()
@@ -344,24 +348,6 @@ fn error(kind: FormatErrorKind, message: String, at: Option<(u32, u32)>) -> Form
         element: None,
         code: None,
     }
-}
-
-/// The text of a document in any encoding the validator reads (UTF-8, UTF-16,
-/// US-ASCII, ISO-8859-1, ISO-8859-15, windows-1252), from its byte order mark or
-/// XML declaration.
-///
-/// # Errors
-///
-/// [`FormatErrorKind::Encoding`]: the bytes are not text in one of them.
-pub fn decode(document: &[u8]) -> Result<Cow<'_, str>, FormatError> {
-    einvoice_xml::decode(document).map_err(|e| {
-        let pos = e.pos();
-        error(
-            FormatErrorKind::Encoding,
-            e.to_string(),
-            Some((pos.row, pos.col)),
-        )
-    })
 }
 
 /// The syntax of a well-formed document, from its root element.

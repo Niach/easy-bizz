@@ -11,9 +11,9 @@
 //!
 //! Validation (EN 16931 / CIUS rules, Schematron) is not part of this crate.
 //!
-//! Scope: the codecs map EN 16931 terms. ZUGFeRD EXTENDED terms (BT-X-n)
-//! and the XRechnung extension (sub-invoice lines, third-party payments)
-//! are skipped on read. ZUGFeRD 1.0 is rejected. ZUGFeRD PDFs are the
+//! Scope: the codecs map EN 16931 terms, the XRechnung extension
+//! (sub-invoice lines, third-party payments) and, in CII, the terms of
+//! ZUGFeRD EXTENDED in [`extended`]. [`cii`] lists what is skipped. ZUGFeRD 1.0 is rejected. ZUGFeRD PDFs are the
 //! `zugferd` crate's job.
 //!
 //! ```
@@ -31,6 +31,7 @@ pub mod cii;
 mod codec;
 pub mod detect;
 mod error;
+pub mod extended;
 pub mod model;
 pub mod ubl;
 mod xml;

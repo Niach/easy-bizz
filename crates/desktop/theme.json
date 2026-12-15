@@ -1,40 +1,40 @@
 {
   "$schema": "https://ui.exponential.at/schemas/theme/v1.json",
-  "$comment": "Paper and ink with a deep teal primary, calm corners, roomy controls. Dark is the same idea at night: ink ground, paper text, the teal lifted until it reads.",
+  "$comment": "Calm paper and one deep green. White cards on a faintly green ground, hairlines instead of shadows, roomy rows. `accent` is the green surface (booking, hover), `secondary` the chosen tab, `muted` table heads. Orange means one thing only: an invoice that still has to be settled. Its pair is `warning` on `warningForeground`, worn by Badge `outline`. Dark is the same idea at night.",
   "id": "easy-bizz",
   "name": "easy-bizz",
   "extends": "neutral",
   "modes": {
     "light": {
       "color": {
-        "background": "#f5f4ef",
-        "foreground": "#1b2129",
+        "background": "#f5f8f7",
+        "foreground": "#19272a",
         "card": "#ffffff",
-        "cardForeground": "#1b2129",
+        "cardForeground": "#19272a",
         "popover": "#ffffff",
-        "popoverForeground": "#1b2129",
-        "primary": "#0d5c58",
+        "popoverForeground": "#19272a",
+        "primary": "#08665d",
         "primaryForeground": "#ffffff",
-        "secondary": "#ebe9e2",
-        "secondaryForeground": "#1b2129",
-        "muted": "#efede7",
-        "mutedForeground": "#646a72",
-        "accent": "#e2efed",
-        "accentForeground": "#0b4643",
+        "secondary": "#d9ede8",
+        "secondaryForeground": "#08554e",
+        "muted": "#edf2f1",
+        "mutedForeground": "#56666a",
+        "accent": "#e8f5f1",
+        "accentForeground": "#08665d",
         "destructive": "#b42318",
         "destructiveForeground": "#ffffff",
-        "success": "#1e7a4c",
+        "success": "#08665d",
         "successForeground": "#ffffff",
-        "warning": "#a8650a",
-        "warningForeground": "#ffffff",
-        "info": "#1d5fa8",
+        "warning": "#8e530e",
+        "warningForeground": "#fff2db",
+        "info": "#1d5f8f",
         "infoForeground": "#ffffff",
-        "border": "#e1ded6",
-        "input": "#c6c3ba",
-        "ring": "#0d5c58",
-        "chart1": "#0d5c58",
+        "border": "#dfe6e5",
+        "input": "#c9d5d3",
+        "ring": "#08665d",
+        "chart1": "#08665d",
         "chart2": "#c98a1b",
-        "chart3": "#1d5fa8",
+        "chart3": "#1d5f8f",
         "chart4": "#b42318",
         "chart5": "#6b4fa8",
         "chart6": "#3f8f6b",
@@ -44,34 +44,34 @@
     },
     "dark": {
       "color": {
-        "background": "#15181b",
-        "foreground": "#eceae4",
-        "card": "#1d2125",
-        "cardForeground": "#eceae4",
-        "popover": "#23282d",
-        "popoverForeground": "#eceae4",
-        "primary": "#62bab1",
-        "primaryForeground": "#06201e",
-        "secondary": "#2b3136",
-        "secondaryForeground": "#eceae4",
-        "muted": "#24292d",
-        "mutedForeground": "#a0a6ac",
-        "accent": "#1c3836",
-        "accentForeground": "#a8dcd6",
+        "background": "#0f1716",
+        "foreground": "#e4ecea",
+        "card": "#162120",
+        "cardForeground": "#e4ecea",
+        "popover": "#1b2826",
+        "popoverForeground": "#e4ecea",
+        "primary": "#62c0b1",
+        "primaryForeground": "#05201c",
+        "secondary": "#1f423c",
+        "secondaryForeground": "#b5e4db",
+        "muted": "#1c2927",
+        "mutedForeground": "#9badaa",
+        "accent": "#18322e",
+        "accentForeground": "#9fdcd0",
         "destructive": "#f2857a",
         "destructiveForeground": "#2b0906",
-        "success": "#62c492",
-        "successForeground": "#06210f",
-        "warning": "#e2a94f",
-        "warningForeground": "#261700",
-        "info": "#82b5ee",
-        "infoForeground": "#061b33",
-        "border": "#2e3439",
-        "input": "#525b62",
-        "ring": "#62bab1",
-        "chart1": "#62bab1",
+        "success": "#62c0b1",
+        "successForeground": "#05201c",
+        "warning": "#f0c07c",
+        "warningForeground": "#3a2a12",
+        "info": "#86bbe0",
+        "infoForeground": "#061b2b",
+        "border": "#273634",
+        "input": "#3c4f4c",
+        "ring": "#62c0b1",
+        "chart1": "#62c0b1",
         "chart2": "#e2b05a",
-        "chart3": "#82b5ee",
+        "chart3": "#86bbe0",
         "chart4": "#f2857a",
         "chart5": "#ab94e3",
         "chart6": "#7fcca6",
@@ -81,12 +81,92 @@
     }
   },
   "tokens": {
-    "radius": { "none": 0, "sm": 4, "md": 6, "lg": 8, "xl": 10, "xl2": 12, "xl3": 14, "full": 9999 },
+    "spacing": { "lg": 20 },
+    "radius": { "none": 0, "sm": 6, "md": 8, "lg": 10, "xl": 12, "xl2": 14, "xl3": 16, "full": 9999 },
     "type": { "family": { "sans": "Inter", "mono": "JetBrains Mono", "serif": "ui-serif" } },
-    "control": { "buttonSm": 28, "buttonMd": 40, "buttonLg": 44, "input": 40, "row": 40, "rowCompact": 34, "badge": 22, "chip": 26 }
+    "control": { "buttonSm": 32, "buttonMd": 40, "buttonLg": 44, "buttonIcon": 40, "input": 40, "row": 45, "rowCompact": 38, "badge": 24, "chip": 28, "toggle": 36, "appBar": 68 }
   },
   "fonts": {
     "Inter": { "fallback": "ui-sans-serif, system-ui, sans-serif", "weights": [400, 500, 600, 700], "source": "host" },
     "JetBrains Mono": { "fallback": "ui-monospace, monospace", "weights": [400, 700], "source": "host" }
+  },
+  "recipes": {
+    "NavBar": {
+      "root": [{ "style": { "backgroundColor": "$color.card" } }],
+      "title": [{ "style": { "fontSize": 21, "lineHeight": 28, "letterSpacing": -0.6, "color": "$color.primary" } }],
+      "links": [{ "style": { "gap": "$spacing.xl2" } }],
+      "link": [
+        { "style": { "height": "$control.appBar", "paddingHorizontal": 0, "borderRadius": 0, "borderTopWidth": 3, "borderBottomWidth": 3, "borderColor": "#00000000" } },
+        { "when": { "state": "hover" }, "style": { "backgroundColor": "#00000000" } },
+        { "when": { "active": true }, "style": { "backgroundColor": "#00000000", "borderTopWidth": 0, "paddingTop": 3, "borderColor": "$color.primary" } }
+      ],
+      "label": [
+        { "style": { "fontWeight": "$type.weight.medium" } },
+        { "when": { "active": true }, "style": { "color": "$color.primary", "fontWeight": "$type.weight.semibold" } }
+      ]
+    },
+    "Heading": {
+      "root": [
+        { "when": { "level": "h2" }, "style": { "fontSize": "$type.size.xl3", "lineHeight": "$type.lineHeight.xl3", "letterSpacing": -0.8 } },
+        { "when": { "level": "h4" }, "style": { "fontSize": "$type.size.base", "lineHeight": "$type.lineHeight.base" } }
+      ]
+    },
+    "Button": {
+      "root": [
+        { "style": { "boxShadow": "$shadow.none" } },
+        { "when": { "size": "default" }, "style": { "paddingHorizontal": 16 } },
+        { "when": { "variant": "outline" }, "style": { "backgroundColor": "$color.card" } },
+        { "when": { "variant": "outline", "state": "hover" }, "style": { "backgroundColor": "$color.accent" } }
+      ]
+    },
+    "Card": { "root": [{ "style": { "boxShadow": "$shadow.none" } }] },
+    "Badge": {
+      "root": [
+        { "style": { "borderRadius": "$radius.sm" } },
+        { "when": { "variant": "outline" }, "style": { "backgroundColor": "$color.warningForeground", "borderWidth": 0 } },
+        { "when": { "variant": "ghost" }, "style": { "paddingHorizontal": 0 } }
+      ],
+      "label": [
+        { "style": { "fontSize": 13, "lineHeight": 18 } },
+        { "when": { "variant": "outline" }, "style": { "color": "$color.warning" } },
+        { "when": { "variant": "ghost" }, "style": { "fontSize": "$type.size.sm", "fontWeight": "$type.weight.regular", "color": "$color.mutedForeground" } }
+      ]
+    },
+    "Segmented": {
+      "root": [{ "when": { "variant": "segmented" }, "style": { "backgroundColor": "#00000000", "padding": 0, "gap": "$spacing.xs" } }],
+      "item": [
+        { "when": { "variant": "segmented" }, "style": { "height": "$control.toggle", "paddingHorizontal": 16, "borderRadius": "$radius.full" } },
+        { "when": { "variant": "segmented", "state": "selected" }, "style": { "backgroundColor": "$color.secondary", "color": "$color.secondaryForeground", "boxShadow": "$shadow.none" } }
+      ]
+    },
+    "Table": {
+      "header": [{ "style": { "backgroundColor": "$color.muted", "paddingHorizontal": "$spacing.sm", "borderBottomWidth": 0 } }],
+      "headerCell": [{ "style": { "height": 38, "paddingHorizontal": "$spacing.md", "fontSize": 13, "lineHeight": 18 } }],
+      "row": [
+        { "style": { "paddingHorizontal": "$spacing.sm", "borderBottomWidth": 0, "borderTopWidth": "$border.hairline" } },
+        { "when": { "state": "hover" }, "style": { "backgroundColor": "$color.accent" } }
+      ],
+      "cell": [{ "style": { "paddingHorizontal": "$spacing.md" } }]
+    },
+    "Input": { "field": [{ "style": { "backgroundColor": "$color.card", "boxShadow": "$shadow.none" } }, { "when": { "variant": ["row", "bare", "code"] }, "style": { "backgroundColor": "#00000000" } }] },
+    "Textarea": { "field": [{ "style": { "backgroundColor": "$color.card", "boxShadow": "$shadow.none" } }] },
+    "Select": { "trigger": [{ "when": { "triggerVariant": "field" }, "style": { "backgroundColor": "$color.card", "boxShadow": "$shadow.none" } }] },
+    "DatePicker": { "trigger": [{ "style": { "backgroundColor": "$color.card", "boxShadow": "$shadow.none" } }] },
+    "Checkbox": { "box": [{ "when": { "checked": false }, "style": { "backgroundColor": "$color.card" } }, { "style": { "boxShadow": "$shadow.none" } }] },
+    "Menu": {
+      "trigger": [
+        { "style": { "backgroundColor": "$color.card" } },
+        { "when": { "state": "hover" }, "style": { "backgroundColor": "$color.accent" } },
+        { "when": { "state": "open" }, "style": { "backgroundColor": "$color.accent" } }
+      ]
+    },
+    "Chip": {
+      "root": [{ "when": { "tone": "neutral", "shape": "pill" }, "style": { "backgroundColor": "$color.accent", "borderColor": "#00000000" } }, { "when": { "state": "hover" }, "style": { "backgroundColor": "$color.secondary" } }],
+      "label": [{ "when": { "tone": "neutral", "shape": "pill" }, "style": { "color": "$color.accentForeground" } }]
+    },
+    "Dialog": {
+      "overlay": [{ "style": { "backgroundColor": "#0b171580" } }],
+      "content": [{ "style": { "backgroundColor": "$color.card", "borderRadius": "$radius.xl3" } }]
+    }
   }
 }

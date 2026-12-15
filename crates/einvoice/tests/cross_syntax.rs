@@ -11,6 +11,8 @@
 
 use std::path::Path;
 
+use einvoice::Format;
+
 /// Pairs whose CII and UBL files hold the same EN 16931 content.
 const SAME_CONTENT: &[(&str, &str)] = &[
     ("business-cases/standard", "01.01a-INVOICE"),
@@ -46,5 +48,28 @@ fn cii_and_ubl_read_to_the_same_model() {
         let (cii, ubl) = (read("_uncefact.xml"), read("_ubl.xml"));
         assert!(cii == ubl, "{stem}: CII and UBL models differ");
         assert!(!cii.lines.is_empty());
+    }
+}
+
+/// BT-8 has one code list in the model (UNTDID 2005) and another one in CII
+/// (UNTDID 2475).
+#[test]
+fn tax_point_date_code_is_translated_for_cii() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/kosit-xrechnung-testsuite/technical-cases/cius")
+        .join("01.02_comprehensive_test_ubl.xml");
+    let invoice = einvoice::read(&std::fs::read(path).unwrap())
+        .unwrap()
+        .invoice;
+    for (ubl, cii) in [("3", "5"), ("35", "29"), ("432", "72")] {
+        let mut invoice = invoice.clone();
+        invoice.tax_point_date_code = Some(ubl.to_owned());
+        let xml = einvoice::write(&invoice, Format::UblInvoice);
+        assert!(xml.contains(&format!("<cbc:DescriptionCode>{ubl}<")));
+        assert_eq!(einvoice::read(xml.as_bytes()).unwrap().invoice, invoice);
+        let xml = einvoice::write(&invoice, Format::Cii);
+        assert!(xml.contains(&format!("<ram:DueDateTypeCode>{cii}<")));
+        let again = einvoice::read(xml.as_bytes()).unwrap().invoice;
+        assert_eq!(again.tax_point_date_code.as_deref(), Some(ubl));
     }
 }

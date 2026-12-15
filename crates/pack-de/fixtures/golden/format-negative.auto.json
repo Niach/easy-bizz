@@ -8,6 +8,13 @@
   "configuration_sha256": "2530cd107c414511c5d0462ec10f886910395abfca820db82e83d70bf01221a8"
  },
  "files": {
+  "cii-no-scenario-schema-invalid.xml": {
+   "accept": false,
+   "scenario": null,
+   "wellformed": true,
+   "schema_valid": null,
+   "rules": {}
+  },
   "cii-rules-missing-typecode.xml": {
    "accept": false,
    "scenario": "EN16931 XRechnung (CII)",
@@ -70,6 +77,41 @@
    "schema_valid": null,
    "rules": {}
   },
+  "ubl-nesting-256.xml": {
+   "accept": true,
+   "scenario": "EN16931 XRechnung (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "BR-DE-TMP-32": [
+     "information"
+    ],
+    "UBL-CR-001": [
+     "warning"
+    ]
+   }
+  },
+  "ubl-nesting-257.xml": {
+   "accept": true,
+   "scenario": "EN16931 XRechnung (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "BR-DE-TMP-32": [
+     "information"
+    ],
+    "UBL-CR-001": [
+     "warning"
+    ]
+   }
+  },
+  "ubl-no-scenario-schema-invalid.xml": {
+   "accept": false,
+   "scenario": null,
+   "wellformed": true,
+   "schema_valid": null,
+   "rules": {}
+  },
   "ubl-schema-invalid-element.xml": {
    "accept": false,
    "scenario": "EN16931 XRechnung (UBL Invoice)",
@@ -77,7 +119,89 @@
    "schema_valid": false,
    "rules": {}
   },
+  "ubl-signed-xades-invalid.xml": {
+   "accept": false,
+   "scenario": "EN16931 XRechnung (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": false,
+   "rules": {}
+  },
+  "ubl-signed-xades-valid.xml": {
+   "accept": false,
+   "scenario": "EN16931 XRechnung (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "BR-DE-TMP-32": [
+     "information"
+    ],
+    "PEPPOL-EN16931-R008": [
+     "fatal"
+    ],
+    "UBL-CR-001": [
+     "warning"
+    ]
+   }
+  },
+  "ubl-signed-xmldsig-invalid.xml": {
+   "accept": false,
+   "scenario": "EN16931 XRechnung (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": false,
+   "rules": {}
+  },
+  "ubl-unknown-encoding.xml": {
+   "accept": false,
+   "scenario": null,
+   "wellformed": false,
+   "schema_valid": null,
+   "rules": {}
+  },
+  "ubl-valid-ebcdic-ibm273.xml": {
+   "accept": true,
+   "scenario": "EN16931 XRechnung (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "BR-DE-TMP-32": [
+     "information"
+    ]
+   }
+  },
+  "ubl-valid-ibm850.xml": {
+   "accept": true,
+   "scenario": "EN16931 XRechnung (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "BR-DE-TMP-32": [
+     "information"
+    ]
+   }
+  },
   "ubl-valid-iso-8859-1.xml": {
+   "accept": true,
+   "scenario": "EN16931 XRechnung (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "BR-DE-TMP-32": [
+     "information"
+    ]
+   }
+  },
+  "ubl-valid-iso-8859-2.xml": {
+   "accept": true,
+   "scenario": "EN16931 XRechnung (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "BR-DE-TMP-32": [
+     "information"
+    ]
+   }
+  },
+  "ubl-valid-shift-jis.xml": {
    "accept": true,
    "scenario": "EN16931 XRechnung (UBL Invoice)",
    "wellformed": true,
@@ -98,6 +222,35 @@
      "information"
     ]
    }
+  },
+  "ubl-valid-windows-1250.xml": {
+   "accept": true,
+   "scenario": "EN16931 XRechnung (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "BR-DE-TMP-32": [
+     "information"
+    ]
+   }
+  },
+  "ubl-windows-1250-undefined-byte.xml": {
+   "accept": true,
+   "scenario": "EN16931 XRechnung (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "BR-DE-TMP-32": [
+     "information"
+    ]
+   }
+  },
+  "ubl-xades-invalid-alone.xml": {
+   "accept": false,
+   "scenario": "EN16931 XRechnung (UBL Invoice)",
+   "wellformed": true,
+   "schema_valid": false,
+   "rules": {}
   },
   "wrong-root-ubl-order.xml": {
    "accept": false,

@@ -285,6 +285,63 @@ impl Demo {
         copy.expect("a copy").id
     }
 
+    /// An invoice with lines made up of others and an amount collected for a
+    /// third party. Gives back its number.
+    #[allow(dead_code)]
+    pub fn take_in_nested(&self) -> &'static str {
+        let received = Received {
+            seller: "Sanitär Muster GmbH",
+            number: "2026-1187",
+            date: "2026-12-01",
+            due: "2026-12-15",
+            rate: 19,
+            lines: &[
+                ("Sanitär", "1", "818.04"),
+                ("Demontage", "1", "335.79"),
+                ("Rohrleitung DN 12 bis 25 ausbauen", "149", "1.30"),
+                ("Abwasserrohr DN 100 ausbauen", "32.5", "4.372"),
+                (
+                    "Waschtisch einbauen, mit Befestigung und Anschluss",
+                    "3",
+                    "160.75",
+                ),
+                ("Anfahrt", "2", "35"),
+            ],
+        };
+        let mut invoice = einvoice::read(received.xml().as_bytes())
+            .expect("an invoice")
+            .invoice;
+        let mut lines = std::mem::take(&mut invoice.lines).into_iter();
+        let mut next = || lines.next().expect("a line");
+        let (mut all, mut removal) = (next(), next());
+        removal.sub_lines = vec![next(), next()];
+        all.sub_lines = vec![removal, next()];
+        invoice.lines = vec![all, next()];
+        invoice.process.specification_identifier +=
+            "#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0";
+        let net = decimal("888.04");
+        let vat = decimal("168.73");
+        let fee = decimal("25.00");
+        invoice.third_party_payments = vec![einvoice::model::ThirdPartyPayment {
+            payment_type: Some("Entsorgung".into()),
+            amount: fee,
+            description: Some("Entsorgungsgebühr der Gemeinde".into()),
+        }];
+        invoice.payment_terms =
+            Some("#SKONTO#TAGE=7#PROZENT=2.00#\nOhne Abzug bis 15.12.2026".into());
+        invoice.vat_breakdown[0].taxable_amount = net;
+        invoice.vat_breakdown[0].tax_amount = vat;
+        let totals = &mut invoice.totals;
+        totals.line_net_total = Some(net);
+        totals.total_without_vat = net;
+        totals.vat_total = Some(vat);
+        totals.total_with_vat = net + vat;
+        totals.amount_due = net + vat + fee;
+        let xml = einvoice::write(&invoice, einvoice::Format::UblInvoice);
+        self.take(self.file("sanitaer.xml", xml));
+        received.number
+    }
+
     pub fn issue(&self, draft: Draft) -> InvoiceId {
         let id = self.app.save_draft(&draft).expect("save the draft");
         self.app.issue(id).expect("issue the invoice")

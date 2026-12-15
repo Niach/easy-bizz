@@ -75,32 +75,36 @@ schemas and Schematron (mode `auto`, see `fixtures/SOURCES.md`).
 |---|---|---:|---:|---:|---:|---:|---:|---:|
 | kosit-testsuite | de | 86 | 9 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
 | xrechnung-schematron | de | 354 | 78 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
-| en16931-examples | de | 63 | 0 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
-| en16931-examples | en16931-rules | 63 | 0 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
+| en16931-examples | de | 34 | 0 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
+| en16931-examples | en16931-rules | 34 | 0 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
 | en16931-unit | en16931-rules | 1140 | 234 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
-| format-negative | de | 11 | 4 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
-| **XRechnung and EN 16931** | | 1717 | 285 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
-| ferd-zugferd | auto | 61 | 4 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
-| zugferd-negative | auto | 519 | 252 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
-| en16931-examples | auto | 63 | 4 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
+| format-negative | de | 26 | 6 | 84.6 % | 80.8 % | 84.6 % | 100.0 % | 84.6 % |
+| **XRechnung and EN 16931** | | 1674 | 286 | 99.8 % | 99.7 % | 99.8 % | 100.0 % | 99.8 % |
+| zugferd | auto | 24 | 1 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
+| zugferd-negative | auto | 739 | 412 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
+| en16931-examples | auto | 34 | 4 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
 | kosit-testsuite | auto | 86 | 9 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
-| format-negative | auto | 11 | 4 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
-| zugferd-negative | factur-x-basic-rules | 519 | 263 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
+| format-negative | auto | 26 | 6 | 84.6 % | 80.8 % | 84.6 % | 100.0 % | 84.6 % |
+| zugferd-negative | factur-x-basic-rules | 739 | 316 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
 | xrechnung-schematron-cii | factur-x-basic-rules | 128 | 28 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
 | en16931-unit-cii | factur-x-basic-rules | 9 | 32 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
-| zugferd-negative | factur-x-en16931-rules | 519 | 292 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
+| zugferd-negative | factur-x-en16931-rules | 739 | 350 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
 | xrechnung-schematron-cii | factur-x-en16931-rules | 128 | 30 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
 | en16931-unit-cii | factur-x-en16931-rules | 9 | 32 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
-| zugferd-negative | factur-x-extended-rules | 519 | 315 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
+| zugferd-negative | factur-x-extended-rules | 739 | 482 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
 | xrechnung-schematron-cii | factur-x-extended-rules | 128 | 31 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
 | en16931-unit-cii | factur-x-extended-rules | 9 | 34 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
-| **all** | | 4425 | 614 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
+| **all** | | 5211 | 781 | 99.8 % | 99.8 % | 99.8 % | 100.0 % | 99.8 % |
 
 Columns: *verdict* = same accept/reject; *format layer* = same well-formed and
 schema-valid answers wherever KoSIT gives one; *fired rule ids* = same set of rule
 ids (failed asserts + successful reports, all severities); *fatal rule ids* = same
 set of rejecting ids; *ids + flags* = same ids with the same Schematron flags.
-A mismatch not listed in `fixtures/known-mismatches.json` (empty) fails the test.
+
+Every file agrees but six of `format-negative/`, each written to show a known
+deviation of the format layer. They are listed with the reason in
+`fixtures/known-mismatches.json` (and in `crates/einvoice-validate/README.md`); a
+mismatch that is not listed fails the test, and so does a listed one that is gone.
 
 Regenerating the golden files (Java, network):
 

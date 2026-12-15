@@ -30,34 +30,26 @@ fn fixtures() -> Vec<PathBuf> {
 /// The profile a fixture must detect as, from its directory.
 fn expected_profile(path: &Path) -> Profile {
     let p = path.to_string_lossy();
-    // One FeRD XRECHNUNG sample still claims XRechnung 2.1.
-    let version = if p.contains("XRECHNUNG_Betriebskostenabrechnung") {
-        "2.1"
-    } else {
-        "3.0"
-    };
     let xr = |extension| Profile::XRechnung {
-        version: version.into(),
+        version: "3.0".into(),
         extension,
     };
     let z = Profile::Zugferd;
     if p.contains("/business-cases/extension/") {
         xr(true)
-    } else if p.contains("/kosit-xrechnung-testsuite/")
-        || p.contains("/ferd-zugferd-2.5/xrechnung/")
-    {
+    } else if p.contains("/kosit-xrechnung-testsuite/") || p.contains("/zugferd/xrechnung/") {
         xr(false)
-    } else if p.contains("/ferd-zugferd-2.5/minimum/") {
+    } else if p.contains("/zugferd/minimum/") {
         z(ZugferdProfile::Minimum)
-    } else if p.contains("/ferd-zugferd-2.5/basic-wl/") {
+    } else if p.contains("/zugferd/basic-wl/") {
         z(ZugferdProfile::BasicWl)
-    } else if p.contains("/ferd-zugferd-2.5/basic/") {
+    } else if p.contains("/zugferd/basic/") {
         z(ZugferdProfile::Basic)
-    } else if p.contains("/ferd-zugferd-2.5/en16931/") {
+    } else if p.contains("/zugferd/en16931/") {
         z(ZugferdProfile::En16931)
-    } else if p.contains("/ferd-zugferd-2.5/extended/") {
+    } else if p.contains("/zugferd/extended/") {
         z(ZugferdProfile::Extended)
-    } else if p.contains("/mustang-peppol/") {
+    } else if p.contains("/mustang-peppol/") || p.contains("/easy-bizz/peppol-") {
         Profile::PeppolBis3
     } else {
         panic!("no expected profile for {p}")
@@ -66,7 +58,9 @@ fn expected_profile(path: &Path) -> Profile {
 
 fn expected_format(path: &Path) -> Format {
     let name = path.file_name().unwrap().to_string_lossy();
-    if name.contains("_ubl") || name.contains(".ubl") {
+    if name.contains("credit-note") && name.contains("_ubl") {
+        Format::UblCreditNote
+    } else if name.contains("_ubl") || name.contains(".ubl") {
         Format::UblInvoice
     } else {
         Format::Cii
@@ -76,7 +70,7 @@ fn expected_format(path: &Path) -> Format {
 #[test]
 fn every_fixture_detects_reads_and_round_trips() {
     let files = fixtures();
-    assert!(files.len() >= 150, "fixtures missing: {}", files.len());
+    assert!(files.len() >= 119, "fixtures missing: {}", files.len());
     let mut failures = Vec::new();
     let mut by_profile = std::collections::BTreeMap::<String, usize>::new();
     for path in &files {
@@ -165,6 +159,8 @@ fn ubl_invoices_round_trip_as_credit_notes() {
         let doc = einvoice::read(&std::fs::read(&path).unwrap()).unwrap();
         let mut invoice = doc.invoice;
         invoice.type_code = "381".into();
+        // A CreditNote has no cac:PrepaidPayment.
+        invoice.third_party_payments.clear();
         let xml = einvoice::write(&invoice, Format::UblCreditNote);
         let again = einvoice::read(xml.as_bytes()).unwrap();
         assert_eq!(again.detected.format, Format::UblCreditNote);
@@ -173,29 +169,4 @@ fn ubl_invoices_round_trip_as_credit_notes() {
         seen += 1;
     }
     assert!(seen > 40);
-}
-
-/// Writes every fixture back into `$EINVOICE_DUMP_DIR` (for checking the
-/// output against the XSDs with an external tool). Run with
-/// `EINVOICE_DUMP_DIR=… cargo test --test fixtures -- --ignored`.
-#[test]
-#[ignore = "needs EINVOICE_DUMP_DIR"]
-fn dump_written_fixtures() {
-    let dir = PathBuf::from(std::env::var("EINVOICE_DUMP_DIR").expect("EINVOICE_DUMP_DIR"));
-    std::fs::create_dir_all(&dir).unwrap();
-    for path in fixtures() {
-        let doc = einvoice::read(&std::fs::read(&path).unwrap()).unwrap();
-        let name = path.file_name().unwrap().to_string_lossy();
-        let prefix = match doc.detected.format {
-            Format::Cii => "cii",
-            Format::UblInvoice => "ubl-invoice",
-            Format::UblCreditNote => "ubl-creditnote",
-        };
-        let xml = einvoice::write(&doc.invoice, doc.detected.format);
-        std::fs::write(dir.join(format!("{prefix}--{name}")), xml).unwrap();
-        if doc.detected.format == Format::UblInvoice {
-            let xml = einvoice::write(&doc.invoice, Format::UblCreditNote);
-            std::fs::write(dir.join(format!("ubl-creditnote--{name}")), xml).unwrap();
-        }
-    }
 }

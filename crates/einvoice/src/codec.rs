@@ -4,6 +4,7 @@
 use std::str::FromStr;
 
 use crate::FormatError;
+use crate::extended::Quantity;
 use crate::model::{Date, Decimal, Identifier};
 use crate::xml::Element;
 
@@ -87,6 +88,30 @@ impl Element {
     /// A mandatory decimal at `path`.
     pub(crate) fn req_dec(&self, path: &str) -> Result<Decimal, FormatError> {
         self.dec_at(path)?.ok_or_else(|| self.missing(path))
+    }
+
+    /// The boolean at `path`, if present.
+    pub(crate) fn bool_at(&self, path: &str) -> Result<Option<bool>, FormatError> {
+        self.get(path)
+            .map(|e| parse_bool(&e.text, &self.path_of(path)))
+            .transpose()
+    }
+
+    /// The quantity at `path` with its `unitCode`, if present.
+    pub(crate) fn quantity_at(&self, path: &str) -> Result<Option<Quantity>, FormatError> {
+        Ok(self.dec_at(path)?.map(|value| Quantity {
+            value,
+            unit_code: Some(self.attr_at(path, "unitCode")).filter(|u| !u.is_empty()),
+        }))
+    }
+
+    /// An attribute of the element at `path`, trimmed; empty if absent.
+    pub(crate) fn attr_at(&self, path: &str, attr: &str) -> String {
+        self.get(path)
+            .and_then(|e| e.attr(attr))
+            .unwrap_or_default()
+            .trim()
+            .to_owned()
     }
 
     /// The text at `path` as an identifier whose scheme is in `scheme_attr`.
@@ -188,6 +213,26 @@ pub(crate) fn payment_terms(terms: &str) -> String {
     }
 }
 
+/// BT-8 as the model holds it (UNTDID 2005) and as CII writes it (UNTDID
+/// 2475): invoice date, delivery date, date of payment.
+const TAX_POINT_DATE_CODES: &[(&str, &str)] = &[("3", "5"), ("35", "29"), ("432", "72")];
+
+/// A CII `ram:DueDateTypeCode` as BT-8. Other codes stay as written.
+pub(crate) fn tax_point_code_from_cii(code: String) -> String {
+    TAX_POINT_DATE_CODES
+        .iter()
+        .find(|(_, cii)| *cii == code)
+        .map_or(code, |(model, _)| (*model).to_owned())
+}
+
+/// BT-8 as a CII `ram:DueDateTypeCode`. Other codes stay as written.
+pub(crate) fn tax_point_code_to_cii(code: &str) -> &str {
+    TAX_POINT_DATE_CODES
+        .iter()
+        .find(|(model, _)| *model == code)
+        .map_or(code, |(_, cii)| cii)
+}
+
 /// `Some(x)` unless every field of `x` equals its default.
 pub(crate) fn non_default<T: Default + PartialEq>(x: T) -> Option<T> {
     (x != T::default()).then_some(x)
@@ -206,6 +251,14 @@ mod tests {
         let text = format!("{skonto}\n30 Tage");
         assert_eq!(payment_terms(&text), text);
         assert_eq!(payment_terms("#"), "#");
+    }
+
+    #[test]
+    fn translates_the_tax_point_date_code() {
+        for (model, cii) in [("3", "5"), ("35", "29"), ("432", "72"), ("99", "99")] {
+            assert_eq!(tax_point_code_from_cii(cii.to_owned()), model);
+            assert_eq!(tax_point_code_to_cii(model), cii);
+        }
     }
 
     #[test]

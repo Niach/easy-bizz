@@ -185,13 +185,19 @@ fn fatal_ids(o: &Outcome) -> BTreeSet<&String> {
         .collect()
 }
 
-/// Whether the format layers agree wherever both say something.
+/// Whether the format layers agree wherever both say something. Where KoSIT found no
+/// scenario it checks no schema: a schema error only we report is a difference.
 fn same_format(ours: &Outcome, kosit: &Outcome) -> bool {
     let agree = |a: Option<bool>, b: Option<bool>| match (a, b) {
         (Some(a), Some(b)) => a == b,
         _ => true,
     };
-    agree(ours.wellformed, kosit.wellformed) && agree(ours.schema_valid, kosit.schema_valid)
+    let only_ours = kosit.wellformed == Some(true)
+        && kosit.schema_valid.is_none()
+        && ours.schema_valid == Some(false);
+    agree(ours.wellformed, kosit.wellformed)
+        && agree(ours.schema_valid, kosit.schema_valid)
+        && !only_ours
 }
 
 fn describe(ours: &Outcome, kosit: &Outcome) -> String {

@@ -11,7 +11,7 @@ use easy_bizz_app::{
 fn fixture(name: &str) -> Vec<u8> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     std::fs::read(
-        root.join("../einvoice/tests/fixtures/ferd-zugferd-2.5")
+        root.join("../einvoice/tests/fixtures/easy-bizz/zugferd")
             .join(name),
     )
     .unwrap()
@@ -58,18 +58,6 @@ fn pdf(xml: Option<&[u8]>) -> Vec<u8> {
     out
 }
 
-fn extended() -> Vec<u8> {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../einvoice/tests/fixtures/ferd-zugferd-2.5/extended");
-    let mut files: Vec<_> = std::fs::read_dir(dir)
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .filter(|p| p.extension().is_some_and(|e| e == "xml"))
-        .collect();
-    files.sort();
-    std::fs::read(&files[0]).unwrap()
-}
-
 #[test]
 fn pdfs_of_every_profile_are_read_and_none_is_lost() {
     let dir = tempfile::tempdir().unwrap();
@@ -77,13 +65,13 @@ fn pdfs_of_every_profile_are_read_and_none_is_lost() {
     let mut ws = Workspace::create(dir.path(), &keys).unwrap();
 
     for (format, xml) in [
-        ("ZUGFeRD BASIC", fixture("basic/B01_01_Einfach.xml")),
-        ("ZUGFeRD EN 16931", fixture("en16931/E15_01_Miete.xml")),
-        ("ZUGFeRD EXTENDED", extended()),
+        ("ZUGFeRD BASIC", fixture("basic/invoice.xml")),
+        ("ZUGFeRD EN 16931", fixture("en16931/full.xml")),
+        ("ZUGFeRD EXTENDED", fixture("extended/all-terms.xml")),
         (
             "XRechnung 3.0",
             fixture(
-                "../../../../pack-de/fixtures/kosit-testsuite/standard/01.01a-INVOICE_uncefact.xml",
+                "../../../../../pack-de/fixtures/kosit-testsuite/standard/01.01a-INVOICE_uncefact.xml",
             ),
         ),
     ] {
@@ -101,8 +89,8 @@ fn pdfs_of_every_profile_are_read_and_none_is_lost() {
     }
 
     // Not e-invoices by their profile, or PDFs without any data.
-    let minimum = fixture("minimum/MINIMUM_Rechnung.xml");
-    let wl = fixture("basic-wl/BASIC-WL_Buchungshilfe.xml");
+    let minimum = fixture("minimum/invoice.xml");
+    let wl = fixture("basic-wl/booking-aid.xml");
     for (file, part) in [
         (pdf(Some(&minimum)), "MINIMUM"),
         (pdf(Some(&wl)), "BASIC WL"),

@@ -26,6 +26,10 @@ pub enum Error {
     /// The logo is not a readable PNG or JPEG.
     #[error("unusable logo: {0}")]
     Logo(String),
+    /// The invoice has sub-lines, third-party payments or other terms that
+    /// the written profiles (EN 16931, XRECHNUNG) do not allow.
+    #[error("the invoice has terms outside EN 16931, which the profile does not allow")]
+    ExtensionTerms,
     /// A PDF limit or the bundled fonts stood in the way of writing.
     #[error("cannot write the PDF: {0}")]
     Write(String),

@@ -23,11 +23,11 @@ fn line(id: &str, name: &str, description: &str, number: [&str; 3], unit: &str) 
     let [quantity, price, net] = number.map(dec);
     InvoiceLine {
         id: id.into(),
-        quantity,
+        quantity: Some(quantity),
         unit_code: unit.into(),
-        net_amount: net,
+        net_amount: Some(net),
         price: PriceDetails {
-            net_price: price,
+            net_price: Some(price),
             ..PriceDetails::default()
         },
         vat: LineVat {
@@ -108,6 +108,7 @@ pub fn demo() -> Invoice {
         payment_terms: some("#SKONTO#TAGE=10#PROZENT=2.00#\nZahlbar ohne Abzug bis zum 31.12.2026."),
         notes: vec![Note {
             subject_code: None,
+            content_code: None,
             text: "Vielen Dank für Ihren Auftrag. Pflegehinweise zur geölten Oberfläche liegen dem Möbel bei.".into(),
         }],
         seller: Seller {
@@ -239,7 +240,7 @@ pub fn fixtures() -> Vec<(String, Invoice)> {
         }
     }
     files.sort();
-    assert!(files.len() > 150);
+    assert!(files.len() > 100);
     files
         .into_iter()
         .map(|path| {

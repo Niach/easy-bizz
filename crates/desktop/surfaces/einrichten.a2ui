@@ -4,7 +4,7 @@ $/form = {name: "", street: "", post_code: "", city: "", vat_id: "", iban: "", k
 $/problems = {}
 $/key = {first: "", second: ""}
 $/error = {title: "", detail: ""}
-brand = Text(text="easy-bizz", variant="label", style={color: "$color.primary"})
+brand = Text(text="easy-bizz", style={color: "$color.primary", fontSize: 21, lineHeight: 28, fontWeight: 600, letterSpacing: -0.6})
 waiting = Spinner(label="Daten werden geöffnet")
 loading = Box(style={display: "flex", justifyContent: "center", paddingVertical: 160, animation: "fade-in", animationDelay: 400}, children=[waiting], visible=eq(a=$/state, b=""))
 new_title = Heading(text="Ihre Firma", level="h2")
@@ -30,8 +30,8 @@ new = Stack(gap="lg", children=[new_head, new_card, before_row], visible=eq(a=$/
 key_title = Heading(text="Wiederherstellungsschlüssel", level="h2")
 key_text = Text(text="Bewahren Sie den Schlüssel sicher auf. Sie brauchen ihn auf einem anderen Computer auch für Ihre Sicherungen.", variant="muted")
 key_head = Stack(gap="xs", children=[key_title, key_text])
-key_first = Text(text=$/key/first, variant="code", align="center")
-key_second = Text(text=$/key/second, variant="code", align="center")
+key_first = Text(text=$/key/first, variant="code", align="center", style={fontSize: 15, lineHeight: 24})
+key_second = Text(text=$/key/second, variant="code", align="center", style={fontSize: 15, lineHeight: 24})
 key_lines = Stack(gap="sm", children=[key_first, key_second], style={paddingVertical: "$spacing.md"})
 key_card = Card(children=[key_lines])
 key_later = Button(label="Später", variant="ghost", disabled=$/busy, on={press: Event("fertig")})

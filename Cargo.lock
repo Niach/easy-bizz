@@ -1825,6 +1825,8 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",
+ "einvoice-validate",
+ "pack-de",
  "quick-xml 0.42.0",
  "rust_decimal",
  "thiserror 2.0.21",

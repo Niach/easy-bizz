@@ -157,12 +157,82 @@ fn other_encodings_are_read() {
     for path in [
         "format-negative/ubl-valid-iso-8859-1.xml",
         "format-negative/ubl-valid-utf-16.xml",
+        "format-negative/ubl-valid-iso-8859-2.xml",
+        "format-negative/ubl-valid-windows-1250.xml",
+        "format-negative/ubl-valid-ibm850.xml",
     ] {
         assert_eq!(
             validator().validate(&fixture(path)).verdict,
             Verdict::Valid,
             "{path}"
         );
+    }
+}
+
+#[test]
+fn bytes_without_a_character_are_an_encoding_error() {
+    for path in [
+        "format-negative/ubl-windows-1250-undefined-byte.xml",
+        "format-negative/ubl-valid-shift-jis.xml",
+        "format-negative/ubl-valid-ebcdic-ibm273.xml",
+        "format-negative/ubl-unknown-encoding.xml",
+    ] {
+        let r = validator().validate(&fixture(path));
+        assert_eq!(r.verdict, Verdict::NotAnEInvoice, "{path}");
+        assert_eq!(r.format.errors[0].kind, FormatErrorKind::Encoding, "{path}");
+    }
+}
+
+#[test]
+fn signatures_are_validated_strictly() {
+    for (path, element) in [
+        ("ubl-signed-xades-invalid.xml", "SigningTime"),
+        ("ubl-signed-xmldsig-invalid.xml", "Object"),
+        ("ubl-xades-invalid-alone.xml", "Unknown"),
+    ] {
+        let r = validator().validate(&fixture(&format!("format-negative/{path}")));
+        assert_eq!(r.verdict, Verdict::NotAnEInvoice, "{path}");
+        let e = &r.format.errors[0];
+        assert_eq!(e.kind, FormatErrorKind::Schema, "{path}");
+        assert!(
+            e.element.as_deref().is_some_and(|n| n.ends_with(element)),
+            "{path}: {e:?}"
+        );
+    }
+    let r = validator().validate(&fixture("format-negative/ubl-signed-xades-valid.xml"));
+    assert!(r.format.ok, "{:#?}", r.format);
+}
+
+/// Nesting beyond the bound never passes and never overflows the stack.
+#[test]
+fn deep_nesting_is_not_accepted() {
+    let deepest = fixture("format-negative/ubl-nesting-256.xml");
+    assert_eq!(validator().validate(&deepest).verdict, Verdict::Valid);
+
+    let deeper = String::from_utf8(fixture("format-negative/ubl-nesting-257.xml")).unwrap();
+    let hostile = deeper
+        .replacen("<n:n>", &"<n:n>".repeat(100_000), 1)
+        .replacen("</n:n>", &"</n:n>".repeat(100_000), 1);
+    for document in [&deeper, &hostile] {
+        let r = validator().validate(document.as_bytes());
+        assert_eq!(r.verdict, Verdict::Undetermined);
+        assert!(r.format.ok, "{:#?}", r.format);
+        assert_eq!(r.rules.status, RulesStatus::Error);
+        assert!(!r.is_accepted());
+    }
+}
+
+/// KoSIT checks no schema for these; we say what is wrong.
+#[test]
+fn schema_errors_are_reported_without_a_scenario() {
+    for path in [
+        "format-negative/ubl-no-scenario-schema-invalid.xml",
+        "format-negative/cii-no-scenario-schema-invalid.xml",
+    ] {
+        let r = validator().validate(&fixture(path));
+        assert_eq!(r.verdict, Verdict::NotAnEInvoice, "{path}");
+        assert_eq!(r.format.errors[0].kind, FormatErrorKind::Schema, "{path}");
+        assert_eq!(r.rules.status, RulesStatus::NotRun);
     }
 }
 

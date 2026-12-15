@@ -77,11 +77,14 @@ fn shown(detail: &InvoiceDetail, related: &str) -> Value {
             facts.push(json!({"label": label, "value": value, "strong": strong}));
         }
     };
-    fact("Betrag", row.gross.map(|g| money(g, currency)), true);
-    if let Some(c) = content
-        && row.gross.is_some_and(|g| g != c.amount_due)
-    {
-        fact("Noch zu zahlen", Some(money(c.amount_due, currency)), true);
+    let gross = row.gross.map(|g| money(g, currency));
+    match content.filter(|c| row.gross.is_some_and(|g| g != c.amount_due)) {
+        // Only one amount may look like the one to pay.
+        Some(c) => {
+            fact("Noch zu zahlen", Some(money(c.amount_due, currency)), true);
+            fact("Rechnungsbetrag", gross, false);
+        }
+        None => fact("Betrag", gross, true),
     }
     fact("Fällig am", row.due_date.map(date), true);
     fact("Rechnungsdatum", row.date.map(date), false);
@@ -144,7 +147,7 @@ fn shown(detail: &InvoiceDetail, related: &str) -> Value {
         "parties": content.map(parties),
         "lines": content.map(|c| lines(c, currency)),
         "sums": content.map(|c| sums(c, row, currency)),
-        "payment": content.map(payment),
+        "payment": content.map(|c| payment(c, currency)),
         "notes": content.map(|c| c.notes.iter().map(|n| json!({"text": n})).collect::<Vec<_>>()),
     })
 }
@@ -223,12 +226,14 @@ fn lines(content: &Content, currency: &str) -> Vec<Value> {
                 .map_or(String::new(), |b| format!(" je {}", number(b)));
             json!({
                 "id": i.to_string(),
+                "depth": l.depth,
+                "parent": content.lines.get(i + 1).is_some_and(|next| next.depth > l.depth),
                 "name": l.name,
                 "more": l.description.clone().filter(|d| *d != l.name),
-                "quantity": format!("{} {}", number(l.quantity), unit(&l.unit)),
-                "price": format!("{}{per}", unit_price(l.price, currency)),
+                "quantity": l.quantity.map(|q| format!("{} {}", number(q), unit(&l.unit))),
+                "price": l.price.map(|p| format!("{}{per}", unit_price(p, currency))),
                 "vat": l.vat_rate.map(percent),
-                "net": money(l.net, currency),
+                "net": l.net.map(|n| money(n, currency)),
             })
         })
         .collect()
@@ -258,16 +263,28 @@ fn sums(content: &Content, row: &InvoiceRow, currency: &str) -> Vec<Value> {
         sum(label, v.vat, false);
     }
     if let Some(gross) = row.gross {
-        sum("Gesamt".into(), gross, true);
+        sum("Gesamt".into(), gross, gross == content.amount_due);
     }
     if let Some(paid) = content.prepaid.filter(|p| !p.is_zero()) {
         sum("Bereits bezahlt".into(), -paid, false);
+    }
+    for p in &content.third_party {
+        let label = match &p.reason {
+            Some(reason) => format!("Für Dritte: {reason}"),
+            None => "Für Dritte".into(),
+        };
+        sum(label, p.amount, false);
+    }
+    if let Some(rounding) = content.rounding.filter(|r| !r.is_zero()) {
+        sum("Rundung".into(), rounding, false);
+    }
+    if row.gross != Some(content.amount_due) {
         sum("Noch zu zahlen".into(), content.amount_due, true);
     }
     out
 }
 
-fn payment(content: &Content) -> Value {
+fn payment(content: &Content, currency: &str) -> Value {
     let p = &content.payment;
     let mut lines = Vec::new();
     lines.extend(p.iban.as_ref().map(|i| format!("IBAN {}", iban(i))));
@@ -276,7 +293,11 @@ fn payment(content: &Content) -> Value {
             .as_ref()
             .map(|r| format!("Verwendungszweck {r}")),
     );
-    lines.extend(p.terms.as_ref().map(|t| t.trim().to_string()));
+    lines.extend(
+        p.terms
+            .as_ref()
+            .map(|t| zugferd::payment_terms(t.trim(), currency)),
+    );
     lines.join("\n").into()
 }
 

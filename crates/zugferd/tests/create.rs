@@ -36,6 +36,11 @@ fn embeds_the_xml_of_every_fixture() {
         let profiles = [Profile::En16931, Profile::XRechnung];
         for profile in &profiles[..if i % 5 == 0 { 2 } else { 1 }] {
             let profile = *profile;
+            if invoice.has_extension_terms() {
+                let refused = create(&invoice, &options(profile));
+                assert_eq!(refused, Err(Error::ExtensionTerms), "{name}");
+                continue;
+            }
             let pdf = create(&invoice, &options(profile)).unwrap();
             let embedded = extract(&pdf).unwrap().expect("embedded XML");
             assert_eq!(embedded.file_name, profile.file_name(), "{name}");

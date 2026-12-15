@@ -20,7 +20,7 @@ Only the files the validator runs are kept (plus `scenarios.xml`, `README.md` an
 | `xsl/EN16931-CII-validation.xsl` | CEN EN 16931 Schematron, CII, compiled | 1.3.16 | EUPL-1.2 | `0911e927…` |
 | `xsl/XRechnung-UBL-validation.xsl` | XRechnung Schematron (CIUS, Extension, CVD), UBL | 2.6.0 | Apache-2.0 | `e32d8316…` |
 | `xsl/XRechnung-CII-validation.xsl` | XRechnung Schematron (CIUS, Extension, CVD), CII | 2.6.0 | Apache-2.0 | `ec54f662…` |
-| `xsd/ubl/**` | OASIS UBL 2.1 schemas (runtime `xsdrt` variant, as KoSIT ships them): Invoice, CreditNote and their common modules | 2.1 | LicenseRef-OASIS-Copyright-Notice | |
+| `xsd/ubl/**` | OASIS UBL 2.1 schemas (runtime `xsdrt` variant, as KoSIT ships them): Invoice, CreditNote and their common modules | 2.1 | LicenseRef-OASIS-Copyright-Notice; its XML Signature schema W3C-19980720, its XAdES schemas BSD-3-Clause (ETSI) | |
 | `xsd/cii/**` | UN/CEFACT Cross Industry Invoice D16B (uncoupled) | D16B | LicenseRef-UN-CEFACT-Copyright-Notice | |
 
 Full SHA-256 of the stylesheets are in the rule-set manifests
@@ -40,6 +40,18 @@ Sources of the parts the configuration integrates:
 The code lists of EN 16931 (ISO 4217, ISO 3166-1, UNTDID 1001/4461/5189/5305/7143/
 7161, UN/ECE Rec 20/21, EAS, ISO 6523 ICD, VATEX, MIME) are part of the compiled
 CEN Schematron (rules `BR-CL-*`) and are pinned with it.
+
+### The XAdES schemas
+
+`xsd/ubl/common/UBL-XAdESv132-2.1.xsd` and `UBL-XAdESv141-2.1.xsd` are ETSI's schemas
+of TS 101 903 v1.3.2 and v1.4.1, which OASIS ships with UBL 2.1, for the content of
+signatures. The files say so in their header, and that only the import of the XML
+Signature schema was changed; they carry no ETSI notice. ETSI publishes the same
+schemas, same namespaces, in its repository
+<https://forge.etsi.org/rep/esi/x19_13201_xades> under BSD-3-Clause, "Copyright 2024
+ETSI"; that notice is in `LICENSES/BSD-3-Clause-ETSI.txt`. Checked on 2026-12-14: the
+files there are later editions, so the text differs in places from the copies here,
+which stay as OASIS published them.
 
 ## `factur-x-1.10.0/`
 
@@ -77,6 +89,7 @@ change, with invoices on both sides of the rule's limit
 The licence texts of the artefacts: `EUPL-1.2.txt` (CEN), `Apache-2.0.txt` (KoSIT, FeRD /
 FNFE-MPE),
 `LicenseRef-OASIS-Copyright-Notice.txt`, `LicenseRef-UN-CEFACT-Copyright-Notice.txt`,
-`W3C-19980720.txt` (the XML Signature schema in the UBL common modules). The
+`W3C-19980720.txt` (the XML Signature schema in the UBL common modules),
+`BSD-3-Clause-ETSI.txt` (the XAdES schemas there). The
 easy-bizz code itself is Apache-2.0 OR MIT; these files are data that the pack
 embeds, under their own licences.

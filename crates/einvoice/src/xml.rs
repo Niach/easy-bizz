@@ -52,6 +52,10 @@ impl Element {
     }
 }
 
+/// How deep elements nest at most. Real invoices stay below 20; the codecs
+/// walk the tree recursively.
+const MAX_DEPTH: usize = 128;
+
 /// Parses a UTF-8 document into its root element.
 pub(crate) fn parse(bytes: &[u8]) -> Result<Element, FormatError> {
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
@@ -76,6 +80,10 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Element, FormatError> {
                 let el = open(&reader, resolved, &start)?;
                 if root.is_some() {
                     return Err(not_xml(&reader, "content after the root element".into()));
+                }
+                if stack.len() == MAX_DEPTH {
+                    let message = format!("elements nested deeper than {MAX_DEPTH}");
+                    return Err(not_xml(&reader, message));
                 }
                 stack.push(el);
             }

@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Derive invalid ZUGFeRD fixtures from the valid FeRD samples.
+"""Derive invalid ZUGFeRD fixtures from our own valid samples.
 
 Usage:
   mutate.py generate SAMPLES CANDIDATES
       Writes one file per mutation to CANDIDATES/<profile>/: for every distinct
       element path of a sample, the first element removed, doubled and, for a
       leaf, given a wrong value (an amount also one cent too many). Paths a former sample of the profile had are
-      skipped, so that each sample adds only what is new in it. Then, per profile,
-      the two smallest samples with every VAT category code in turn, and to
-      CANDIDATES/special/ the cases of SPECIAL.
+      skipped, so that each sample adds only what is new in it. Then each sample
+      with every VAT category code in turn, the two smallest of a profile also
+      without what a category needs (VAT_DROPS), and to CANDIDATES/special/ the
+      cases of SPECIAL.
   mutate.py select CANDIDATES FIXTURES GOLDEN...
       Copies a small subset to FIXTURES that fires every rule, and has every
       schema verdict, the full set has in the GOLDEN files (greedy set cover),
@@ -32,10 +33,17 @@ PROFILES = ("basic", "en16931", "extended")
 
 VAT_CATEGORIES = ("S", "Z", "E", "AE", "K", "G", "O", "L", "M")
 
+# What a category needs: gone, in the two smallest samples.
+VAT_DROPS = {
+    "no-ids": ["{*}SpecifiedTaxRegistration"],
+    "no-delivery": ["{*}ApplicableHeaderTradeDelivery/*", "{*}BillingSpecifiedPeriod"],
+    "no-line-tax": ["{*}SpecifiedLineTradeSettlement/{*}ApplicableTradeTax"],
+}
+
 BASIC, EN16931, EXTENDED = (
-    "basic/B01_01_Einfach.xml",
-    "en16931/E05_01_Einfach.xml",
-    "extended/X12_01_Maschinen-Serial_NR__BT-X-307.xml",
+    "basic/invoice.xml",
+    "en16931/invoice.xml",
+    "extended/invoice.xml",
 )
 CORE = "urn:cen.eu:en16931:2017"
 # file name -> sample, text, replacement (first occurrence).
@@ -55,18 +63,19 @@ SPECIAL = {
     "bt24-comment-inside.xml": (EN16931, f">{CORE}<", ">urn:cen.eu:<!-- -->en16931:2017<"),
     # BR-FXEXT-S-09b: the VAT amount may differ by one cent per line and allowance.
     **{
-        f"extended-5-lines-vat-plus-{c:02}.xml": (
-            "extended/X11_01_Kostenrechnung.xml",
-            "CalculatedAmount>76.67<",
-            f"CalculatedAmount>{76.67 + c / 100:.2f}<",
+        # Four lines, an allowance and the shipping at 19 %.
+        f"extended-6-amounts-vat-plus-{c:02}.xml": (
+            "extended/shipping-costs.xml",
+            "CalculatedAmount>38.86<",
+            f"CalculatedAmount>{38.86 + c / 100:.2f}<",
         )
-        for c in (1, 2, 4, 5, 6, 7, 8, 9)
+        for c in range(1, 10)
     },
     **{
         f"extended-1-line-vat-plus-{c:02}.xml": (
             EXTENDED,
-            "CalculatedAmount>24.24<",
-            f"CalculatedAmount>{24.24 + c / 100:.2f}<",
+            "CalculatedAmount>28.31<",
+            f"CalculatedAmount>{28.31 + c / 100:.2f}<",
         )
         for c in (1, 2, 3)
     },
@@ -74,9 +83,16 @@ SPECIAL = {
 
 
 def path_of(el):
+    """The path of `el`, with allowances and charges, and the kinds of
+    referenced documents, told apart."""
     names = []
     while el is not None:
-        names.append(etree.QName(el).localname)
+        name = etree.QName(el).localname
+        if name == "SpecifiedTradeAllowanceCharge":
+            name += "=" + el.findtext("{*}ChargeIndicator/{*}Indicator", "")
+        elif name == "AdditionalReferencedDocument":
+            name += "=" + el.findtext("{*}TypeCode", "")
+        names.append(name)
         el = el.getparent()
     return "/".join(reversed(names))
 
@@ -106,13 +122,22 @@ def generate(samples, out):
         )
         for rank, sample in enumerate(by_size):
             root = etree.parse(str(sample), parser).getroot()
-            tag = sample.name[:6]
-            for code in VAT_CATEGORIES if rank < 2 else ():
+            tag = sample.stem
+            for code in VAT_CATEGORIES:
                 doc = copy.deepcopy(root)
                 for el in doc.iter("{*}CategoryCode"):
                     el.text = code
                 write(doc, out / profile / f"{tag}.vat-{code}.xml")
                 count += 1
+                if rank >= 2:
+                    continue
+                for kind, names in VAT_DROPS.items():
+                    bare = copy.deepcopy(doc)
+                    for name in names:
+                        for el in bare.findall(f".//{name}"):
+                            el.getparent().remove(el)
+                    write(bare, out / profile / f"{tag}.vat-{code}-{kind}.xml")
+                    count += 1
             for index, el in enumerate(root.iter("*")):
                 path = path_of(el)
                 if el is root or path in seen:

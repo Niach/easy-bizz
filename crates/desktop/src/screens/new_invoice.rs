@@ -289,7 +289,10 @@ fn show(backend: &dyn Backend, request: &Request, update: Update, form: &Form) -
         .set("/several", form.lines.len() > 1)
         .set("/suggestions", suggestions(&customers, &form.customer.name));
     for (i, line) in preview.content.lines.iter().enumerate() {
-        update = update.set(format!("/form/lines/{i}/total"), money(line.net, "EUR"));
+        update = update.set(
+            format!("/form/lines/{i}/total"),
+            money(line.net.unwrap_or_default(), "EUR"),
+        );
     }
     if request.at("/tried") == &Value::Bool(true) {
         update = mark(update, form, &all_problems(form, wrong, preview.problems));

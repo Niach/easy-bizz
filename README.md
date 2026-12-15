@@ -36,6 +36,7 @@ open-source tool for that.
 | `examples/extensions/imap-intake` | optional extension, not active by default: XML and PDF attachments of an IMAP mailbox → Eingangsrechnungen; IMAP over TLS with user name and (app) password, read only |
 | `tools/kosit-parity` | regenerates the KoSIT reference verdicts (the only place Java is used) |
 | `.exponential/ci.json` | CI: `cargo fmt`, `clippy` and tests on Linux |
+| `.github/workflows/parity.yml` | monthly and by hand: regenerate the KoSIT reference verdicts (Java), look for new upstream releases |
 
 Validation keeps two things apart, as the German Federal Ministry of Finance
 does in its letters on e-invoicing: a **format error** means the file is not an

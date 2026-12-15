@@ -34,3 +34,4 @@ mod text;
 pub use create::{Options, Profile, create};
 pub use error::Error;
 pub use extract::{Embedded, extract};
+pub use german::payment_terms;

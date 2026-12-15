@@ -238,7 +238,7 @@ pub(crate) fn account(id: &str) -> String {
 /// Payment terms as text. XRechnung writes cash discounts as
 /// `#SKONTO#TAGE=14#PROZENT=2.00#BASISBETRAG=100.00#`; those lines become
 /// sentences, everything else stays.
-pub(crate) fn payment_terms(terms: &str, currency: &str) -> String {
+pub fn payment_terms(terms: &str, currency: &str) -> String {
     terms
         .lines()
         .map(|line| discount(line.trim(), currency).unwrap_or_else(|| line.trim().to_owned()))

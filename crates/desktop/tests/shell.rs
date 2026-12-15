@@ -120,7 +120,12 @@ impl Window<'_> {
 
     fn go(&mut self, screen: Screen) {
         let index = Screen::TABS.iter().position(|s| *s == screen).unwrap();
-        self.click("leiste", &format!("bar.links.link.{index}"));
+        // The settings stand apart, at the end of the bar.
+        let link = match screen {
+            Screen::Settings => "settings.links.link.0".into(),
+            _ => format!("bar.links.link.{index}"),
+        };
+        self.click("leiste", &link);
         assert_eq!(self.screen(), screen);
     }
 

@@ -415,11 +415,11 @@ impl Draft {
             .enumerate()
             .map(|(i, l)| m::InvoiceLine {
                 id: (i + 1).to_string(),
-                quantity: l.quantity,
+                quantity: Some(l.quantity),
                 unit_code: l.unit.clone(),
-                net_amount: cents(l.quantity * l.price),
+                net_amount: Some(cents(l.quantity * l.price)),
                 price: m::PriceDetails {
-                    net_price: l.price,
+                    net_price: Some(l.price),
                     ..Default::default()
                 },
                 vat: m::LineVat {
@@ -436,7 +436,8 @@ impl Draft {
             .collect();
         let mut by_rate: BTreeMap<Decimal, Decimal> = BTreeMap::new();
         for l in &lines {
-            *by_rate.entry(l.vat.rate.unwrap_or_default()).or_default() += l.net_amount;
+            *by_rate.entry(l.vat.rate.unwrap_or_default()).or_default() +=
+                l.net_amount.unwrap_or_default();
         }
         let vat_breakdown: Vec<m::VatBreakdown> = by_rate
             .iter()
@@ -448,9 +449,10 @@ impl Draft {
                 rate: Some(*rate),
                 exemption_reason: reason.map(Into::into),
                 exemption_reason_code: code.map(Into::into),
+                ..Default::default()
             })
             .collect();
-        let net = cents(lines.iter().map(|l| l.net_amount).sum());
+        let net = cents(lines.iter().filter_map(|l| l.net_amount).sum());
         let vat = cents(vat_breakdown.iter().map(|v| v.tax_amount).sum());
         let email = |e: &str| some(e).map(|e| m::Identifier::with_scheme(e, EMAIL));
         let address = |street: &str, post_code: &str, city: &str, country: &str| m::PostalAddress {
@@ -483,8 +485,8 @@ impl Draft {
                 .into_iter()
                 .flatten()
                 .map(|text| m::Note {
-                    subject_code: None,
                     text,
+                    ..Default::default()
                 })
                 .collect(),
             process: m::ProcessControl {
@@ -568,6 +570,7 @@ pub(crate) fn cancellation(
     i.number = number.into();
     i.issue_date = today;
     i.due_date = None;
+    i.extended.payment_terms.clear();
     i.payment_terms = Some("Der Betrag wird verrechnet oder erstattet.".into());
     i.process.specification_identifier = format.specification().into();
     i.preceding_invoices = vec![m::PrecedingInvoice {
@@ -583,6 +586,7 @@ pub(crate) fn cancellation(
                 original.number,
                 original.issue_date.format("%d.%m.%Y")
             ),
+            ..Default::default()
         },
     );
     if let Some(p) = &mut i.payment_instructions {

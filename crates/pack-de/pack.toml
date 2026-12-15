@@ -225,8 +225,8 @@ expect = "kosit-parity"
 # `auto`: the profile picked by BT-24, all profiles of the pack. Reference: the
 # KoSIT validator with the official XRechnung scenarios and one per Factur-X profile.
 [[fixture]]
-suite = "ferd-zugferd"
-path = "../einvoice/tests/fixtures/ferd-zugferd-2.5"
+suite = "zugferd"
+path = "../einvoice/tests/fixtures/easy-bizz/zugferd"
 mode = "auto"
 expect = "kosit-parity"
 

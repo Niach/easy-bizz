@@ -1,0 +1,62 @@
+# Is the validator still at parity with KoSIT, and is there something newer?
+#
+# - regenerate: runs the real KoSIT validator (Java) over every fixture and fails
+#   when a committed reference verdict changes. The default CI only reads those.
+# - releases: fails when an upstream project has a release that pins.env neither
+#   pins nor names as seen.
+#
+# Monthly, and by hand. This repository is public, so: never for pull requests; a
+# read-only token; no secrets; actions pinned by commit.
+# See tools/kosit-parity/README.md.
+name: parity
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 5 3 * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: parity-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: never
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Java 21 of the runner
+        run: |
+          echo "${JAVA_HOME_21_X64:?the runner has no Java 21}/bin" >> "$GITHUB_PATH"
+      - name: Regenerate the reference verdicts and compare
+        run: cargo test -p pack-de --test regenerate --locked -- --ignored --nocapture
+      - name: What changed
+        if: failure()
+        run: git --no-pager diff
+
+  releases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test the check
+        run: python3 tools/kosit-parity/test_releases.py
+      - name: New upstream releases
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -I tools/kosit-parity/releases.py | tee -a "$GITHUB_STEP_SUMMARY"

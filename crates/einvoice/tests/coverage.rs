@@ -139,12 +139,6 @@ fn fixtures(sub: &str) -> Vec<PathBuf> {
 /// Values the codecs drop on purpose: `(file name substring, key)`, where
 /// `*` matches every file. Each is outside EN 16931.
 const NOT_EN16931: &[(&str, &str)] = &[
-    // CII: an exemption reason on a line's VAT (EN 16931 has BT-120 only in
-    // the VAT breakdown).
-    (
-        "*",
-        "SpecifiedLineTradeSettlement/ApplicableTradeTax/ExemptionReason",
-    ),
     // CII: the project name next to BT-11 (written as a fixed text).
     (
         "*",
@@ -183,15 +177,9 @@ fn normalise(key: String) -> String {
 }
 
 /// Leaf values of `sub`'s fixtures missing from what the codec writes back.
-/// Skips the ZUGFeRD EXTENDED and XRechnung extension fixtures, whose
-/// extra terms are outside the model (see the crate README).
 fn losses(sub: &str) -> Vec<String> {
     let mut lost = Vec::new();
     for path in fixtures(sub) {
-        let p = path.to_string_lossy();
-        if p.contains("/extension/") || p.contains("/extended/") {
-            continue;
-        }
         let original = std::fs::read_to_string(&path).unwrap();
         let doc = einvoice::read(original.as_bytes()).unwrap();
         let written = einvoice::write(&doc.invoice, doc.detected.format);
@@ -218,14 +206,26 @@ fn kosit_xrechnung_test_suite_loses_nothing() {
     assert!(lost.is_empty(), "{}", lost.join("\n"));
 }
 
+/// FeRD's own samples, which are not in this repository: `fixtures/README.md`
+/// says where to get them.
 #[test]
-fn ferd_zugferd_samples_lose_nothing() {
-    let lost = losses("ferd-zugferd-2.5");
+#[ignore = "needs EASY_BIZZ_ZUGFERD_SAMPLES, the samples of mustangproject"]
+fn official_zugferd_samples_lose_nothing() {
+    let samples = std::env::var("EASY_BIZZ_ZUGFERD_SAMPLES").expect("EASY_BIZZ_ZUGFERD_SAMPLES");
+    let samples = format!("{samples}/ZF252_Beispiele");
+    assert!(!fixtures(&samples).is_empty(), "no samples in {samples}");
+    let lost = losses(&samples);
     assert!(lost.is_empty(), "{}", lost.join("\n"));
 }
 
 #[test]
 fn peppol_samples_lose_nothing() {
     let lost = losses("mustang-peppol");
+    assert!(lost.is_empty(), "{}", lost.join("\n"));
+}
+
+#[test]
+fn easy_bizz_samples_lose_nothing() {
+    let lost = losses("easy-bizz");
     assert!(lost.is_empty(), "{}", lost.join("\n"));
 }

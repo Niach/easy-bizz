@@ -80,30 +80,33 @@ fn draft_row(backend: &dyn Backend, draft: &Draft) -> Result<Value> {
         "due": Value::Null,
         "total": money(gross, "EUR"),
         "state": "Entwurf",
-        "variant": "outline",
+        "variant": "ghost",
     }))
 }
 
 const DRAFT: &str = "entwurf:";
 
 fn row(invoice: &InvoiceRow) -> Value {
-    // Only what is out of the ordinary is worth a word.
+    // Only what is out of the ordinary is worth a word, and only what is
+    // still open is worth a colour (`outline`, orange in theme.json).
     let (state, variant) = if invoice.cancelled_by.is_some() {
-        ("Storniert", "secondary")
+        ("Storniert", "ghost")
     } else if invoice.cancels.is_some() {
-        ("Storno", "secondary")
+        ("Storno", "ghost")
     } else if invoice.status == Status::SetAside {
-        ("Beiseitegelegt", "secondary")
+        ("Beiseitegelegt", "ghost")
     } else if invoice.duplicate_of.is_some() {
-        ("Doppelt", "outline")
+        // Booked all the same: settled.
+        let open = invoice.status == Status::Review;
+        ("Doppelt", if open { "outline" } else { "ghost" })
     } else if invoice.status == Status::Review {
         ("Zu klären", "outline")
     } else if !invoice.e_invoice {
-        ("Keine E-Rechnung", "secondary")
+        ("Keine E-Rechnung", "ghost")
     } else if invoice.kind == InvoiceKind::CreditNote {
-        ("Gutschrift", "secondary")
+        ("Gutschrift", "ghost")
     } else {
-        ("", "outline")
+        ("", "ghost")
     };
     let currency = invoice.currency.as_deref().unwrap_or("EUR");
     json!({

@@ -38,7 +38,7 @@ fn main() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));
         let dir = match profile.id.strip_prefix("factur-x-1.10.0-") {
             Some(name) => root
-                .join("../einvoice/tests/fixtures/ferd-zugferd-2.5")
+                .join("../einvoice/tests/fixtures/easy-bizz/zugferd")
                 .join(name),
             None => root.join("fixtures/kosit-testsuite/standard"),
         };

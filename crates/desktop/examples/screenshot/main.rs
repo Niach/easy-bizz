@@ -129,6 +129,15 @@ const VIEWS: &[View] = &[
         &[|d, s, cx| look_at(d, s, "R-2026-017", cx)],
     ),
     view(
+        "rechnung-unterpositionen",
+        Data::Filled,
+        Screen::Invoices,
+        &[|d, s, cx| {
+            let number = d.take_in_nested();
+            look_at(d, s, number, cx)
+        }],
+    ),
+    view(
         "rechnung-keine",
         Data::Filled,
         Screen::Invoices,

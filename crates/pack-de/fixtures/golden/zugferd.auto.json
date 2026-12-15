@@ -1,0 +1,184 @@
+{
+ "suite": "zugferd",
+ "mode": "auto",
+ "reference": {
+  "engine": "KoSIT Validator 1.6.3",
+  "engine_sha256": "799e64befca97d4080e03608c80b85dd5a5ecc5f4ae4f35d1116ec2855b9a7c9",
+  "configuration": "xrechnung-3.0.2-validator-configuration-2026-08-31 + factur-x-1.10.0-zugferd-2.6.0",
+  "configuration_sha256": "2530cd107c414511c5d0462ec10f886910395abfca820db82e83d70bf01221a8"
+ },
+ "files": {
+  "basic/correction.xml": {
+   "accept": true,
+   "scenario": "Factur-X BASIC",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "basic/invoice.xml": {
+   "accept": true,
+   "scenario": "Factur-X BASIC",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "basic/two-rates.xml": {
+   "accept": true,
+   "scenario": "Factur-X BASIC",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "basic-wl/booking-aid.xml": {
+   "accept": false,
+   "scenario": null,
+   "wellformed": true,
+   "schema_valid": null,
+   "rules": {}
+  },
+  "basic-wl/invoice.xml": {
+   "accept": false,
+   "scenario": null,
+   "wellformed": true,
+   "schema_valid": null,
+   "rules": {}
+  },
+  "en16931/credit-note.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/export.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/full.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/intra-community.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/invoice.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/not-taxable.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/reverse-charge.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "en16931/small-business.xml": {
+   "accept": true,
+   "scenario": "Factur-X EN16931",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/all-terms.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {
+    "FX-SCH-R-001765": [
+     "warning"
+    ]
+   }
+  },
+  "extended/cash-discount-last.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/cash-discount.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/foreign-currency.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/full.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/invoice.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/shipping-costs.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "extended/sub-lines.xml": {
+   "accept": true,
+   "scenario": "Factur-X EXTENDED",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  },
+  "minimum/booking-aid.xml": {
+   "accept": false,
+   "scenario": null,
+   "wellformed": true,
+   "schema_valid": null,
+   "rules": {}
+  },
+  "minimum/invoice.xml": {
+   "accept": false,
+   "scenario": null,
+   "wellformed": true,
+   "schema_valid": null,
+   "rules": {}
+  },
+  "xrechnung/invoice.xml": {
+   "accept": true,
+   "scenario": "EN16931 XRechnung (CII)",
+   "wellformed": true,
+   "schema_valid": true,
+   "rules": {}
+  }
+ }
+}

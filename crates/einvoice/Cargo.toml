@@ -19,3 +19,7 @@ workspace = true
 
 [dev-dependencies]
 quick-xml = "0.42.0"
+# The XML schemas and their pure-Rust engine, for tests/schema.rs. Neither crate
+# depends on this one.
+einvoice-validate = { path = "../einvoice-validate" }
+pack-de = { path = "../pack-de" }

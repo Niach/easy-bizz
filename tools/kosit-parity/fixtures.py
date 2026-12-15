@@ -13,7 +13,10 @@ Suites written (each a directory of FIXTURES_DIR):
                           (testSet files), named <dir>/<file>.<n>.xml, with
                           expectations.json holding each test's own
                           success/error/warning expectations
-  en16931-examples/       the CEN example invoices and test/testfiles
+  en16931-examples/       the CEN example invoices and, of test/testfiles, the
+                          one of CEN/TC 434. The others, and issue116.xml, look
+                          like samples of the Swedish body SFTI, which names no
+                          licence: not copied.
 """
 
 import hashlib
@@ -76,10 +79,10 @@ def safe(name):
     return re.sub(r"[^A-Za-z0-9._-]+", "_", name)
 
 
-def copy_tree(src, dst, pattern="*.xml"):
+def copy_tree(src, dst, pattern="*.[xX][mM][lL]", skip=()):
     n = 0
-    for f in sorted(src.rglob("*")):
-        if f.is_file() and f.suffix.lower() == ".xml":
+    for f in sorted(src.rglob(pattern)):
+        if f.is_file() and f.name not in skip:
             rel = f.relative_to(src)
             out = dst / rel.parent / safe(rel.stem + ".xml")
             out.parent.mkdir(parents=True, exist_ok=True)
@@ -166,8 +169,10 @@ def main():
     )
 
     n = copy_tree(cen / "cii" / "examples", out / "en16931-examples" / "cii")
-    n += copy_tree(cen / "ubl" / "examples", out / "en16931-examples" / "ubl")
-    n += copy_tree(cen / "test" / "testfiles", out / "en16931-examples" / "ubl-testfiles")
+    n += copy_tree(cen / "ubl" / "examples", out / "en16931-examples" / "ubl", skip=("issue116.xml",))
+    n += copy_tree(
+        cen / "test" / "testfiles", out / "en16931-examples" / "ubl-testfiles", "ubl-tc434-*.xml"
+    )
     counts["en16931-examples"] = n
 
     for k, v in counts.items():

@@ -2,9 +2,14 @@
 //! Peppol BIS Billing 3.0.
 //!
 //! The mapping follows EN 16931-3-2 (syntax binding for UBL 2.1). It is a
-//! pure model ↔ XML mapping: nothing is computed or checked beyond what the
-//! model's types need. Elements outside EN 16931 (for example the XRechnung
-//! extension's `cac:SubInvoiceLine`) are skipped on read.
+//! pure model ↔ XML mapping: nothing is checked beyond what the model's
+//! types need, and nothing computed but two amounts the schema demands: the
+//! price discount (BT-147) of a gross price without one, and the VAT total
+//! (BT-110) of a VAT breakdown without one.
+//!
+//! Of the terms outside EN 16931 it maps those of the XRechnung extension:
+//! sub-invoice lines (BG-DEX-01) and third-party payments (BG-DEX-09); a
+//! UBL CreditNote has no place for the latter. Others are skipped on read.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -71,11 +76,13 @@ fn split_note(raw: &str) -> Note {
         return Note {
             subject_code: Some(code.to_owned()),
             text: text.to_owned(),
+            content_code: None,
         };
     }
     Note {
         subject_code: None,
         text: raw.to_owned(),
+        content_code: None,
     }
 }
 
@@ -264,6 +271,7 @@ pub(crate) fn read_root(root: &Element) -> Result<Invoice, FormatError> {
                 rate: cat.dec_at("cbc:Percent")?,
                 exemption_reason: cat.text_at("cbc:TaxExemptionReason"),
                 exemption_reason_code: cat.text_at("cbc:TaxExemptionReasonCode"),
+                ..VatBreakdown::default()
             });
         }
     }
@@ -282,6 +290,14 @@ pub(crate) fn read_root(root: &Element) -> Result<Invoice, FormatError> {
         amount_due: sum.req_dec("cbc:PayableAmount")?,
     };
 
+    for p in root.all("cac:PrepaidPayment") {
+        inv.third_party_payments.push(ThirdPartyPayment {
+            payment_type: p.text_at("cbc:ID"),
+            amount: p.req_dec("cbc:PaidAmount")?,
+            description: p.text_at("cbc:InstructionID"),
+        });
+    }
+
     let line_path = if credit_note {
         "cac:CreditNoteLine"
     } else {
@@ -294,12 +310,15 @@ pub(crate) fn read_root(root: &Element) -> Result<Invoice, FormatError> {
 }
 
 fn read_line(l: &Element) -> Result<InvoiceLine, FormatError> {
-    let quantity = l
-        .get("cbc:InvoicedQuantity")
-        .or_else(|| l.get("cbc:CreditedQuantity"))
-        .ok_or_else(|| l.missing("cbc:InvoicedQuantity"))?;
+    let quantity = if l.get("cbc:CreditedQuantity").is_some() {
+        "cbc:CreditedQuantity"
+    } else {
+        "cbc:InvoicedQuantity"
+    };
     let item = l.req("cac:Item")?;
-    let price = l.req("cac:Price")?;
+    // A line that only groups others may lack it.
+    let none = Element::default();
+    let price = l.get("cac:Price").unwrap_or(&none);
     let base = price.get("cbc:BaseQuantity");
     // BT-147 is a price discount; a price surcharge (indicator `true`) is
     // not an EN 16931 term.
@@ -322,21 +341,14 @@ fn read_line(l: &Element) -> Result<InvoiceLine, FormatError> {
             .into_iter()
             .find(|d| d.text_at("cbc:DocumentTypeCode").as_deref() == Some("130"))
             .and_then(|d| d.ident_at("cbc:ID", "schemeID")),
-        quantity: parse_decimal(
-            &quantity.text,
-            &l.path_of(&format!("cbc:{}", quantity.name)),
-        )?,
-        unit_code: quantity
-            .attr("unitCode")
-            .unwrap_or_default()
-            .trim()
-            .to_owned(),
-        net_amount: l.req_dec("cbc:LineExtensionAmount")?,
+        quantity: l.dec_at(quantity)?,
+        unit_code: l.attr_at(quantity, "unitCode"),
+        net_amount: l.dec_at("cbc:LineExtensionAmount")?,
         order_line_reference: l.text_at("cac:OrderLineReference/cbc:LineID"),
         buyer_accounting_reference: l.text_at("cbc:AccountingCost"),
         period: l.get("cac:InvoicePeriod").map(read_period).transpose()?,
         price: PriceDetails {
-            net_price: price.req_dec("cbc:PriceAmount")?,
+            net_price: price.dec_at("cbc:PriceAmount")?,
             discount: match price_ac {
                 Some(a) => a.dec_at("cbc:Amount")?,
                 None => None,
@@ -353,7 +365,9 @@ fn read_line(l: &Element) -> Result<InvoiceLine, FormatError> {
                 .map(|u| u.trim().to_owned()),
         },
         vat: LineVat {
-            category_code: item.req_text("cac:ClassifiedTaxCategory/cbc:ID")?,
+            category_code: item
+                .text_at("cac:ClassifiedTaxCategory/cbc:ID")
+                .unwrap_or_default(),
             rate: item.dec_at("cac:ClassifiedTaxCategory/cbc:Percent")?,
         },
         item: Item {
@@ -369,6 +383,7 @@ fn read_line(l: &Element) -> Result<InvoiceLine, FormatError> {
                     value: c.value(),
                     scheme: c.attr("listID").map(|s| s.trim().to_owned()),
                     scheme_version: c.attr("listVersionID").map(|s| s.trim().to_owned()),
+                    name: None,
                 })
                 .collect(),
             origin_country: item.text_at("cac:OriginCountry/cbc:IdentificationCode"),
@@ -395,6 +410,11 @@ fn read_line(l: &Element) -> Result<InvoiceLine, FormatError> {
             line.charges.push(item);
         } else {
             line.allowances.push(item);
+        }
+    }
+    for path in ["cac:SubInvoiceLine", "cac:SubCreditNoteLine"] {
+        for sub in l.all(path) {
+            line.sub_lines.push(read_line(sub)?);
         }
     }
     Ok(line)
@@ -765,11 +785,35 @@ impl UblWriter<'_> {
             self.leaf("cbc:Note", &payment_terms(t));
             self.end();
         }
+        if !credit_note {
+            for p in &inv.third_party_payments {
+                self.start("cac:PrepaidPayment");
+                self.opt("cbc:ID", p.payment_type.as_deref());
+                self.amount("cbc:PaidAmount", &p.amount);
+                self.opt("cbc:InstructionID", p.description.as_deref());
+                self.end();
+            }
+        }
+        let logistics: Vec<_> = inv
+            .extended
+            .logistics_charges
+            .iter()
+            .map(|c| {
+                let vat = c.vat.first();
+                AllowanceCharge {
+                    amount: c.amount,
+                    vat_category_code: vat.map(|v| v.category_code.clone()).unwrap_or_default(),
+                    vat_rate: vat.and_then(|v| v.rate),
+                    reason: Some(c.description.clone()),
+                    ..AllowanceCharge::default()
+                }
+            })
+            .collect();
         for (ac, charge) in inv
             .allowances
             .iter()
             .map(|a| (a, false))
-            .chain(inv.charges.iter().map(|c| (c, true)))
+            .chain(inv.charges.iter().chain(&logistics).map(|c| (c, true)))
         {
             self.start("cac:AllowanceCharge");
             self.leaf("cbc:ChargeIndicator", if charge { "true" } else { "false" });
@@ -788,10 +832,12 @@ impl UblWriter<'_> {
         let t = &inv.totals;
         if t.vat_total.is_some() || !inv.vat_breakdown.is_empty() {
             self.start("cac:TaxTotal");
-            // cbc:TaxAmount is mandatory in a TaxTotal. The writer invents no
-            // values: without BT-110 it is left out and the validator
-            // reports it.
-            self.opt_amount("cbc:TaxAmount", t.vat_total.as_ref());
+            // Mandatory in a TaxTotal. BT-110 is the sum of the VAT
+            // breakdown (BR-CO-14).
+            let total = t
+                .vat_total
+                .unwrap_or_else(|| inv.vat_breakdown.iter().map(|v| v.tax_amount).sum());
+            self.amount("cbc:TaxAmount", &total);
             for v in &inv.vat_breakdown {
                 self.start("cac:TaxSubtotal");
                 self.amount("cbc:TaxableAmount", &v.taxable_amount);
@@ -826,7 +872,12 @@ impl UblWriter<'_> {
         self.end();
 
         for l in &inv.lines {
-            self.line(l, credit_note);
+            let name = if credit_note {
+                "cac:CreditNoteLine"
+            } else {
+                "cac:InvoiceLine"
+            };
+            self.line(name, l, credit_note);
         }
         self.end();
     }
@@ -1061,24 +1112,23 @@ impl UblWriter<'_> {
         }
     }
 
-    fn line(&mut self, l: &InvoiceLine, credit_note: bool) {
-        self.start(if credit_note {
-            "cac:CreditNoteLine"
-        } else {
-            "cac:InvoiceLine"
-        });
+    fn line(&mut self, name: &str, l: &InvoiceLine, credit_note: bool) {
+        self.start(name);
         self.leaf("cbc:ID", &l.id);
         self.opt("cbc:Note", l.note.as_deref());
-        self.w.leaf(
-            if credit_note {
-                "cbc:CreditedQuantity"
-            } else {
-                "cbc:InvoicedQuantity"
-            },
-            &[("unitCode", &l.unit_code)],
-            &l.quantity.to_string(),
-        );
-        self.amount("cbc:LineExtensionAmount", &l.net_amount);
+        if let Some(q) = l.quantity {
+            let unit = [("unitCode", l.unit_code.as_str())];
+            self.w.leaf(
+                if credit_note {
+                    "cbc:CreditedQuantity"
+                } else {
+                    "cbc:InvoicedQuantity"
+                },
+                if l.unit_code.is_empty() { &[] } else { &unit },
+                &q.to_string(),
+            );
+        }
+        self.opt_amount("cbc:LineExtensionAmount", l.net_amount.as_ref());
         self.opt(
             "cbc:AccountingCost",
             l.buyer_accounting_reference.as_deref(),
@@ -1153,13 +1203,15 @@ impl UblWriter<'_> {
             self.w.leaf("cbc:ItemClassificationCode", &attrs, &c.value);
             self.end();
         }
-        self.start("cac:ClassifiedTaxCategory");
-        self.leaf("cbc:ID", &l.vat.category_code);
-        self.opt("cbc:Percent", l.vat.rate.map(|r| r.to_string()).as_deref());
-        self.start("cac:TaxScheme");
-        self.leaf("cbc:ID", "VAT");
-        self.end();
-        self.end();
+        if l.vat != LineVat::default() {
+            self.start("cac:ClassifiedTaxCategory");
+            self.leaf("cbc:ID", &l.vat.category_code);
+            self.opt("cbc:Percent", l.vat.rate.map(|r| r.to_string()).as_deref());
+            self.start("cac:TaxScheme");
+            self.leaf("cbc:ID", "VAT");
+            self.end();
+            self.end();
+        }
         for a in &item.attributes {
             self.start("cac:AdditionalItemProperty");
             self.leaf("cbc:Name", &a.name);
@@ -1168,9 +1220,23 @@ impl UblWriter<'_> {
         }
         self.end();
 
-        let p = &l.price;
+        if let Some(net) = l.price.net_price {
+            self.price(&l.price, net);
+        }
+        for sub in &l.sub_lines {
+            let name = if credit_note {
+                "cac:SubCreditNoteLine"
+            } else {
+                "cac:SubInvoiceLine"
+            };
+            self.line(name, sub, credit_note);
+        }
+        self.end();
+    }
+
+    fn price(&mut self, p: &PriceDetails, net: Decimal) {
         self.start("cac:Price");
-        self.amount("cbc:PriceAmount", &p.net_price);
+        self.amount("cbc:PriceAmount", &net);
         if let Some(q) = p.base_quantity {
             match &p.base_quantity_unit_code {
                 Some(u) => self
@@ -1182,14 +1248,13 @@ impl UblWriter<'_> {
         if p.discount.is_some() || p.gross_price.is_some() {
             self.start("cac:AllowanceCharge");
             self.leaf("cbc:ChargeIndicator", "false");
-            // cbc:Amount (BT-147) is mandatory here; without it the element
-            // is left out rather than invented.
-            self.opt_amount("cbc:Amount", p.discount.as_ref());
+            // Mandatory here. BT-147 is what the net price is below the
+            // gross price.
+            let discount = p.discount.or_else(|| Some(p.gross_price? - net));
+            self.opt_amount("cbc:Amount", discount.as_ref());
             self.opt_amount("cbc:BaseAmount", p.gross_price.as_ref());
             self.end();
         }
-        self.end();
-
         self.end();
     }
 }

@@ -236,6 +236,11 @@ pub struct Content {
     /// Already paid.
     #[serde(with = "rust_decimal::serde::float_option")]
     pub prepaid: Option<Decimal>,
+    /// Collected for someone else, on top of the invoice total.
+    pub third_party: Vec<Adjustment>,
+    /// Rounding of the amount to pay.
+    #[serde(with = "rust_decimal::serde::float_option")]
+    pub rounding: Option<Decimal>,
     /// Still to pay.
     #[serde(with = "rust_decimal::serde::float")]
     pub amount_due: Decimal,
@@ -271,18 +276,21 @@ pub struct PartyView {
 pub struct LineView {
     /// The line's id on the invoice.
     pub id: String,
+    /// How deep it is below a line it is part of; 0 for the invoice's own
+    /// lines. Sub-lines follow their line.
+    pub depth: usize,
     /// What was sold.
     pub name: String,
     /// More about it.
     pub description: Option<String>,
-    /// How many.
-    #[serde(with = "rust_decimal::serde::float")]
-    pub quantity: Decimal,
+    /// How many. A line that only groups others may say nothing.
+    #[serde(with = "rust_decimal::serde::float_option")]
+    pub quantity: Option<Decimal>,
     /// UN/ECE unit code (`C62` piece, `HUR` hour).
     pub unit: String,
     /// Net price of one unit (of `price_base` units).
-    #[serde(with = "rust_decimal::serde::float")]
-    pub price: Decimal,
+    #[serde(with = "rust_decimal::serde::float_option")]
+    pub price: Option<Decimal>,
     /// The quantity the price is for, if not 1.
     #[serde(with = "rust_decimal::serde::float_option")]
     pub price_base: Option<Decimal>,
@@ -290,8 +298,8 @@ pub struct LineView {
     #[serde(with = "rust_decimal::serde::float_option")]
     pub vat_rate: Option<Decimal>,
     /// Net amount.
-    #[serde(with = "rust_decimal::serde::float")]
-    pub net: Decimal,
+    #[serde(with = "rust_decimal::serde::float_option")]
+    pub net: Option<Decimal>,
 }
 
 /// A discount or charge on the whole invoice.
@@ -416,12 +424,18 @@ impl From<&m::Invoice> for Content {
                 .iter()
                 .map(|p| p.reference.clone())
                 .collect(),
-            notes: i.notes.iter().map(|n| n.text.clone()).collect(),
-            lines: i
-                .lines
+            notes: i
+                .notes
                 .iter()
-                .map(|l| LineView {
+                .map(|n| n.text.clone())
+                .filter(|text| !text.is_empty())
+                .collect(),
+            lines: i
+                .all_lines()
+                .into_iter()
+                .map(|(depth, l)| LineView {
                     id: l.id.clone(),
+                    depth,
                     name: l.item.name.clone(),
                     description: l.item.description.clone(),
                     quantity: l.quantity,
@@ -435,6 +449,14 @@ impl From<&m::Invoice> for Content {
             adjustments: [
                 adjust(&i.allowances, Decimal::NEGATIVE_ONE),
                 adjust(&i.charges, Decimal::ONE),
+                i.extended
+                    .logistics_charges
+                    .iter()
+                    .map(|c| Adjustment {
+                        reason: Some(c.description.clone()).filter(|d| !d.is_empty()),
+                        amount: c.amount,
+                    })
+                    .collect(),
             ]
             .concat(),
             vat: i
@@ -449,6 +471,15 @@ impl From<&m::Invoice> for Content {
                 })
                 .collect(),
             prepaid: i.totals.prepaid_amount,
+            third_party: i
+                .third_party_payments
+                .iter()
+                .map(|p| Adjustment {
+                    reason: p.description.clone().or_else(|| p.payment_type.clone()),
+                    amount: p.amount,
+                })
+                .collect(),
+            rounding: i.totals.rounding_amount,
             amount_due: i.totals.amount_due,
             payment: PaymentView {
                 terms: i.payment_terms.clone(),
@@ -464,5 +495,49 @@ impl From<&m::Invoice> for Content {
                 .map(|a| a.filename.clone())
                 .collect(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn content(name: &str) -> Content {
+        let path = format!(
+            "{}/../einvoice/tests/fixtures/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let document = einvoice::read(&std::fs::read(path).expect("the file")).expect("an invoice");
+        Content::from(&document.invoice)
+    }
+
+    #[test]
+    fn sub_lines_follow_their_line() {
+        let lines =
+            content("kosit-xrechnung-testsuite/business-cases/extension/04.01a-INVOICE_ubl.xml")
+                .lines;
+        let shown: Vec<_> = lines.iter().map(|l| (l.depth, l.id.as_str())).collect();
+        assert_eq!(
+            shown[..4],
+            [(0, "1"), (1, "1 1"), (2, "1 1 1"), (2, "1 1 2")]
+        );
+    }
+
+    #[test]
+    fn third_party_payments_add_up_to_the_amount_due() {
+        let content =
+            content("kosit-xrechnung-testsuite/business-cases/extension/05.01a-INVOICE_ubl.xml");
+        let gross: Decimal = content.vat.iter().map(|v| v.net + v.vat).sum();
+        let others: Decimal = content.third_party.iter().map(|p| p.amount).sum();
+        assert_eq!(gross + others, content.amount_due);
+        assert!(content.third_party.iter().all(|p| p.reason.is_some()));
+    }
+
+    #[test]
+    fn shipping_costs_are_among_the_charges() {
+        let content = content("easy-bizz/zugferd/extended/shipping-costs.xml");
+        let shipping = content.adjustments.last().expect("a charge");
+        assert_eq!(shipping.reason.as_deref(), Some("Versand"));
+        assert_eq!(shipping.amount, Decimal::new(490, 2));
     }
 }

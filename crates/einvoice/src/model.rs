@@ -16,6 +16,8 @@
 pub use chrono::NaiveDate as Date;
 pub use rust_decimal::Decimal;
 
+use crate::extended::{Extended, LineExtended};
+
 /// An identifier with an optional identification scheme (e.g. BT-29 with
 /// BT-29-1, BT-34 with BT-34-1).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
@@ -60,7 +62,9 @@ pub struct Invoice {
     pub tax_currency_code: Option<String>,
     /// BT-7 Value added tax point date.
     pub tax_point_date: Option<Date>,
-    /// BT-8 Value added tax point date code (UNTDID 2005 in UBL, 2475 in CII).
+    /// BT-8 Value added tax point date code, in UNTDID 2005 as UBL writes it:
+    /// `3` invoice date, `35` delivery date, `432` date of payment. The CII
+    /// codec translates from and to UNTDID 2475 (`5`, `29`, `72`).
     pub tax_point_date_code: Option<String>,
     /// BT-9 Payment due date.
     pub due_date: Option<Date>,
@@ -118,6 +122,61 @@ pub struct Invoice {
     pub additional_documents: Vec<SupportingDocument>,
     /// BG-25 Invoice line (1..n in EN 16931; empty in MINIMUM/BASIC WL).
     pub lines: Vec<InvoiceLine>,
+    /// BG-DEX-09 Third party payment (0..n, XRechnung extension). Not in
+    /// EN 16931.
+    pub third_party_payments: Vec<ThirdPartyPayment>,
+    /// Terms of ZUGFeRD EXTENDED. Not in EN 16931.
+    pub extended: Extended,
+}
+
+impl Invoice {
+    /// Every invoice line with its depth, each followed by its sub-lines.
+    /// Lines of [`Invoice::lines`] have depth 0.
+    pub fn all_lines(&self) -> Vec<(usize, &InvoiceLine)> {
+        fn walk<'a>(
+            lines: &'a [InvoiceLine],
+            depth: usize,
+            out: &mut Vec<(usize, &'a InvoiceLine)>,
+        ) {
+            for line in lines {
+                out.push((depth, line));
+                walk(&line.sub_lines, depth + 1, out);
+            }
+        }
+        let mut out = Vec::new();
+        walk(&self.lines, 0, &mut out);
+        out
+    }
+
+    /// Whether the invoice carries terms outside EN 16931, which only the
+    /// XRechnung extension and the ZUGFeRD profile EXTENDED allow.
+    pub fn has_extension_terms(&self) -> bool {
+        !self.third_party_payments.is_empty()
+            || self.extended != Extended::default()
+            || self.notes.iter().any(|n| n.content_code.is_some())
+            || self
+                .vat_breakdown
+                .iter()
+                .any(|v| v.line_total.is_some() || v.allowance_charge_total.is_some())
+            || self.lines.iter().any(|l| {
+                !l.sub_lines.is_empty()
+                    || l.status_reason_code.is_some()
+                    || *l.extended != LineExtended::default()
+                    || l.item.classifications.iter().any(|c| c.name.is_some())
+            })
+    }
+}
+
+/// BG-DEX-09 Third party payment: an amount collected for someone else, due
+/// on top of the invoice total.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ThirdPartyPayment {
+    /// BT-DEX-001 Third party payment type. CII has no element for it.
+    pub payment_type: Option<String>,
+    /// BT-DEX-002 Third party payment amount.
+    pub amount: Decimal,
+    /// BT-DEX-003 Third party payment description.
+    pub description: Option<String>,
 }
 
 /// BG-1 Invoice note.
@@ -127,6 +186,9 @@ pub struct Note {
     pub subject_code: Option<String>,
     /// BT-22 Invoice note.
     pub text: String,
+    /// BT-X-5 Coded invoice note (ZUGFeRD EXTENDED); it may stand for the
+    /// text.
+    pub content_code: Option<String>,
 }
 
 /// BG-2 Process control.
@@ -385,6 +447,10 @@ pub struct VatBreakdown {
     pub exemption_reason: Option<String>,
     /// BT-121 VAT exemption reason code (VATEX).
     pub exemption_reason_code: Option<String>,
+    /// Sum of the line net amounts in the taxable amount (ZUGFeRD EXTENDED).
+    pub line_total: Option<Decimal>,
+    /// Document level allowances and charges in it (ZUGFeRD EXTENDED).
+    pub allowance_charge_total: Option<Decimal>,
 }
 
 /// BG-24 Additional supporting document.
@@ -421,12 +487,14 @@ pub struct InvoiceLine {
     pub note: Option<String>,
     /// BT-128 Invoice line object identifier, with BT-128-1 scheme.
     pub object_identifier: Option<Identifier>,
-    /// BT-129 Invoiced quantity.
-    pub quantity: Decimal,
+    /// BT-129 Invoiced quantity (mandatory in EN 16931; a line that only
+    /// groups sub-lines may lack it).
+    pub quantity: Option<Decimal>,
     /// BT-130 Invoiced quantity unit of measure code (UN/ECE Rec 20/21).
     pub unit_code: String,
-    /// BT-131 Invoice line net amount.
-    pub net_amount: Decimal,
+    /// BT-131 Invoice line net amount (mandatory in EN 16931; a line that
+    /// only groups sub-lines may lack it).
+    pub net_amount: Option<Decimal>,
     /// BT-132 Referenced purchase order line reference.
     pub order_line_reference: Option<String>,
     /// BT-133 Invoice line Buyer accounting reference.
@@ -443,6 +511,18 @@ pub struct InvoiceLine {
     pub vat: LineVat,
     /// BG-31 Item information.
     pub item: Item,
+    /// BG-DEX-01 Sub invoice line (0..n): the lines this one is made up of,
+    /// to any depth. XRechnung extension (UBL) and ZUGFeRD EXTENDED
+    /// (BT-X-304, the parent line's identifier); not in EN 16931. In the
+    /// XRechnung extension the net amount of a line is the sum of its
+    /// sub-lines.
+    pub sub_lines: Vec<InvoiceLine>,
+    /// BT-X-8 Subtype of the invoice line in ZUGFeRD EXTENDED: `DETAIL` (a
+    /// regular line), `GROUP` (a subtotal) or `INFORMATION`. Only `DETAIL`
+    /// lines count towards the invoice total. UBL has no element for it.
+    pub status_reason_code: Option<String>,
+    /// Terms of ZUGFeRD EXTENDED. Not in EN 16931.
+    pub extended: Box<LineExtended>,
 }
 
 /// An invoice line allowance (BG-27) or charge (BG-28).
@@ -463,8 +543,9 @@ pub struct LineAllowanceCharge {
 /// BG-29 Price details.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PriceDetails {
-    /// BT-146 Item net price.
-    pub net_price: Decimal,
+    /// BT-146 Item net price (mandatory in EN 16931; a line that only groups
+    /// sub-lines may lack it).
+    pub net_price: Option<Decimal>,
     /// BT-147 Item price discount.
     pub discount: Option<Decimal>,
     /// BT-148 Item gross price.
@@ -514,6 +595,8 @@ pub struct Classification {
     pub scheme: Option<String>,
     /// BT-158-2 Scheme version identifier.
     pub scheme_version: Option<String>,
+    /// The class in words (ZUGFeRD EXTENDED).
+    pub name: Option<String>,
 }
 
 /// BG-32 Item attribute.

@@ -324,9 +324,9 @@ impl Layout<'_> {
         add(
             "Steuerzeitpunkt",
             inv.tax_point_date_code.as_deref().map(|code| match code {
-                "5" | "3" => "Rechnungsdatum".to_owned(),
-                "29" | "35" => "Lieferdatum".to_owned(),
-                "72" | "432" => "Zahlungsdatum".to_owned(),
+                "3" => "Rechnungsdatum".to_owned(),
+                "35" => "Lieferdatum".to_owned(),
+                "432" => "Zahlungsdatum".to_owned(),
                 other => other.to_owned(),
             }),
         );
@@ -441,19 +441,13 @@ impl Layout<'_> {
             }
         }
         let y = self.y;
-        self.text_right_fit(
-            t.quantity,
-            y,
-            BODY,
-            t.quantity_width,
-            &quantity(line.quantity, &line.unit_code),
-        );
+        self.text_right_fit(t.quantity, y, BODY, t.quantity_width, &line_quantity(line));
         self.text_right_fit(
             t.price,
             y,
             BODY,
             t.price_width,
-            &number(line.price.net_price, 2),
+            &optional(line.price.net_price),
         );
         self.text_right_fit(
             t.vat,
@@ -462,7 +456,7 @@ impl Layout<'_> {
             t.vat_width,
             &german::vat_short(&line.vat.category_code, line.vat.rate),
         );
-        self.text_right_fit(RIGHT, y, BODY, t.amount_width, &number(line.net_amount, 2));
+        self.text_right_fit(RIGHT, y, BODY, t.amount_width, &optional(line.net_amount));
         let mut ids = ids.into_iter();
         for (style, text) in cell {
             if self.ensure(style.line()) {
@@ -751,12 +745,12 @@ impl Table {
         };
         let gap = 4.0;
         let id = widest(8.0, 18.0, &|l| l.id.clone());
-        let quantity_width = widest(12.0, 34.0, &|l| quantity(l.quantity, &l.unit_code));
-        let price_width = widest(18.0, 30.0, &|l| number(l.price.net_price, 2));
+        let quantity_width = widest(12.0, 34.0, &line_quantity);
+        let price_width = widest(18.0, 30.0, &|l| optional(l.price.net_price));
         let vat_width = widest(8.0, 16.0, &|l| {
             german::vat_short(&l.vat.category_code, l.vat.rate)
         });
-        let amount_width = widest(16.0, 30.0, &|l| number(l.net_amount, 2));
+        let amount_width = widest(16.0, 30.0, &|l| optional(l.net_amount));
         let vat = RIGHT - amount_width - gap;
         let price = vat - vat_width - gap;
         let quantity = price - price_width - gap;
@@ -897,6 +891,16 @@ fn address_lines(a: &PostalAddress, home: Option<&PostalAddress>) -> Vec<String>
     lines
 }
 
+fn line_quantity(line: &InvoiceLine) -> String {
+    line.quantity
+        .map_or_else(String::new, |q| quantity(q, &line.unit_code))
+}
+
+/// An amount in a table column, empty if the invoice has none.
+fn optional(value: Option<Decimal>) -> String {
+    value.map_or_else(String::new, |v| number(v, 2))
+}
+
 fn quantity(value: Decimal, unit: &str) -> String {
     format!("{} {}", number(value, 0), german::unit(unit))
         .trim_end()
@@ -1013,7 +1017,7 @@ fn line_details(line: &InvoiceLine, currency: &str) -> Vec<String> {
             .unwrap_or(&line.unit_code);
         out.push(format!("Einzelpreis je {}", quantity(base, unit)));
     }
-    if let Some(gross) = price.gross_price.filter(|g| *g != price.net_price) {
+    if let Some(gross) = price.gross_price.filter(|g| Some(*g) != price.net_price) {
         let less = price
             .discount
             .map(|d| format!(" abzüglich {}", money(d, currency)))
@@ -1105,11 +1109,9 @@ mod tests {
             out.push(("BT-92/99", a.amount));
         }
         for l in &inv.lines {
-            out.extend([
-                ("BT-129", l.quantity),
-                ("BT-131", l.net_amount),
-                ("BT-146", l.price.net_price),
-            ]);
+            out.extend(l.quantity.map(|v| ("BT-129", v)));
+            out.extend(l.net_amount.map(|v| ("BT-131", v)));
+            out.extend(l.price.net_price.map(|v| ("BT-146", v)));
             for a in l.allowances.iter().chain(&l.charges) {
                 out.push(("BT-136/141", a.amount));
             }
@@ -1168,8 +1170,8 @@ mod tests {
         wide.number = "9".repeat(300);
         wide.currency_code = "X".repeat(50);
         wide.totals.amount_due = Decimal::MAX;
-        wide.lines[0].net_amount = Decimal::MIN;
-        wide.lines[0].quantity = Decimal::MAX;
+        wide.lines[0].net_amount = Some(Decimal::MIN);
+        wide.lines[0].quantity = Some(Decimal::MAX);
         wide.lines[1].item.description = Some("Ein Absatz ohne Ende. ".repeat(1500));
         wide.lines[2].id = "1.2.3.4.5.".repeat(30);
         invoices.push(("wide".into(), wide));

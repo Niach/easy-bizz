@@ -32,8 +32,11 @@ const BAR_SURFACE: &str = include_str!("../surfaces/leiste.a2ui");
 const NOTICE_SURFACE: &str = include_str!("../surfaces/hinweis.a2ui");
 
 /// The content column: its widest extent and the space around it.
-const CONTENT_WIDTH: f32 = 1080.0;
+const CONTENT_WIDTH: f32 = 1088.0;
 const CONTENT_PADDING: f32 = 32.0;
+const CONTENT_SIDE: f32 = 56.0;
+/// A window narrower than this spends its width on the content instead.
+const ROOMY: f32 = 1100.0;
 /// The notice: its width, its distance from the window's edge, and the room
 /// the content leaves for it at its end.
 const NOTICE_WIDTH: f32 = 600.0;
@@ -563,16 +566,21 @@ impl Shell {
 
 impl Shell {
     /// A column as wide as the content.
-    fn column() -> Div {
+    fn column(window: &Window) -> Div {
+        let side = if window.viewport_size().width < px(ROOMY) {
+            CONTENT_PADDING
+        } else {
+            CONTENT_SIDE
+        };
         div()
             .w_full()
-            .max_w(px(CONTENT_WIDTH + 2.0 * CONTENT_PADDING))
-            .px(px(CONTENT_PADDING))
+            .max_w(px(CONTENT_WIDTH + 2.0 * side))
+            .px(px(side))
     }
 }
 
 impl Render for Shell {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let color = |token| theme::color(&self.theme, self.mode, token);
         let host = self.host.read(cx);
         let setup = self.screen == Screen::Setup;
@@ -590,7 +598,8 @@ impl Render for Shell {
             .justify_center()
             .border_b_1()
             .border_color(color("border"))
-            .child(Self::column().children(host.surface(BAR)));
+            .bg(color("card"))
+            .child(Self::column(window).children(host.surface(BAR)));
         // Over the content, so nothing moves under the pointer when it comes
         // or goes; the content gets room to scroll clear of it.
         let notice = div()
@@ -617,7 +626,7 @@ impl Render for Shell {
             .flex_col()
             .items_center()
             .child(
-                Self::column()
+                Self::column(window)
                     .pt(px(CONTENT_PADDING))
                     .pb(px(if self.notice {
                         NOTICE_ROOM

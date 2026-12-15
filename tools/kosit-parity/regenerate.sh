@@ -4,8 +4,10 @@
 #
 #   tools/kosit-parity/regenerate.sh [WORK_DIR]
 #
-# Needs: java (17+), curl, python3 with lxml (only to rebuild fixtures, see
-# fixtures.py). Writes crates/pack-de/fixtures/golden/<suite>.<mode>.json.
+# Needs: java (21: the encodings KoSIT reads are those of the JDK), curl, unzip,
+# python3 with lxml (only to rebuild fixtures, see fixtures.py). Writes
+# crates/pack-de/fixtures/golden/<suite>.<mode>.json and the encoding tables
+# crates/einvoice-validate/src/charsets.rs.
 # The default `cargo test` never runs this: it compares the Rust engine against
 # the committed golden files. `cargo test -p pack-de -- --ignored` additionally
 # re-runs this script and checks that the golden files did not change.
@@ -19,6 +21,8 @@
 #   factur-x-<profile>-rules
 #                  harness: the Schematron of that Factur-X profile alone, permissive
 #                  schema
+#
+# With SUITE=<suite>, only the golden files of that suite are written.
 #
 # With CANDIDATES=<dir of mutate.py generate>, only those files are run, in the
 # modes of zugferd-negative, and the golden files are written to <dir>.golden.
@@ -87,6 +91,7 @@ cmp "$A/xsl/XRechnung-CII-validation.xsl" "$WORK/config/resources/xrechnung/3.0.
 
 run() { # suite mode [directory, relative to the crate]
   local suite="$1" mode="$2" dir_of repo scen
+  [[ -z "${SUITE:-}" || "$suite" == "$SUITE" ]] || return 0
   dir_of="$(cd "$PACK/${3:-fixtures/$1}" && pwd)"
   case "$mode" in
     de) repo="$WORK/config"; scen="$repo/scenarios.xml" ;;
@@ -126,13 +131,18 @@ if [[ -n "${CANDIDATES:-}" ]]; then
   exit
 fi
 
+# The encodings the XML parser of KoSIT, the JDK's, reads.
+java --add-opens java.xml/com.sun.org.apache.xerces.internal.util=ALL-UNNAMED \
+  "$HERE/Charsets.java" >"$WORK/charsets.rs"
+cp "$WORK/charsets.rs" "$ROOT/crates/einvoice-validate/src/charsets.rs"
+
 run kosit-testsuite de
 run xrechnung-schematron de
 run en16931-examples de
 run en16931-examples en16931-rules
 run en16931-unit en16931-rules
 run format-negative de
-run ferd-zugferd auto ../einvoice/tests/fixtures/ferd-zugferd-2.5
+run zugferd auto ../einvoice/tests/fixtures/easy-bizz/zugferd
 for suite in zugferd-negative en16931-examples kosit-testsuite format-negative; do
   run "$suite" auto
 done

@@ -1,1 +1,14 @@
-{}
+{
+  "format-negative.auto/cii-no-scenario-schema-invalid.xml": "both reject; the schema error is reported as well, KoSIT checks no schema when no scenario matches",
+  "format-negative.auto/ubl-nesting-257.xml": "elements nested deeper than 256 are not checked by the rules (verdict undetermined): the bound protects the stack; KoSIT has none, and reports rule errors the document does not have at 100,000 levels",
+  "format-negative.auto/ubl-no-scenario-schema-invalid.xml": "both reject; the schema error is reported as well, KoSIT checks no schema when no scenario matches",
+  "format-negative.auto/ubl-valid-ebcdic-ibm273.xml": "EBCDIC encodings are a format error; KoSIT reads them",
+  "format-negative.auto/ubl-valid-shift-jis.xml": "East Asian encodings, with more than one byte per character, are a format error; KoSIT reads them",
+  "format-negative.auto/ubl-windows-1250-undefined-byte.xml": "a byte that is no character of the encoding is a format error; KoSIT reads U+FFFD for it and accepts",
+  "format-negative.de/cii-no-scenario-schema-invalid.xml": "both reject; the schema error is reported as well, KoSIT checks no schema when no scenario matches",
+  "format-negative.de/ubl-nesting-257.xml": "elements nested deeper than 256 are not checked by the rules (verdict undetermined): the bound protects the stack; KoSIT has none, and reports rule errors the document does not have at 100,000 levels",
+  "format-negative.de/ubl-no-scenario-schema-invalid.xml": "both reject; the schema error is reported as well, KoSIT checks no schema when no scenario matches",
+  "format-negative.de/ubl-valid-ebcdic-ibm273.xml": "EBCDIC encodings are a format error; KoSIT reads them",
+  "format-negative.de/ubl-valid-shift-jis.xml": "East Asian encodings, with more than one byte per character, are a format error; KoSIT reads them",
+  "format-negative.de/ubl-windows-1250-undefined-byte.xml": "a byte that is no character of the encoding is a format error; KoSIT reads U+FFFD for it and accepts"
+}
