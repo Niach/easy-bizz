@@ -50,6 +50,8 @@ embed-resource = "3.0.12"
 
 # Tests and the screenshot command draw without a display: gpui's headless app.
 [dev-dependencies]
+# The type of a mail, for the stand-in mail server.
+lettre = { version = "0.11.26", default-features = false }
 # The certificate of the local test mail server.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tempfile = "3.27.0"

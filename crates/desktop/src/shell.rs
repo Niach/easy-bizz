@@ -14,8 +14,9 @@ use eui_gpui::runtime::{ExponentialHost, HostIssue, HostOptions};
 use eui_gpui::view::SurfaceView;
 use futures::channel::oneshot;
 use gpui::{
-    App, Context, Div, Entity, ExternalPaths, PathPromptOptions, SharedString, WeakEntity, Window,
-    WindowAppearance, div, prelude::*, px,
+    App, Context, Div, Entity, ExternalPaths, FocusHandle, KeyBinding, PathPromptOptions, Pixels,
+    ScrollHandle, SharedString, WeakEntity, Window, WindowAppearance, actions, div, point,
+    prelude::*, px,
 };
 use serde_json::{Map, Value, json};
 
@@ -48,6 +49,27 @@ const NOTICE_TIME: Duration = Duration::from_secs(8);
 
 /// How often the app looks whether an extension's next fetch is due.
 const FETCH_TICK: Duration = Duration::from_secs(60);
+
+/// The room a field reached by Tab keeps to the edge of the content.
+const FOCUS_SPACE: f32 = 40.0;
+
+const KEYS: &str = "EasyBizz";
+/// A text field on a screen: one of several lines would type the Tab.
+const FIELD_KEYS: &str = "EasyBizz > Input && !ExponentialUiModal";
+
+actions!(easy_bizz, [NextField, PreviousField]);
+
+/// Tab goes through everything one can press or fill in. gpui-component's own
+/// Tab, bound for the whole window, knows text fields only. An open dialog
+/// keeps its keys to itself.
+pub(crate) fn bind_keys(cx: &mut App) {
+    for keys in [KEYS, FIELD_KEYS] {
+        cx.bind_keys([
+            KeyBinding::new("tab", NextField, Some(keys)),
+            KeyBinding::new("shift-tab", PreviousField, Some(keys)),
+        ]);
+    }
+}
 
 /// Something the person did, and waits for.
 fn is_action(request: &Request) -> bool {
@@ -123,8 +145,12 @@ pub struct Shell {
     screen: Screen,
     /// Where the app goes once its data is open.
     home: Screen,
-    /// Counts the visits that start at the top.
-    visit: usize,
+    /// How far each screen is scrolled.
+    scrolls: HashMap<Screen, ScrollHandle>,
+    /// Takes the keys while no field has them.
+    focus: FocusHandle,
+    /// Another screen is open: Tab starts there, not where it was pressed.
+    unfocus: bool,
     notice: bool,
     /// Counts the notices, so a timer closes only its own.
     notices: usize,
@@ -159,6 +185,13 @@ impl Shell {
         })
         .detach();
 
+        let focus = cx.focus_handle();
+        // The field that had the keys is gone, with its form.
+        cx.on_focus_lost(window, |this, window, cx| {
+            window.focus(&this.focus, cx);
+        })
+        .detach();
+
         let mut shell = Shell {
             backend,
             host,
@@ -167,7 +200,9 @@ impl Shell {
             mode,
             screen: Screen::Setup,
             home: screen,
-            visit: 0,
+            scrolls: HashMap::new(),
+            focus,
+            unfocus: true,
             notice: false,
             notices: 0,
             queues: HashMap::new(),
@@ -236,6 +271,7 @@ impl Shell {
     /// Opens a screen and loads its data. What the screen showed before
     /// stays until the answer is there.
     pub fn open(&mut self, screen: Screen, cx: &mut Context<Self>) {
+        self.unfocus |= self.screen != screen;
         self.screen = screen;
         if self.host.read(cx).surface(screen.id()).is_none() {
             let messages = screen.messages();
@@ -259,7 +295,9 @@ impl Shell {
         let leaving_setup = self.screen == Screen::Setup;
         let screen = if leaving_setup { self.home } else { go.screen };
         if !go.data.is_empty() {
-            self.visit += 1;
+            if screen == Screen::Invoice {
+                self.scrolls.remove(&screen);
+            }
             if self.host.read(cx).surface(screen.id()).is_none() {
                 let messages = screen.messages();
                 let messages = messages.unwrap_or_else(|e| panic!("{}: {e}", screen.id()));
@@ -433,7 +471,11 @@ impl Shell {
         match answer {
             Ok(update) => {
                 for (path, value) in update.data {
-                    self.set(screen.id(), &path, value, cx);
+                    if action {
+                        self.assign(screen.id(), &path, value, cx);
+                    } else {
+                        self.set(screen.id(), &path, value, cx);
+                    }
                 }
                 match update.notice {
                     Some(notice) => self.notify(notice, cx),
@@ -522,6 +564,73 @@ impl Shell {
         self.submit(Request { paths, ..request }, cx);
     }
 
+    /// To the next or the previous thing one can press or fill in: through the
+    /// screen, the notice and the bar, and round again.
+    fn move_focus(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let mut round = vec![self.screen.id()];
+        round.extend(self.notice.then_some(NOTICE));
+        round.extend((self.screen != Screen::Setup).then_some(BAR));
+        let views: Vec<_> = round
+            .into_iter()
+            .filter_map(|id| Some((id, self.surface(id, cx)?)))
+            .filter(|(_, view)| !view.read(cx).focus_order().is_empty())
+            .collect();
+        if views.is_empty() {
+            return;
+        }
+        let count = views.len();
+        let now = views
+            .iter()
+            .position(|(_, v)| v.read(cx).focused().is_some());
+        let next = match now {
+            None if back => count - 1,
+            None => 0,
+            Some(at) => {
+                let view = views[at].1.read(cx);
+                let order = view.focus_order();
+                let end = if back { order.first() } else { order.last() };
+                match (end == view.focused().as_ref(), back) {
+                    (false, _) => at,
+                    (true, false) => (at + 1) % count,
+                    (true, true) => (at + count - 1) % count,
+                }
+            }
+        };
+        let (id, view) = &views[next];
+        let field = view.update(cx, |view, cx| {
+            view.focus_next(back, window, cx)
+                .and_then(|index| Some((view.origin(), view.frame(index)?)))
+        });
+        if let Some((origin, frame)) = field
+            && *id == self.screen.id()
+        {
+            let top = origin.y + px(frame.y);
+            self.scroll_to(top, top + px(frame.h));
+        }
+        cx.notify();
+    }
+
+    /// Scrolls the screen just as far as it takes to see from `top` to
+    /// `bottom`, as they lie in the window now.
+    fn scroll_to(&mut self, top: Pixels, bottom: Pixels) {
+        let scroll = self.scrolls.entry(self.screen).or_default();
+        let (seen, offset) = (scroll.bounds(), scroll.offset());
+        let below = if self.notice {
+            NOTICE_ROOM
+        } else {
+            FOCUS_SPACE
+        };
+        let over = bottom - (seen.bottom() - px(below));
+        let under = (seen.top() + px(FOCUS_SPACE)) - top;
+        let by = if under > px(0.0) {
+            under
+        } else {
+            -over.max(px(0.0))
+        };
+        let y = (offset.y + by).clamp(-scroll.max_offset().y, px(0.0));
+        scroll.set_offset(point(offset.x, y));
+    }
+
     /// The system turned light or dark.
     pub fn follow(&mut self, system: WindowAppearance, cx: &mut Context<Self>) {
         let mode = self.appearance.mode(system);
@@ -562,6 +671,18 @@ impl Shell {
         self.host
             .update(cx, |host, cx| host.receive_trusted(&message, cx));
     }
+
+    /// Like `set`, and the field that has the keys shows the value too: `set`
+    /// leaves it what the person typed.
+    fn assign(&self, surface: &str, path: &str, value: Value, cx: &mut Context<Self>) {
+        let assigned = self.surface(surface, cx).is_some_and(|view| {
+            let value = Some(value.clone());
+            view.update(cx, |view, cx| view.assign_data(path, value, cx).is_ok())
+        });
+        if !assigned {
+            self.set(surface, path, value, cx);
+        }
+    }
 }
 
 impl Shell {
@@ -581,16 +702,15 @@ impl Shell {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if std::mem::take(&mut self.unfocus) {
+            window.focus(&self.focus, cx);
+        }
         let color = |token| theme::color(&self.theme, self.mode, token);
         let host = self.host.read(cx);
         let setup = self.screen == Screen::Setup;
         // One scroller per screen, so each keeps its place.
-        let visit = if self.screen == Screen::Invoice {
-            self.visit
-        } else {
-            0
-        };
-        let place = SharedString::from(format!("inhalt-{}-{visit}", self.screen.id()));
+        let place = SharedString::from(format!("inhalt-{}", self.screen.id()));
+        let scroll = self.scrolls.entry(self.screen).or_default().clone();
         let bar = div()
             .flex_none()
             .w_full()
@@ -622,6 +742,7 @@ impl Render for Shell {
             .min_h_0()
             .w_full()
             .overflow_y_scroll()
+            .track_scroll(&scroll)
             .flex()
             .flex_col()
             .items_center()
@@ -661,6 +782,14 @@ impl Render for Shell {
                     .child("Zum Importieren loslassen"),
             );
         div()
+            .key_context(KEYS)
+            .track_focus(&self.focus)
+            .on_action(cx.listener(|this, _: &NextField, window, cx| {
+                this.move_focus(false, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &PreviousField, window, cx| {
+                this.move_focus(true, window, cx);
+            }))
             .size_full()
             .relative()
             .flex()

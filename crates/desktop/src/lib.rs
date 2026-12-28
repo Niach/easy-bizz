@@ -6,6 +6,7 @@
 //! - [`screens`]: the surfaces and the routes that answer their events.
 //! - [`router`]: from a press to a handler and back.
 //! - [`shell`]: the navigation, the notices, the open screen.
+//! - `menu`: the menu bar of a Mac.
 //! - [`theme`], [`format`](mod@format), [`icons`], [`strings`]: the look and
 //!   the language.
 
@@ -13,6 +14,8 @@ pub mod app;
 pub mod backend;
 pub mod format;
 pub mod icons;
+#[cfg(target_os = "macos")]
+mod menu;
 mod placement;
 pub mod router;
 pub mod screens;
@@ -35,6 +38,9 @@ pub fn init(cx: &mut App) {
     gpui_component::init(cx);
     eui_gpui::view::init(cx);
     theme::register_fonts(cx);
+    shell::bind_keys(cx);
+    #[cfg(target_os = "macos")]
+    menu::init(cx);
 }
 
 /// A window's content: the shell inside gpui-component's root, which its

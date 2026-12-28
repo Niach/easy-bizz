@@ -5,6 +5,7 @@
 //! | `workspace.json` | format version, workspace id, the state key wrapped with the workspace key |
 //! | `vault/` | the vault: sealed originals and the hash-chained event log |
 //! | `state.bin` | settings, books, drafts and counters, sealed |
+//! | `logo.bin` | the logo on invoices, if there is one, sealed |
 //! | `cursors.json` | where intake extensions stopped |
 //! | `lock` | held while the workspace is open |
 //!
@@ -18,7 +19,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use accounting::handoff::{Accounting, Books};
-use accounting::{Chart, Direction, Period, PersonalAccounts, PostingRules};
+use accounting::{Chart, Direction, Period, PersonalAccounts, PostingError, PostingRules};
+use chrono::{Local, NaiveDate};
 use intake::bundled::{self, UPLOAD};
 use intake::{Intake, PutOutcome};
 use rust_decimal::Decimal;
@@ -29,7 +31,7 @@ use vault::{
 };
 
 use crate::check::{self, CheckResult};
-use crate::error::{Error, Result};
+use crate::error::{Error, FieldProblem, Result};
 use crate::keys::{KeyStore, MasterKey};
 use crate::reading::{Container, Reading, format_label, stored_profile};
 use crate::reasons;
@@ -59,10 +61,12 @@ const ISSUE_MANIFEST: &str = r#"{
 }"#;
 /// The folder format this version reads and writes.
 const FORMAT: u32 = 1;
-/// SKR03: Steuerfreie Erlöse Kleinunternehmer nach § 19 Abs. 1 UStG.
-const SMALL_BUSINESS_REVENUE: u32 = 8192;
+/// Why the chart of accounts stays as it is.
+const CHART_FIXED: &str = "Der Kontenrahmen steht seit dem ersten Export fest.";
 /// The largest file an import takes.
 pub(crate) const MAX_FILE: u64 = 100 * 1024 * 1024;
+/// The largest file taken as a logo.
+const MAX_LOGO: u64 = 10 * 1024 * 1024;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Header {
@@ -97,6 +101,8 @@ pub struct Workspace {
     pub(crate) zugferd: Arc<dyn ZugferdPort>,
     /// Check results by SHA-256: an original never changes.
     checks: Mutex<BTreeMap<Sha256, CheckResult>>,
+    /// The amounts due read from files, for documents stored without one.
+    dues: Mutex<BTreeMap<Sha256, Option<Decimal>>>,
     _lock: File,
 }
 
@@ -228,7 +234,8 @@ impl Workspace {
             id,
             state_key: hex::encode(key.ekey().wrap(&state_key, id)?),
         };
-        let chart = Chart::skr03();
+        let settings = Settings::default();
+        let chart = Chart::load(settings.datev.chart);
         let books = Books::new(
             chart,
             PostingRules::default(),
@@ -240,7 +247,7 @@ impl Workspace {
             space,
             vault,
             books,
-            Settings::default(),
+            settings,
             Desk::default(),
             StateFile::new(dir, &name, state_key),
             zugferd,
@@ -337,7 +344,7 @@ impl Workspace {
             key,
             space,
             vault,
-            Books::restore(Chart::skr03(), state.books),
+            Books::restore(Chart::load(state.settings.datev.chart), state.books),
             state.settings,
             state.desk,
             file,
@@ -385,6 +392,7 @@ impl Workspace {
             state,
             zugferd,
             checks: Mutex::default(),
+            dues: Mutex::default(),
             _lock: lock,
         })
     }
@@ -450,16 +458,34 @@ impl Workspace {
         if !problems.is_empty() {
             return Err(Error::Invalid(problems));
         }
-        self.accounting.books().rules.small_business_revenue = settings
-            .company
-            .small_business
-            .then_some(SMALL_BUSINESS_REVENUE);
+        let chart = Chart::load(settings.datev.chart);
+        let old_books = {
+            let mut books = self.accounting.books();
+            let old = books.clone();
+            books.change_chart(chart).map_err(|e| match e {
+                PostingError::Locked(_) => {
+                    Error::Invalid(vec![FieldProblem::new("datev.chart", CHART_FIXED)])
+                }
+                e => Error::Damaged(e.to_string()),
+            })?;
+            let revenue = chart.roles.small_business;
+            books.rules.small_business_revenue = settings.company.small_business.then_some(revenue);
+            old
+        };
         let old = std::mem::replace(&mut self.settings, settings);
         if let Err(e) = self.save() {
             self.settings = old;
+            *self.accounting.books() = old_books;
             return Err(e);
         }
         self.sync_profile()
+    }
+
+    /// Whether a month was handed over, so the chart of accounts can no
+    /// longer change.
+    #[must_use]
+    pub fn chart_fixed(&self) -> bool {
+        self.accounting.books().ledger.has_lock()
     }
 
     /// The vault recognises our invoices by the company's name and VAT id.
@@ -479,6 +505,34 @@ impl Workspace {
                 .set_space_profile(self.space, &c.name, &vat_ids)?;
         }
         Ok(())
+    }
+
+    /// The logo at the head of new invoice PDFs, as a PNG.
+    pub fn logo(&self) -> Result<Option<Vec<u8>>> {
+        self.state.logo()
+    }
+
+    /// Takes a PNG or JPEG file as the logo of the invoices issued from now
+    /// on. The file stays where it is. [`Error::Refused`] if it is no such
+    /// picture or too large.
+    pub fn set_logo(&mut self, path: &Path) -> Result<()> {
+        if fs::metadata(path)?.len() > MAX_LOGO {
+            return Err(Error::Refused(
+                "Das Bild ist zu groß. Ein Logo darf höchstens 10 MB haben.".into(),
+            ));
+        }
+        let logo = ::zugferd::logo(&fs::read(path)?, u32::MAX).map_err(|_| {
+            Error::Refused(
+                "Dieses Bild lässt sich nicht verwenden. Bitte wählen Sie eine PNG- oder JPEG-Datei."
+                    .into(),
+            )
+        })?;
+        self.state.save_logo(&logo)
+    }
+
+    /// New invoices carry the company's name at their head again.
+    pub fn remove_logo(&mut self) -> Result<()> {
+        self.state.remove_logo()
     }
 
     // ---- import ----------------------------------------------------------
@@ -565,7 +619,8 @@ impl Workspace {
         } else {
             Status::Booked
         };
-        Some(InvoiceRow {
+        let paid = self.desk.paid.get(&d.guid).copied();
+        let mut row = InvoiceRow {
             id: d.guid,
             direction,
             kind: InvoiceKind::of(&string(f, "type_code").unwrap_or_default()),
@@ -582,6 +637,7 @@ impl Workspace {
             net: amount(f, "net_total"),
             vat: amount(f, "vat_total"),
             gross: amount(f, "gross_total"),
+            amount_due: self.amount_due(d),
             currency: money(f, "gross_total").map(|m| m.currency.clone()),
             e_invoice: is_e_invoice(d),
             format: stored_profile(f).map(|p| format_label(&p, container(d))),
@@ -594,9 +650,33 @@ impl Workspace {
                 .filter(|_| d.provenance.source == ISSUE)
                 .and_then(|r| r.strip_prefix(CANCEL)?.parse().ok()),
             duplicate_of: self.first_copy(d),
+            paid,
+            open: false,
             file_name: d.provenance.original_name.clone(),
             received_at: d.provenance.received_at,
-        })
+        };
+        row.open = paid.is_none() && row.payable();
+        Some(row)
+    }
+
+    fn amount_due(&self, d: &Document) -> Option<Decimal> {
+        let gross = amount(&d.fields, "gross_total")?;
+        // Earlier versions did not store it.
+        let due = amount(&d.fields, "amount_due").or_else(|| self.due_in_file(d));
+        Some(due.unwrap_or(gross))
+    }
+
+    fn due_in_file(&self, d: &Document) -> Option<Decimal> {
+        *self
+            .dues
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(d.sha256)
+            .or_insert_with(|| {
+                let original = self.vault().original(d.guid).ok()?;
+                let reading = Reading::of(&original, self.zugferd.as_ref()).ok()?;
+                Some(reading.invoice?.totals.amount_due)
+            })
     }
 
     /// The invoice `d` seems to be a copy of, while it waits.
@@ -684,6 +764,29 @@ impl Workspace {
         })
     }
 
+    /// Notes the day an invoice was paid; `None` makes it open again. Only a
+    /// note for the owner: it books nothing.
+    pub fn set_paid(&mut self, id: InvoiceId, day: Option<NaiveDate>) -> Result<()> {
+        let row = self.row(self.document(id)?, &self.accounting.books());
+        let Some(day) = day else {
+            self.desk.paid.remove(&id);
+            return self.save();
+        };
+        if !row.is_some_and(|r| r.payable()) {
+            return Err(Error::Refused(
+                "Bei dieser Rechnung ist nichts zu bezahlen.".into(),
+            ));
+        }
+        if day > Local::now().date_naive() {
+            return Err(Error::Invalid(vec![FieldProblem::new(
+                "paid",
+                "Der Tag liegt in der Zukunft.",
+            )]));
+        }
+        self.desk.paid.insert(id, day);
+        self.save()
+    }
+
     /// The archived original, byte for byte, checked against its SHA-256.
     pub fn original(&self, id: InvoiceId) -> Result<Vec<u8>> {
         self.document(id)?;
@@ -717,4 +820,31 @@ pub(crate) fn file_name(d: &Document) -> String {
         Container::Xml => "xml",
     };
     format!("{number}.{ext}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::FixedKeyStore;
+
+    /// Documents stored before the amount due was still say it.
+    #[test]
+    fn the_amount_due_is_read_from_the_file_when_it_was_not_stored() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut ws = Workspace::create(dir.path(), &FixedKeyStore::new([7; 32])).unwrap();
+        let xml = include_str!(
+            "../../pack-de/fixtures/kosit-testsuite/standard/01.01a-INVOICE_uncefact.xml"
+        );
+        let xml = xml.replace(
+            "<ram:DuePayableAmount>336.9<",
+            "<ram:TotalPrepaidAmount>300</ram:TotalPrepaidAmount><ram:DuePayableAmount>36.9<",
+        );
+        let id = ws.import_bytes("a.xml", xml.into()).unwrap().id().unwrap();
+        let mut d = ws.document(id).unwrap().clone();
+        let stored = d.fields.remove("amount_due");
+        assert!(stored.is_some());
+        assert_eq!(ws.amount_due(&d), Some(Decimal::new(369, 1)));
+        d.fields.remove("gross_total");
+        assert_eq!(ws.amount_due(&d), None);
+    }
 }

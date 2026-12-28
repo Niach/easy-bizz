@@ -172,7 +172,11 @@ impl Workspace {
         format: IssueFormat,
     ) -> Result<(Vec<u8>, CheckResult, Container)> {
         let bytes = match format {
-            IssueFormat::Zugferd => self.zugferd.create(invoice).map_err(Error::Refused)?,
+            IssueFormat::Zugferd => {
+                let logo = self.logo()?;
+                let pdf = self.zugferd.create(invoice, logo.as_deref());
+                pdf.map_err(Error::Refused)?
+            }
             _ => einvoice::write(invoice, format.syntax(&invoice.type_code)).into_bytes(),
         };
         let reading =

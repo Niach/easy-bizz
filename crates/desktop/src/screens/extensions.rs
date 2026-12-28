@@ -1,11 +1,14 @@
 //! Einstellungen, tab „Erweiterungen“: the mailbox that invoices are fetched
-//! from. It is off until the owner adds it and enters a mail account.
+//! from, and the account invoices are sent from. Both are off until the owner
+//! adds them.
 
 use chrono::{DateTime, Local, NaiveDate, Utc};
 use serde_json::{Value, json};
 
 use super::date;
-use crate::backend::{Backend, Extension, Fetched, MailAccount, Result, UserError};
+use crate::backend::{
+    Backend, Extension, Fetched, MailAccount, Result, Settings, SmtpAccount, UserError,
+};
 use crate::router::{Request, Tone, Update};
 
 /// The extension on show: the app offers one.
@@ -16,7 +19,7 @@ fn offered(backend: &dyn Backend) -> Result<Extension> {
 }
 
 /// `heute um 14:05`, `am 28.01.2027 um 14:05`
-fn moment(at: DateTime<Utc>, today: NaiveDate) -> String {
+pub(super) fn moment(at: DateTime<Utc>, today: NaiveDate) -> String {
     let at = at.with_timezone(&Local);
     let time = at.format("%H:%M");
     match at.date_naive() {
@@ -81,7 +84,7 @@ fn form(e: &Extension) -> Value {
 
 pub(super) fn show(backend: &dyn Backend, update: Update) -> Result<Update> {
     let e = offered(backend)?;
-    Ok(update
+    Ok(show_smtp(backend, update)?
         .set("/extension", view(&e))
         .set("/form/mail", form(&e))
         .set("/editing", false)
@@ -135,4 +138,66 @@ pub(super) fn fetch(backend: &dyn Backend, _: &Request) -> Result<Update> {
         Some(_) => update,
         None => update.say(Tone::Done, summary(&fetched), ""),
     })
+}
+
+/// The account invoices are sent from.
+fn show_smtp(backend: &dyn Backend, update: Update) -> Result<Update> {
+    let account = backend.smtp_account()?;
+    let state = if account.is_some() { "bereit" } else { "neu" };
+    let form = match account {
+        Some(account) => account,
+        None => suggested(&backend.settings()?),
+    };
+    Ok(update
+        .set(
+            "/smtp",
+            json!({"state": state, "server": form.server, "username": form.username, "problem": "", "original": ""}),
+        )
+        .set(
+            "/form/smtp",
+            json!({"server": form.server, "username": form.username, "password": ""}),
+        )
+        .set("/smtp_editing", false)
+        .set("/smtp_removing", false))
+}
+
+fn suggested(settings: &Settings) -> SmtpAccount {
+    SmtpAccount {
+        server: String::new(),
+        username: settings.company.email.clone(),
+    }
+}
+
+pub(super) fn smtp_discard(backend: &dyn Backend, _: &Request) -> Result<Update> {
+    show_smtp(backend, Update::new())
+}
+
+/// Signs in once and keeps the account if that works. If not, the form says
+/// why and stays as it is.
+pub(super) fn smtp_connect(backend: &dyn Backend, request: &Request) -> Result<Update> {
+    let typed = |name: &str| {
+        let text = request.at(&format!("/form/smtp/{name}")).as_str();
+        text.unwrap_or("").to_string()
+    };
+    let account = SmtpAccount {
+        server: typed("server"),
+        username: typed("username"),
+    };
+    match backend.set_smtp_account(&account, &typed("password")) {
+        Ok(()) => Ok(show_smtp(backend, Update::new())?.done("E-Mail-Versand eingerichtet")),
+        Err(mut e) if !e.fields.is_empty() => {
+            for p in &mut e.fields {
+                p.field = format!("smtp.{}", p.field);
+            }
+            Err(e)
+        }
+        Err(e) => Ok(Update::new()
+            .set("/smtp/problem", e.title)
+            .set("/smtp/original", e.detail)),
+    }
+}
+
+pub(super) fn smtp_remove(backend: &dyn Backend, _: &Request) -> Result<Update> {
+    backend.remove_smtp_account()?;
+    Ok(show_smtp(backend, Update::new())?.done("E-Mail-Versand entfernt"))
 }

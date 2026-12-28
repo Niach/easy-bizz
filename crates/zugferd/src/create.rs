@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, Utc};
 use einvoice::{Format, Invoice};
-use image::{DynamicImage, ImageReader, Limits, Rgb, RgbImage};
+use image::{DynamicImage, ImageFormat, ImageReader, Limits, Rgb, RgbImage};
 
 use crate::text::Fonts;
 use crate::{Error, layout, pdf};
@@ -87,7 +87,8 @@ pub fn create(invoice: &Invoice, options: &Options) -> Result<Vec<u8>, Error> {
             .get_or_insert_with(|| PROCESS.to_owned());
     }
     let xml = einvoice::write(&invoice, Format::Cii);
-    let logo = options.logo.as_deref().map(read_logo).transpose()?;
+    let logo = options.logo.as_deref();
+    let logo = logo.map(|l| read_logo(l, LOGO_PIXELS)).transpose()?;
     let fonts = Fonts::new()?;
     let pages = layout::pages(&invoice, &fonts, logo.as_ref().map(RgbImage::dimensions));
     pdf::write(&pdf::Contents {
@@ -101,9 +102,22 @@ pub fn create(invoice: &Invoice, options: &Options) -> Result<Vec<u8>, Error> {
     })
 }
 
-/// Decodes the logo onto white, at no more pixels than print needs.
-fn read_logo(data: &[u8]) -> Result<RgbImage, Error> {
-    const MAX_PIXELS: u32 = 1200;
+/// The most pixels a side of the logo needs in print.
+const LOGO_PIXELS: u32 = 1200;
+
+/// A PNG or JPEG as [`Options::logo`] is printed: a PNG on white, with at
+/// most `max` pixels a side and never more than print needs. What this
+/// gives, [`create`] takes.
+pub fn logo(data: &[u8], max: u32) -> Result<Vec<u8>, Error> {
+    let mut png = std::io::Cursor::new(Vec::new());
+    read_logo(data, max.min(LOGO_PIXELS))?
+        .write_to(&mut png, ImageFormat::Png)
+        .map_err(|e| Error::Logo(e.to_string()))?;
+    Ok(png.into_inner())
+}
+
+/// Decodes the logo onto white, with at most `max` pixels a side.
+fn read_logo(data: &[u8], max: u32) -> Result<RgbImage, Error> {
     let bad = |e: &dyn std::fmt::Display| Error::Logo(e.to_string());
     let mut reader = ImageReader::new(std::io::Cursor::new(data))
         .with_guessed_format()
@@ -114,8 +128,8 @@ fn read_logo(data: &[u8]) -> Result<RgbImage, Error> {
     limits.max_alloc = Some(256 << 20);
     reader.limits(limits);
     let mut image: DynamicImage = reader.decode().map_err(|e| bad(&e))?;
-    if image.width() > MAX_PIXELS || image.height() > MAX_PIXELS {
-        image = image.thumbnail(MAX_PIXELS, MAX_PIXELS);
+    if image.width() > max || image.height() > max {
+        image = image.thumbnail(max, max);
     }
     let rgba = image.to_rgba8();
     Ok(RgbImage::from_fn(rgba.width(), rgba.height(), |x, y| {

@@ -162,6 +162,9 @@ pub enum PostingError {
     /// A Storno cannot be reversed; book the posting again instead.
     #[error("posting {0} is a Storno and cannot be reversed")]
     ReverseStorno(PostingId),
+    /// The account has no counterpart in the other chart.
+    #[error("account {0} has no counterpart in the other chart")]
+    NoCounterpart(AccountNumber),
     /// The Storno would be dated before the posting it reverses.
     #[error("a Storno cannot be dated before the posting it reverses")]
     StornoBeforeOriginal,
@@ -185,6 +188,16 @@ impl Posting {
         }
         if self.text.chars().count() > TEXT_MAX {
             return Err(PostingError::Text);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn renumber(
+        &mut self,
+        renumber: impl Fn(AccountNumber) -> Option<AccountNumber>,
+    ) -> Result<(), PostingError> {
+        for n in [&mut self.account, &mut self.contra_account] {
+            *n = renumber(*n).ok_or(PostingError::NoCounterpart(*n))?;
         }
         Ok(())
     }
@@ -462,6 +475,28 @@ impl Ledger {
             ..original.clone()
         };
         self.post(storno)
+    }
+
+    /// Whether any period is locked.
+    pub fn has_lock(&self) -> bool {
+        self.batches.values().any(Buchungsstapel::is_locked)
+    }
+
+    /// Gives every posting the accounts `renumber` names, all or nothing. For
+    /// a change of the chart, so only while no period is locked.
+    pub fn renumber(
+        &mut self,
+        renumber: impl Fn(AccountNumber) -> Option<AccountNumber>,
+    ) -> Result<(), PostingError> {
+        if let Some(batch) = self.batches.values().find(|b| b.is_locked()) {
+            return Err(PostingError::Locked(batch.period));
+        }
+        let mut trial = self.clone();
+        for p in trial.batches.values_mut().flat_map(|b| &mut b.postings) {
+            p.renumber(&renumber)?;
+        }
+        *self = trial;
+        Ok(())
     }
 
     /// Locks (festschreibt) `period` at `at`. From then on the batch refuses

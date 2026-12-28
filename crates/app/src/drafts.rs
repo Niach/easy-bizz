@@ -320,9 +320,20 @@ impl Draft {
         );
         need(
             self.delivery_date.is_some()
-                || self.period_start.is_some() && self.period_end.is_some(),
+                || self.period_start.is_some()
+                || self.period_end.is_some(),
             "delivery_date",
             "Das Liefer- oder Leistungsdatum fehlt.",
+        );
+        need(
+            self.period_start.is_some() || self.period_end.is_none(),
+            "period_start",
+            "Der Beginn des Leistungszeitraums fehlt.",
+        );
+        need(
+            self.period_end.is_some() || self.period_start.is_none(),
+            "period_end",
+            "Das Ende des Leistungszeitraums fehlt.",
         );
         need(
             !matches!((self.period_start, self.period_end), (Some(a), Some(b)) if b < a),

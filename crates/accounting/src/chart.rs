@@ -4,8 +4,11 @@
 //! names its sources (DATEV's official documents) and lists what could not be
 //! verified against them. The code only reads the chart through
 //! [`Chart::roles`] (which account is the cash account, the 19 % revenue
-//! account, …) and [`Chart::account`] / [`Chart::tax_key`], so SKR04 is a
-//! second data file, not new code.
+//! account, …) and [`Chart::account`] / [`Chart::tax_key`], so another chart
+//! is a data file, not new code.
+//!
+//! **Changing the chart.** Each SKR04 account names the SKR03 account with
+//! the same meaning; [`Chart::counterpart`] follows these pairs.
 //!
 //! **Automatic accounts.** DATEV marks some accounts as automatic: `AM`
 //! (automatische Umsatzsteuer, e.g. SKR03 8400) and `AV` (automatische
@@ -24,28 +27,19 @@ use crate::posting::{AccountNumber, BuKey};
 
 /// The SKR03 chart file, embedded.
 const SKR03_JSON: &str = include_str!("../charts/skr03.json");
+/// The SKR04 chart file, embedded.
+const SKR04_JSON: &str = include_str!("../charts/skr04.json");
 
 /// The DATEV standard charts easy-bizz knows about.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ChartId {
     /// SKR03, process-oriented (Prozessgliederungsprinzip).
+    #[default]
     #[serde(rename = "SKR03")]
     Skr03,
-    /// SKR04, balance-sheet-oriented (Abschlussgliederungsprinzip). The slot
-    /// exists; the data does not yet.
+    /// SKR04, balance-sheet-oriented (Abschlussgliederungsprinzip).
     #[serde(rename = "SKR04")]
     Skr04,
-}
-
-/// Errors loading a chart.
-#[derive(Debug, thiserror::Error)]
-pub enum ChartError {
-    /// The chart has no data file yet (SKR04).
-    #[error("chart {0:?} has no data yet")]
-    NotAvailable(ChartId),
-    /// The embedded file does not parse (a build-time bug).
-    #[error("chart file does not parse: {0}")]
-    Parse(#[from] serde_json::Error),
 }
 
 /// A chart of accounts with its tax keys.
@@ -67,6 +61,10 @@ pub struct Chart {
     pub sachkontenlaenge: u8,
     /// The accounts the posting rules use, by role.
     pub roles: Roles,
+    /// The accounts sales are booked on.
+    pub income: AccountRange,
+    /// The accounts purchases and expenses are booked on.
+    pub expenses: AccountRange,
     /// The accounts.
     pub accounts: Vec<Account>,
     /// The BU tax keys (Steuerschlüssel).
@@ -103,6 +101,38 @@ pub struct Roles {
     pub revenue: BTreeMap<String, AccountNumber>,
     /// Goods purchase (Wareneingang) accounts by VAT rate.
     pub goods: BTreeMap<String, AccountNumber>,
+    /// Tax-free supplies to a business in another EU country.
+    pub intra_eu_supply: AccountNumber,
+    /// Tax-free exports.
+    pub export: AccountNumber,
+    /// Supplies for which the customer owes the VAT (§ 13b UStG).
+    pub reverse_charge_supply: AccountNumber,
+    /// Revenue of a Kleinunternehmer (§ 19 UStG).
+    pub small_business: AccountNumber,
+    /// Goods bought from a business in another EU country.
+    pub intra_eu_purchase: AccountNumber,
+    /// Purchases for which we owe the VAT, from a German supplier.
+    pub reverse_charge_domestic: AccountNumber,
+    /// The same, from a supplier in another EU country.
+    pub reverse_charge_eu: AccountNumber,
+    /// The same, from a supplier outside the EU.
+    pub reverse_charge_abroad: AccountNumber,
+}
+
+/// Account numbers from `first` to `last`, both included.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccountRange {
+    /// The first.
+    pub first: AccountNumber,
+    /// The last.
+    pub last: AccountNumber,
+}
+
+impl AccountRange {
+    /// Whether `number` is in the range.
+    pub fn contains(self, number: AccountNumber) -> bool {
+        (self.first..=self.last).contains(&number)
+    }
 }
 
 /// One account.
@@ -110,6 +140,9 @@ pub struct Roles {
 pub struct Account {
     /// The account number.
     pub number: AccountNumber,
+    /// The SKR03 account with the same meaning, in another chart than SKR03.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skr03: Option<AccountNumber>,
     /// The name as DATEV prints it.
     pub name: String,
     /// The automatic function, if the account is an automatic account.
@@ -237,23 +270,32 @@ pub fn rate_key(rate: Decimal) -> String {
 
 impl Chart {
     /// The embedded chart `id`. Parsed once.
-    pub fn load(id: ChartId) -> Result<&'static Chart, ChartError> {
+    pub fn load(id: ChartId) -> &'static Chart {
         static SKR03: OnceLock<Chart> = OnceLock::new();
-        match id {
-            ChartId::Skr03 => {
-                if let Some(chart) = SKR03.get() {
-                    return Ok(chart);
-                }
-                let chart: Chart = serde_json::from_str(SKR03_JSON)?;
-                Ok(SKR03.get_or_init(|| chart))
-            }
-            ChartId::Skr04 => Err(ChartError::NotAvailable(id)),
-        }
+        static SKR04: OnceLock<Chart> = OnceLock::new();
+        let (slot, json) = match id {
+            ChartId::Skr03 => (&SKR03, SKR03_JSON),
+            ChartId::Skr04 => (&SKR04, SKR04_JSON),
+        };
+        slot.get_or_init(|| serde_json::from_str(json).expect("the embedded charts parse"))
     }
 
     /// The embedded SKR03 chart.
     pub fn skr03() -> &'static Chart {
-        Chart::load(ChartId::Skr03).expect("the embedded SKR03 chart parses")
+        Chart::load(ChartId::Skr03)
+    }
+
+    /// The embedded SKR04 chart.
+    pub fn skr04() -> &'static Chart {
+        Chart::load(ChartId::Skr04)
+    }
+
+    /// The account of `other` that means the same as `number` here.
+    pub fn counterpart(&self, number: AccountNumber, other: &Chart) -> Option<AccountNumber> {
+        let meaning = |a: &Account| a.skr03.unwrap_or(a.number);
+        let here = meaning(self.account(number)?);
+        let there = other.accounts.iter().find(|a| meaning(a) == here)?;
+        Some(there.number)
     }
 
     /// The account `number`, if the chart has it.
@@ -357,6 +399,14 @@ impl Chart {
         for (rate, n) in r.revenue.iter().chain(r.goods.iter()) {
             need(*n, &format!("roles rate {rate}"));
         }
+        need(r.intra_eu_supply, "roles.intra_eu_supply");
+        need(r.export, "roles.export");
+        need(r.reverse_charge_supply, "roles.reverse_charge_supply");
+        need(r.small_business, "roles.small_business");
+        need(r.intra_eu_purchase, "roles.intra_eu_purchase");
+        need(r.reverse_charge_domestic, "roles.reverse_charge_domestic");
+        need(r.reverse_charge_eu, "roles.reverse_charge_eu");
+        need(r.reverse_charge_abroad, "roles.reverse_charge_abroad");
         for a in &self.accounts {
             if let Some(t) = a.automatic.as_ref().and_then(|auto| auto.tax_account) {
                 need(t, &format!("automatic of {}", a.number));
@@ -429,14 +479,6 @@ mod tests {
         let (d, k) = personal_ranges(4);
         assert_eq!(d, 10000..=69999);
         assert_eq!(k, 70000..=99999);
-    }
-
-    #[test]
-    fn skr04_is_a_slot_without_data() {
-        assert!(matches!(
-            Chart::load(ChartId::Skr04),
-            Err(ChartError::NotAvailable(ChartId::Skr04))
-        ));
     }
 
     #[test]

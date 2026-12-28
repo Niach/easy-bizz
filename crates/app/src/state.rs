@@ -1,12 +1,13 @@
 //! The workspace's own state next to the vault: settings and books, in one
 //! file sealed with the state key, replaced atomically on every save.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use accounting::handoff::BooksSnapshot;
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use vault::keys::ContentKey;
 
@@ -14,6 +15,7 @@ use crate::drafts::{Counters, Customer, Draft};
 use crate::error::{Error, Result};
 use crate::export::ExportRecord;
 use crate::extensions::Added;
+use crate::sending::{Sent, SmtpAccount};
 use crate::settings::Settings;
 use crate::view::InvoiceId;
 
@@ -39,6 +41,14 @@ pub(crate) struct Desk {
     pub exports: Vec<ExportRecord>,
     /// The optional extensions the owner added.
     pub extensions: Vec<Added>,
+    /// The account invoices are sent from, once the owner added it.
+    pub smtp: Option<SmtpAccount>,
+    /// When and to whom an invoice was sent, the last time.
+    pub sent: BTreeMap<InvoiceId, Sent>,
+    /// When an invoice was paid. A note of the owner: it books nothing.
+    pub paid: BTreeMap<InvoiceId, NaiveDate>,
+    /// When the last backup was made.
+    pub backed_up: Option<DateTime<Utc>>,
 }
 
 /// Writes a file so that a crash leaves the old or the new one, never half.
@@ -61,6 +71,8 @@ pub(crate) struct StateFile {
     path: PathBuf,
     key: ContentKey,
     aad: Vec<u8>,
+    logo: PathBuf,
+    logo_aad: Vec<u8>,
 }
 
 impl StateFile {
@@ -69,6 +81,8 @@ impl StateFile {
             path: dir.join("state.bin"),
             key,
             aad: format!("easybizz.state.v1:{workspace}").into_bytes(),
+            logo: dir.join("logo.bin"),
+            logo_aad: format!("easybizz.logo.v1:{workspace}").into_bytes(),
         }
     }
 
@@ -84,5 +98,48 @@ impl StateFile {
     pub fn save(&self, state: &State) -> Result<()> {
         let json = serde_json::to_vec(state).map_err(|e| Error::Damaged(e.to_string()))?;
         Ok(write_atomic(&self.path, &self.key.seal(&json, &self.aad))?)
+    }
+
+    /// The logo has a file of its own: the state is written with every
+    /// change of a draft.
+    pub fn logo(&self) -> Result<Option<Vec<u8>>> {
+        let sealed = match fs::read(&self.logo) {
+            Ok(sealed) => sealed,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e.into()),
+        };
+        let logo = self.key.open(&sealed, &self.logo_aad);
+        logo.map(Some)
+            .map_err(|e| Error::Damaged(format!("logo: {e}")))
+    }
+
+    pub fn save_logo(&self, logo: &[u8]) -> Result<()> {
+        let sealed = self.key.seal(logo, &self.logo_aad);
+        Ok(write_atomic(&self.logo, &sealed)?)
+    }
+
+    pub fn remove_logo(&self) -> Result<()> {
+        match fs::remove_file(&self.logo) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+            _ => Ok(()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_state_from_before_payments_loads() {
+        let id = InvoiceId::new();
+        let desk = Desk {
+            set_aside: [id].into(),
+            ..Desk::default()
+        };
+        let mut old = serde_json::to_value(&desk).unwrap();
+        assert!(old.as_object_mut().unwrap().remove("paid").is_some());
+        let desk: Desk = serde_json::from_value(old).unwrap();
+        assert!(desk.paid.is_empty() && desk.set_aside.contains(&id));
     }
 }

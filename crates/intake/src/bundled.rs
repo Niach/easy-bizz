@@ -205,6 +205,7 @@ impl Recognise for EInvoiceRecogniser {
             set("vat_total", money(v));
         }
         set("gross_total", money(inv.totals.total_with_vat));
+        set("amount_due", money(inv.totals.amount_due));
         set(
             "format",
             FieldValue::String(doc.detected.specification_identifier.clone()),

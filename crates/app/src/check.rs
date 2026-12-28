@@ -188,6 +188,19 @@ fn position(location: &str) -> Option<u32> {
     last
 }
 
+/// The CII schema wants the delivery element, also when there is nothing to
+/// say in it: an invoice for a period has no day of delivery. XRechnung's
+/// rule against empty elements makes this exception, Factur-X's forgets it.
+fn needless(rule_id: Option<&str>, location: &str) -> bool {
+    let Some((_, mut rest)) = location.rsplit_once(":ApplicableHeaderTradeDelivery") else {
+        return false;
+    };
+    while let Some(end) = rest.strip_prefix('[').and_then(|r| r.find(']')) {
+        rest = &rest[end + 2..];
+    }
+    rule_id == Some("PEPPOL-EN16931-R008") && rest.is_empty()
+}
+
 fn format_text(kind: FormatErrorKind) -> &'static str {
     match kind {
         FormatErrorKind::Encoding => "Die Zeichen in der Rechnungsdatei sind nicht lesbar.",
@@ -262,6 +275,7 @@ pub(crate) fn from_report(report: &Report) -> CheckResult {
         .rules
         .findings
         .iter()
+        .filter(|f| !needless(f.rule_id.as_deref(), &f.location))
         .map(|f| RuleFinding {
             rule_id: f.rule_id.clone(),
             level: match f.level {
@@ -332,6 +346,16 @@ mod tests {
         assert!(rule_text(Some("BR-S-08")).contains("falsch berechnet"));
         assert!(rule_text(Some("BR-XY-1")).contains("BR-XY-1"));
         assert!(rule_text(Some("CII-SR-439")).contains("ohne Bedeutung"));
+    }
+
+    #[test]
+    fn only_the_delivery_element_itself_may_be_empty() {
+        let id = Some("PEPPOL-EN16931-R008");
+        let at = "/*:CrossIndustryInvoice[namespace-uri()='urn:x'][1]/*:ApplicableHeaderTradeDelivery[namespace-uri()='urn:x'][1]";
+        assert!(needless(id, at));
+        assert!(!needless(id, &format!("{at}/*:ShipToTradeParty[1]")));
+        assert!(!needless(Some("BR-CO-10"), at));
+        assert!(!needless(id, "/*:CrossIndustryInvoice[1]"));
     }
 
     #[test]

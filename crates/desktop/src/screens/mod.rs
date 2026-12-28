@@ -129,16 +129,25 @@ fn with_problems(message: &mut Value) {
     };
     let mut wraps = Vec::new();
     for c in components.iter() {
-        let path = c.pointer("/value/@path").and_then(Value::as_str);
+        let bound = |name: &str| c.pointer(&format!("/{name}/@path"))?.as_str();
         if !c["label"].is_string() && c["component"] != "Select" {
             continue;
         }
-        let (Some(id), Some(path)) = (c["id"].as_str(), path) else {
+        let Some(id) = c["id"].as_str() else {
             continue;
         };
-        if let Some(problem) = problem_path(path) {
-            wraps.push((id.to_string(), problem, c.get("visible").cloned()));
-        }
+        // A range has two values and one message.
+        let paths: Vec<Value> = ["value", "start", "end"]
+            .into_iter()
+            .filter_map(|name| problem_path(bound(name)?))
+            .map(|path| json!({"@path": path}))
+            .collect();
+        let text = match paths.as_slice() {
+            [] => continue,
+            [one] => one.clone(),
+            _ => json!({"@call": "coalesce", "args": {"values": paths}}),
+        };
+        wraps.push((id.to_string(), text, c.get("visible").cloned()));
     }
     let wrapped = |id: &mut Value| {
         if let Some(name) = id.as_str()
@@ -162,8 +171,7 @@ fn with_problems(message: &mut Value) {
             }
         }
     }
-    for (id, problem, visible) in wraps {
-        let text = json!({"@path": problem});
+    for (id, text, visible) in wraps {
         components.push(json!({
             "id": format!("{id}_problem"), "component": "Text", "variant": "caption",
             "tone": "danger", "live": "polite", "text": text,

@@ -1,6 +1,7 @@
 //! What the owner enters once: the company, its bank account, the DATEV
 //! numbers.
 
+use accounting::ChartId;
 use serde::{Deserialize, Serialize};
 
 use crate::error::FieldProblem;
@@ -92,6 +93,9 @@ pub struct Datev {
     pub client: Option<u32>,
     /// The month the fiscal year starts in, 1–12.
     pub fiscal_year_start: u32,
+    /// The chart of accounts the tax adviser works with. Fixed once a month
+    /// is handed over ([`crate::Workspace::chart_fixed`]).
+    pub chart: ChartId,
 }
 
 impl Default for Datev {
@@ -100,6 +104,7 @@ impl Default for Datev {
             consultant: None,
             client: None,
             fiscal_year_start: 1,
+            chart: ChartId::default(),
         }
     }
 }

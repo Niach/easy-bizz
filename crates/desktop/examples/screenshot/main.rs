@@ -19,7 +19,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use easy_bizz_desktop::backend::Backend;
-use easy_bizz_desktop::router::Request;
+use easy_bizz_desktop::router::{OPEN, Request};
 use easy_bizz_desktop::screens::{IMPORT, Screen};
 use easy_bizz_desktop::shell::Shell;
 use easy_bizz_desktop::theme::Appearance;
@@ -165,10 +165,49 @@ const VIEWS: &[View] = &[
         ],
     ),
     view(
+        "rechnungen-ungesichert",
+        Data::Filled,
+        Screen::Invoices,
+        &[|_, s, cx| {
+            let text = "Die letzte Sicherung ist vom 03.12.2026. Neuere Rechnungen fehlen darin.";
+            s.put("rechnungen", "/unsaved", text.into(), cx)
+        }],
+    ),
+    view(
+        "rechnungen-offen",
+        Data::Filled,
+        Screen::Invoices,
+        &[
+            |_, s, cx| s.put("rechnungen", "/shown", "offen".into(), cx),
+            |_, s, cx| s.open(Screen::Invoices, cx),
+        ],
+    ),
+    view(
+        "rechnung-bezahlen",
+        Data::Filled,
+        Screen::Invoices,
+        &[
+            |d, s, cx| look_at(d, s, "RE-2026-0004", cx),
+            |_, s, cx| press(s, "bezahlt", json!({}), cx),
+        ],
+    ),
+    view(
         "rechnung-gestellt",
         Data::Filled,
         Screen::Invoices,
         &[|d, s, cx| look_at(d, s, "RE-2026-0004", cx)],
+    ),
+    view(
+        "rechnung-senden",
+        Data::Filled,
+        Screen::Invoices,
+        &[
+            |d, s, cx| {
+                d.add_smtp();
+                look_at(d, s, "RE-2026-0004", cx)
+            },
+            |_, s, cx| press(s, "senden", json!({}), cx),
+        ],
     ),
     view(
         "storno",
@@ -186,6 +225,15 @@ const VIEWS: &[View] = &[
         Screen::Invoices,
         &[|d, s, cx| {
             let id = d.app.drafts().expect("the drafts")[0].id;
+            press(s, "zeigen", json!({"id": format!("entwurf:{id}")}), cx)
+        }],
+    ),
+    view(
+        "neue-rechnung-alles",
+        Data::Filled,
+        Screen::Invoices,
+        &[|d, s, cx| {
+            let id = d.draft_with_everything();
             press(s, "zeigen", json!({"id": format!("entwurf:{id}")}), cx)
         }],
     ),
@@ -292,10 +340,40 @@ const VIEWS: &[View] = &[
     ),
     view("einstellungen", Data::Filled, Screen::Settings, &[]),
     view(
+        "einstellungen-logo",
+        Data::Filled,
+        Screen::Settings,
+        &[|d, s, cx| {
+            let mut request = Request::new(Screen::Settings, "logo-waehlen");
+            request.paths = vec![d.logo()];
+            s.submit(request, cx)
+        }],
+    ),
+    view(
         "einstellungen-steuerberatung",
         Data::Filled,
         Screen::Settings,
         &[|_, s, cx| s.put("einstellungen", "/tab", "steuerberatung".into(), cx)],
+    ),
+    view(
+        "einstellungen-kontenrahmen-fest",
+        Data::Filled,
+        Screen::Settings,
+        &[|d, s, cx| {
+            d.hand_over();
+            s.put("einstellungen", "/tab", "steuerberatung".into(), cx);
+            press(s, OPEN, json!({}), cx)
+        }],
+    ),
+    view(
+        "buchhaltung-skr04",
+        Data::Filled,
+        Screen::Bookkeeping,
+        &[|d, s, cx| {
+            d.use_skr04();
+            s.put("buchhaltung", "/month", "2026-11".into(), cx);
+            press(s, "monat", json!({}), cx)
+        }],
     ),
     view(
         "einstellungen-sicherung",
@@ -319,12 +397,22 @@ const VIEWS: &[View] = &[
         ],
     ),
     view(
+        "versand-zugang",
+        Data::Empty,
+        Screen::Settings,
+        &[|_, s, cx| {
+            s.put("einstellungen", "/tab", "erweiterungen".into(), cx);
+            s.put("einstellungen", "/smtp_editing", true.into(), cx)
+        }],
+    ),
+    view(
         "erweiterung-bereit",
         Data::Empty,
         Screen::Settings,
         &[
             |d, s, cx| {
                 d.add_mailbox(demo::PASSWORD);
+                d.add_smtp();
                 s.open(Screen::Settings, cx)
             },
             |_, s, cx| s.put("einstellungen", "/tab", "erweiterungen".into(), cx),

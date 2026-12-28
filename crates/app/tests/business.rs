@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use easy_bizz_app::{
-    Booking, BookingLine, Customer, Details, Direction, Draft, DraftLine, Error, Filter,
+    Booking, BookingLine, ChartId, Customer, Details, Direction, Draft, DraftLine, Error, Filter,
     FixedKeyStore, InvoiceId, InvoiceKind, IssueFormat, KeyStore, MasterKey, Period, PostingState,
     Result, Status, TaxFree, Verdict, Workspace, ZugferdPort,
 };
@@ -27,7 +27,11 @@ impl ZugferdPort for Envelope {
         Ok(Some(rest.to_vec()).filter(|r| !r.is_empty()))
     }
 
-    fn create(&self, i: &einvoice::Invoice) -> std::result::Result<Vec<u8>, String> {
+    fn create(
+        &self,
+        i: &einvoice::Invoice,
+        _: Option<&[u8]>,
+    ) -> std::result::Result<Vec<u8>, String> {
         let xml = einvoice::write(i, einvoice::Format::Cii);
         Ok([b"%PDF-1.7\n", xml.as_bytes()].concat())
     }
@@ -262,6 +266,52 @@ fn an_issued_invoice_is_corrected_only_by_a_cancellation() {
     assert_eq!(sum, Decimal::ZERO);
     let received = receive(&mut ws, "L-1");
     assert!(matches!(ws.cancel(received), Err(Error::Refused(_))));
+}
+
+#[test]
+fn period_order_number_and_descriptions_reach_every_format_and_the_cancellation() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut ws = create(dir.path());
+    let day = |d: &str| Some(d.parse().unwrap());
+    let mut d = draft();
+    d.delivery_date = None;
+    let fields = |ws: &Workspace, d: &Draft| -> Vec<String> {
+        let problems = ws.preview(d).problems;
+        problems.into_iter().map(|p| p.field).collect()
+    };
+    assert_eq!(fields(&ws, &d), ["delivery_date"]);
+    d.period_start = day("2026-02-28");
+    assert_eq!(fields(&ws, &d), ["period_end"]);
+    d.period_end = day("2026-02-01");
+    assert_eq!(fields(&ws, &d), ["period_end"]);
+    d.period_start = None;
+    assert_eq!(fields(&ws, &d), ["period_start"]);
+    d.period_start = day("2026-02-01");
+    d.period_end = day("2026-02-28");
+    d.order_reference = " B-4711 ".into();
+    d.lines[0].description = "Rosen, langstielig\nmit Schleife ".into();
+
+    for format in [
+        IssueFormat::Zugferd,
+        IssueFormat::XrechnungCii,
+        IssueFormat::XrechnungUbl,
+    ] {
+        let id = issue(&mut ws, d.clone(), format);
+        let storno = ws.cancel(id).unwrap();
+        for id in [id, storno] {
+            let i = ws.invoice(id).unwrap();
+            assert_eq!(i.check.verdict, Verdict::Ok, "{format:?}: {:?}", i.check);
+            let findings = &i.check.rule_findings;
+            assert!(findings.is_empty(), "{format:?}: {findings:?}");
+            let c = i.content.unwrap();
+            assert_eq!(c.period, Some((day("2026-02-01"), day("2026-02-28"))));
+            assert_eq!(c.delivery_date, None);
+            assert_eq!(c.order_reference.as_deref(), Some("B-4711"));
+            let descriptions: Vec<_> = c.lines.iter().map(|l| &l.description).collect();
+            let first = Some("Rosen, langstielig\nmit Schleife".to_owned());
+            assert_eq!(descriptions, [&first, &None]);
+        }
+    }
 }
 
 #[test]
@@ -543,8 +593,12 @@ fn a_backup_opens_on_another_computer_with_the_recovery_key() {
     receive(&mut ws, "L-1");
     ws.save_draft(draft()).unwrap();
     assert!(ws.backup(&home.join("x.zip")).is_err());
+    assert_eq!(ws.last_backup(), None, "a failed one is none");
+    assert!(ws.unsaved_since().is_some());
     ws.backup(&file).unwrap();
     ws.backup(&file).unwrap();
+    assert!(ws.last_backup().is_some());
+    assert_eq!(ws.unsaved_since(), None);
     let rows = ws.invoices(&Filter::default());
     let postings = ws.postings(None);
     let recovery = ws.recovery_key();
@@ -582,6 +636,7 @@ fn a_backup_opens_on_another_computer_with_the_recovery_key() {
     assert_eq!(ws.invoices(&Filter::default()), rows);
     assert_eq!(ws.postings(None), postings);
     assert_eq!(ws.drafts().len(), 1);
+    assert_eq!(ws.unsaved_since(), None);
     ws.verify().unwrap();
     drop(ws);
     // This computer knows the key now.
@@ -641,4 +696,273 @@ fn the_same_invoice_in_another_file_is_not_booked_on_its_own() {
     // It stays the owner's decision.
     ws.confirm(copy, &booking).unwrap();
     assert_eq!(ws.invoice(copy).unwrap().row.duplicate_of, None);
+}
+
+/// Imports the fixture as a supplier's invoice, with other words in it.
+fn receive_with(ws: &mut Workspace, number: &str, changes: &[(&str, &str)]) -> InvoiceId {
+    let mut xml = fixture(CII)
+        .replace("[Buyer name]", "Blumen Beispiel")
+        .replace("DE 123456789", "DE 111111125")
+        .replace("123456XX", number);
+    for (from, to) in changes {
+        assert!(xml.contains(from), "{from}");
+        xml = xml.replace(from, to);
+    }
+    let id = ws.import_bytes(number, xml.into_bytes()).unwrap().id();
+    id.unwrap()
+}
+
+fn unpaid(ws: &Workspace) -> Vec<InvoiceId> {
+    let filter = Filter {
+        open: true,
+        ..Filter::default()
+    };
+    ws.invoices(&filter).iter().map(|r| r.id).collect()
+}
+
+#[test]
+fn an_invoice_is_marked_as_paid_and_open_again() {
+    let root = tempfile::tempdir().unwrap();
+    let (home, file) = (root.path().join("home"), root.path().join("sicherung.zip"));
+    let mut ws = create(&home);
+    let issued = issue(&mut ws, draft(), IssueFormat::Zugferd);
+    let received = receive(&mut ws, "L-1");
+    let row = |ws: &Workspace, id| ws.invoice(id).unwrap().row;
+    let day = |s: &str| s.parse::<chrono::NaiveDate>().unwrap();
+
+    // Due on the 24th: overdue from the day after.
+    let r = row(&ws, issued);
+    assert_eq!((r.open, r.paid), (true, None));
+    assert_eq!(r.amount_due, Some(dec("63.93")));
+    assert_eq!(r.due_date, Some(day("2026-03-24")));
+    assert!(!r.overdue(day("2026-03-24")) && r.overdue(day("2026-03-25")));
+    assert_eq!(unpaid(&ws).len(), 2);
+
+    let tomorrow = chrono::Local::now().date_naive() + chrono::Days::new(1);
+    // Midnight may pass between the two clocks.
+    let later = tomorrow + chrono::Days::new(1);
+    let Err(Error::Invalid(problems)) = ws.set_paid(issued, Some(later)) else {
+        panic!("a day in the future");
+    };
+    assert_eq!(problems[0].field, "paid");
+    assert_eq!(unpaid(&ws).len(), 2);
+
+    ws.set_paid(issued, Some(day("2026-03-20"))).unwrap();
+    ws.set_paid(received, Some(day("2026-03-21"))).unwrap();
+    // Another day, for a slip.
+    ws.set_paid(issued, Some(day("2026-03-22"))).unwrap();
+    let r = row(&ws, issued);
+    assert_eq!((r.open, r.paid), (false, Some(day("2026-03-22"))));
+    assert!(!r.overdue(day("2027-01-01")));
+    assert!(unpaid(&ws).is_empty());
+    ws.backup(&file).unwrap();
+    drop(ws);
+
+    let mut ws = reopen(&home);
+    assert_eq!(row(&ws, issued), r);
+    ws.set_paid(issued, None).unwrap();
+    assert_eq!(unpaid(&ws), [issued]);
+    drop(ws);
+    assert_eq!(unpaid(&reopen(&home)), [issued]);
+
+    let restored = Workspace::restore(
+        &file,
+        &root.path().join("neu"),
+        &keys(),
+        None,
+        Arc::new(Envelope),
+    );
+    let restored = restored.unwrap();
+    assert_eq!(row(&restored, issued), r);
+    assert!(unpaid(&restored).is_empty());
+}
+
+#[test]
+fn only_what_is_still_to_pay_is_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut ws = create(dir.path());
+    let due = "<ram:DuePayableAmount>336.9<";
+    let prepaid = |paid: &str, left: &str| {
+        format!(
+            "<ram:TotalPrepaidAmount>{paid}</ram:TotalPrepaidAmount><ram:DuePayableAmount>{left}<"
+        )
+    };
+
+    let cancelled = issue(&mut ws, draft(), IssueFormat::Zugferd);
+    ws.set_paid(cancelled, Some("2026-03-20".parse().unwrap()))
+        .unwrap();
+    ws.set_paid(cancelled, None).unwrap();
+    let storno = ws.cancel(cancelled).unwrap();
+    let credit = receive_with(
+        &mut ws,
+        "G-1",
+        &[("<ram:TypeCode>380<", "<ram:TypeCode>381<")],
+    );
+    let aside = receive(&mut ws, "L-1");
+    ws.set_aside(aside).unwrap();
+    let settled = receive_with(&mut ws, "L-2", &[(due, prepaid("336.9", "0").as_str())]);
+    let first = receive(&mut ws, "L-3");
+    let copy = [b"%PDF-1.7\n", &ws.original(first).unwrap()[..]].concat();
+    let copy = ws.import_bytes("L-3.pdf", copy).unwrap().id().unwrap();
+    let partly = receive_with(&mut ws, "L-4", &[(due, prepaid("300", "36.9").as_str())]);
+    let scan = ws.import_bytes("scan.pdf", b"%PDF-1.4".to_vec()).unwrap();
+    let scan = scan.id().unwrap();
+
+    let row = |ws: &Workspace, id| ws.invoice(id).unwrap().row;
+    assert_eq!(row(&ws, credit).kind, InvoiceKind::CreditNote);
+    assert_eq!(row(&ws, copy).duplicate_of, Some(first));
+    assert_eq!(row(&ws, settled).amount_due, Some(Decimal::ZERO));
+    let late = "2099-01-01".parse().unwrap();
+    for id in [cancelled, storno, credit, aside, settled, copy, scan] {
+        let r = row(&ws, id);
+        assert!(!r.open && !r.overdue(late), "{r:?}");
+        let marked = ws.set_paid(id, Some("2026-03-20".parse().unwrap()));
+        assert!(matches!(marked, Err(Error::Refused(_))), "{r:?}");
+    }
+    let mut open = unpaid(&ws);
+    open.sort_unstable();
+    let mut expected = [first, partly];
+    expected.sort_unstable();
+    assert_eq!(open, expected);
+    assert_eq!(row(&ws, partly).amount_due, Some(dec("36.9")));
+    assert_eq!(row(&ws, partly).gross, Some(dec("336.9")));
+
+    // Typed in, without a due date: open, but never overdue.
+    let details = Details {
+        number: "77".into(),
+        date: "2026-03-02".parse().unwrap(),
+        due_date: None,
+        partner: "Großmarkt".into(),
+        net: dec("100"),
+        vat: dec("19"),
+    };
+    ws.set_details(scan, details).unwrap();
+    let r = row(&ws, scan);
+    assert!(r.open && !r.overdue(late));
+    assert_eq!(r.amount_due, Some(dec("119")));
+}
+
+/// The files of an export, without the moment they were written.
+fn exported(files: &[PathBuf]) -> Vec<Vec<u8>> {
+    let mut out = Vec::new();
+    for file in files {
+        let bytes = std::fs::read(file).unwrap();
+        if file.extension().unwrap() != "zip" {
+            // The moment is the sixth field of the first line.
+            let end = bytes.iter().position(|b| *b == b'\n').unwrap();
+            let head = bytes[..end].split(|b| *b == b';').enumerate();
+            let head: Vec<&[u8]> = head.filter(|(i, _)| *i != 5).map(|(_, f)| f).collect();
+            out.push([&head.join(&b';')[..], &bytes[end..]].concat());
+            continue;
+        }
+        for entry in datev::zip::read(&bytes, 1 << 20).unwrap() {
+            out.push(entry.name.into_bytes());
+            out.push(match std::str::from_utf8(&entry.data) {
+                Ok(text) if text.contains("<archive ") => {
+                    let (before, rest) = text.split_once("<date>").unwrap();
+                    let (_, after) = rest.split_once("</date>").unwrap();
+                    [before, after].concat().into_bytes()
+                }
+                _ => entry.data,
+            });
+        }
+    }
+    out
+}
+
+#[test]
+fn being_paid_changes_nothing_for_datev() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = tempfile::tempdir().unwrap();
+    let mut ws = create(dir.path());
+    let id = issue(&mut ws, draft(), IssueFormat::Zugferd);
+    let march = Period::new(2026, 3);
+    let export = |ws: &mut Workspace, folder: &str| {
+        let record = ws.datev_export(march, &out.path().join(folder)).unwrap();
+        exported(&record.files)
+    };
+    // The first one locks the month.
+    export(&mut ws, "a");
+    let before = (export(&mut ws, "b"), ws.postings(None));
+    assert!(before.0.len() > 4);
+    ws.set_paid(id, Some("2026-03-20".parse().unwrap()))
+        .unwrap();
+    assert_eq!((export(&mut ws, "c"), ws.postings(None)), before);
+}
+
+#[test]
+fn the_chart_changes_until_the_first_export() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = tempfile::tempdir().unwrap();
+    let mut ws = create(dir.path());
+    let chart = |ws: &mut Workspace, chart| {
+        let mut settings = ws.settings().clone();
+        settings.datev.chart = chart;
+        ws.set_settings(settings)
+    };
+    let used = |ws: &Workspace| -> Vec<u32> {
+        let mut all: Vec<_> = ws.postings(None).iter().map(|p| p.contra_account).collect();
+        all.sort_unstable();
+        all.dedup();
+        all
+    };
+    let issued = issue(&mut ws, draft(), IssueFormat::Zugferd);
+    let paper = receive(&mut ws, "L-1");
+    let mut booking = Booking {
+        lines: ws.proposal(paper).unwrap().lines,
+        remember: true,
+        ..Booking::default()
+    };
+    for l in &mut booking.lines {
+        l.account = 4930;
+    }
+    ws.confirm(paper, &booking).unwrap();
+    let before = ws.postings(None);
+    assert_eq!(used(&ws), [4930, 8300, 8400]);
+
+    chart(&mut ws, ChartId::Skr04).unwrap();
+    assert_eq!(used(&ws), [4300, 4400, 6815]);
+    drop(ws);
+    let mut ws = reopen(dir.path());
+    assert_eq!(ws.settings().datev.chart, ChartId::Skr04);
+    assert_eq!(used(&ws), [4300, 4400, 6815]);
+    let numbers =
+        |ws: &Workspace, d| -> Vec<u32> { ws.accounts(d).iter().map(|a| a.number).collect() };
+    let expenses = numbers(&ws, Direction::Incoming);
+    assert!(expenses.contains(&5400) && expenses.contains(&6815));
+    assert!(numbers(&ws, Direction::Outgoing).contains(&4400));
+    // The remembered supplier is booked on the matching account.
+    let more = receive(&mut ws, "L-2");
+    let lines = ws.proposal(more).unwrap().lines;
+    assert!(lines.iter().all(|l| l.account == 6815), "{lines:?}");
+
+    chart(&mut ws, ChartId::Skr03).unwrap();
+    assert_eq!(&ws.postings(None)[..1], &before[..1]);
+    assert_eq!(used(&ws), [4930, 8300, 8400]);
+    chart(&mut ws, ChartId::Skr04).unwrap();
+
+    assert!(!ws.chart_fixed());
+    let month = Period::of(ws.invoice(issued).unwrap().row.date.unwrap());
+    let record = ws.datev_export(month, out.path()).unwrap();
+    let batch = record
+        .files
+        .iter()
+        .map(|f| std::fs::read(f).unwrap())
+        .find(|b| datev::validate_extf(b).is_ok() && String::from_utf8_lossy(b).contains("4400"))
+        .expect("a batch with SKR04 accounts");
+    let head = batch.split(|b| *b == b'\n').next().unwrap();
+    let field = head.split(|b| *b == b';').nth(26).unwrap();
+    assert_eq!(field, b"\"04\"", "{}", String::from_utf8_lossy(head));
+
+    assert!(ws.chart_fixed());
+    let kept = ws.postings(None);
+    let refused = chart(&mut ws, ChartId::Skr03);
+    let Err(Error::Invalid(problems)) = refused else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(problems[0].field, "datev.chart");
+    assert_eq!(ws.settings().datev.chart, ChartId::Skr04);
+    assert_eq!(ws.postings(None), kept);
+    // The other settings can still change.
+    chart(&mut ws, ChartId::Skr04).unwrap();
 }

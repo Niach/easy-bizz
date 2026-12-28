@@ -208,14 +208,14 @@ impl Workspace {
     pub fn accounts(&self, direction: Direction) -> Vec<AccountInfo> {
         let books = self.accounting.books();
         let range = match direction {
-            Direction::Incoming => 3000..5000,
-            Direction::Outgoing => 8000..9000,
+            Direction::Incoming => books.chart.expenses,
+            Direction::Outgoing => books.chart.income,
         };
         books
             .chart
             .accounts
             .iter()
-            .filter(|a| range.contains(&a.number))
+            .filter(|a| range.contains(a.number))
             .map(|a| AccountInfo {
                 number: a.number,
                 name: a.name.clone(),
@@ -398,6 +398,7 @@ impl Workspace {
             ("net_total", money(details.net)),
             ("vat_total", money(details.vat)),
             ("gross_total", money(details.net + details.vat)),
+            ("amount_due", money(details.net + details.vat)),
         ]
         .into_iter()
         .map(|(k, v)| (k.to_string(), v))

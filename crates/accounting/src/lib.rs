@@ -3,8 +3,8 @@
 //! It references vault documents only by their stable GUID
 //! ([`Posting::source_document`], later the DATEV Beleglink), never files.
 //!
-//! - [`chart`]: the DATEV standard charts (SKR03 now, an SKR04 slot) with
-//!   their BU tax keys, as data (`charts/skr03.json`, with its sources and
+//! - [`chart`]: the DATEV standard charts (SKR03 and SKR04) with
+//!   their BU tax keys, as data (`charts/`, with their sources and
 //!   what could not be verified).
 //! - [`posting`]: [`Posting`], the [`Buchungsstapel`] per [`Period`], and
 //!   the [`Ledger`] with its period lock (Festschreibung): no posting is

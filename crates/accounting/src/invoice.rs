@@ -20,7 +20,7 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::chart::{Chart, TaxDirection};
+use crate::chart::{Chart, Roles, TaxDirection};
 use crate::parties::{Party, PartyRole, PersonalAccounts};
 use crate::posting::{DOCUMENT_FIELD_1_MAX, Posting, PostingId, Side, TEXT_MAX};
 use crate::rules::{Outcome, PostingRules, Proposal, Review, ReviewReason, SupplierAccount};
@@ -54,17 +54,22 @@ const EU: [&str; 26] = [
 
 /// The automatic account for a VAT category without VAT on the invoice: a
 /// draft for the review, as the case (goods, services, 7 %) is not certain.
-fn special_account(category: &str, direction: Direction, invoice: &Invoice) -> Option<u32> {
+fn special_account(
+    roles: &Roles,
+    category: &str,
+    direction: Direction,
+    invoice: &Invoice,
+) -> Option<u32> {
     let seller = invoice.seller.address.as_ref();
     let country = seller.map_or("DE", |a| a.country_code.as_str());
     Some(match (category, direction) {
-        ("K", Direction::Outgoing) => 8125,
-        ("G", Direction::Outgoing) => 8120,
-        ("AE", Direction::Outgoing) => 8337,
-        ("K", Direction::Incoming) => 3425,
-        ("AE", Direction::Incoming) if country == "DE" => 3120,
-        ("AE", Direction::Incoming) if EU.contains(&country) => 3123,
-        ("AE", Direction::Incoming) => 3125,
+        ("K", Direction::Outgoing) => roles.intra_eu_supply,
+        ("G", Direction::Outgoing) => roles.export,
+        ("AE", Direction::Outgoing) => roles.reverse_charge_supply,
+        ("K", Direction::Incoming) => roles.intra_eu_purchase,
+        ("AE", Direction::Incoming) if country == "DE" => roles.reverse_charge_domestic,
+        ("AE", Direction::Incoming) if EU.contains(&country) => roles.reverse_charge_eu,
+        ("AE", Direction::Incoming) => roles.reverse_charge_abroad,
         _ => return None,
     })
 }
@@ -220,7 +225,7 @@ pub fn propose(
             reasons.push(ReviewReason::Precision { amount: gross });
         }
         let special = match line.categories.as_slice() {
-            [c] => special_account(c, direction, invoice),
+            [c] => special_account(&chart.roles, c, direction, invoice),
             _ => None,
         };
         let contra = match (direction, supplier_rule) {

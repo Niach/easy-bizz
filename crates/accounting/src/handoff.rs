@@ -30,7 +30,7 @@ use crate::cash::{self, CashClosing};
 use crate::chart::Chart;
 use crate::invoice::{self, Direction};
 use crate::parties::PersonalAccounts;
-use crate::posting::{Ledger, Posting, PostingError, PostingId};
+use crate::posting::{AccountNumber, Ledger, Posting, PostingError, PostingId};
 use crate::rules::{Outcome, PostingRules, Review, ReviewReason};
 
 /// A closing as receipts name it: register and Z_NR.
@@ -126,6 +126,34 @@ impl Books {
             closings: s.closings.into_iter().collect(),
             waiting: s.waiting.into_iter().collect(),
         }
+    }
+
+    /// Moves the books to `chart`: postings, drafts in review and the owner's
+    /// rules get the accounts with the same meaning; personal accounts stay.
+    /// All or nothing, and refused once a period is locked: what the tax
+    /// adviser has must match what is here.
+    pub fn change_chart(&mut self, chart: &'static Chart) -> Result<(), PostingError> {
+        if chart.chart == self.chart.chart {
+            return Ok(());
+        }
+        let personal = *self.chart.debitor_range().start();
+        let old = self.chart;
+        let to = |n: AccountNumber| {
+            if n >= personal {
+                Some(n)
+            } else {
+                old.counterpart(n, chart)
+            }
+        };
+        let mut books = self.clone();
+        books.chart = chart;
+        books.ledger.renumber(to)?;
+        for p in books.reviews.values_mut().flat_map(|r| &mut r.draft) {
+            p.renumber(to)?;
+        }
+        books.rules.renumber(to)?;
+        *self = books;
+        Ok(())
     }
 
     /// The postings booked for `document`; for a receipt, its closing's.

@@ -1,8 +1,13 @@
 //! Rechnungen: drafts, issued and received invoices, and taking files in.
 
+use std::collections::BTreeMap;
+
+use chrono::{DateTime, Local, NaiveDate, Utc};
+use rust_decimal::Decimal;
 use serde_json::{Value, json};
 
-use super::{Screen, day, money};
+use super::settings::{backup_name, make_backup};
+use super::{Screen, date as shown_date, day, money};
 use crate::backend::{
     Backend, Direction, Draft, Filter, Imported, ImportedFile, InvoiceKind, InvoiceRow, Result,
     Status,
@@ -17,12 +22,44 @@ pub const ROUTES: &[Route] = &[
     Route::new(CHANGE, list),
     Route::asking(IMPORT, Ask::Files, import),
     Route::new("zeigen", show),
+    Route::asking("sichern", Ask::Save, back_up),
 ];
 
 fn open(backend: &dyn Backend, request: &Request) -> Result<Update> {
     let some = !backend.invoices(&Filter::default())?.is_empty() || !backend.drafts()?.is_empty();
     let state = if some { "liste" } else { "leer" };
-    Ok(list(backend, request)?.set("/state", state))
+    let today = Local::now().date_naive();
+    let unsaved = backup_due(backend.last_backup()?, backend.unsaved_since()?, today);
+    Ok(list(backend, request)?
+        .set("/state", state)
+        .set("/unsaved", unsaved)
+        .set("/backup_name", backup_name(today)))
+}
+
+/// So many days an invoice may be in no backup before it is worth a word.
+const UNSAVED_DAYS: i64 = 14;
+
+/// What to say about the backup; empty while there is nothing to say.
+fn backup_due(
+    last: Option<DateTime<Utc>>,
+    unsaved_since: Option<DateTime<Utc>>,
+    today: NaiveDate,
+) -> String {
+    let day = |at: DateTime<Utc>| at.with_timezone(&Local).date_naive();
+    if unsaved_since.is_none_or(|at| (today - day(at)).num_days() < UNSAVED_DAYS) {
+        return String::new();
+    }
+    match last {
+        Some(at) => format!(
+            "Die letzte Sicherung ist vom {}. Neuere Rechnungen fehlen darin.",
+            shown_date(day(at))
+        ),
+        None => "Ihre Rechnungen sind noch nicht gesichert.".into(),
+    }
+}
+
+fn back_up(backend: &dyn Backend, request: &Request) -> Result<Update> {
+    Ok(make_backup(backend, request)?.set("/unsaved", ""))
 }
 
 /// The rows as the filter and the search field say.
@@ -35,8 +72,9 @@ fn list(backend: &dyn Backend, request: &Request) -> Result<Update> {
         _ => None,
     };
     let waiting = shown == "klaeren";
+    let unpaid = shown == "offen";
     let mut rows: Vec<Value> = Vec::new();
-    if direction != Some(Direction::Incoming) && !waiting {
+    if direction != Some(Direction::Incoming) && !waiting && !unpaid {
         let wanted = text.to_lowercase();
         let drafts = backend.drafts()?;
         let found = drafts
@@ -49,23 +87,57 @@ fn list(backend: &dyn Backend, request: &Request) -> Result<Update> {
     let filter = Filter {
         direction,
         status: waiting.then_some(Status::Review),
+        open: unpaid,
         text: Some(text.into()).filter(|t: &String| !t.is_empty()),
         ..Filter::default()
     };
-    rows.extend(backend.invoices(&filter)?.iter().map(row));
+    let today = Local::now().date_naive();
+    let found = backend.invoices(&filter)?;
+    rows.extend(found.iter().map(|r| {
+        // What is still to pay, so that the rows add up to the sums.
+        let amount = if unpaid { r.amount_due } else { r.gross };
+        row(r, amount, today)
+    }));
+    let owed = if unpaid { owed(&found) } else { String::new() };
     // Put aside is out of the way, but a search still finds it.
-    if filter.text.is_some() && !waiting {
+    if filter.text.is_some() && !waiting && !unpaid {
         let aside = Filter {
             status: Some(Status::SetAside),
             ..filter
         };
-        rows.extend(backend.invoices(&aside)?.iter().map(row));
+        let aside = backend.invoices(&aside)?;
+        rows.extend(aside.iter().map(|r| row(r, r.gross, today)));
     }
-    let open = backend.invoices(&Filter {
+    let review = backend.invoices(&Filter {
         status: Some(Status::Review),
         ..Filter::default()
     })?;
-    Ok(Update::new().set("/rows", rows).set("/waiting", open.len()))
+    Ok(Update::new()
+        .set("/rows", rows)
+        .set("/owed", owed)
+        .set("/waiting", review.len()))
+}
+
+/// `Noch zu bekommen: 791,84 €  ·  Noch zu zahlen: 236,10 €`
+fn owed(open: &[InvoiceRow]) -> String {
+    let sum = |label: &str, direction| {
+        let mut sums: BTreeMap<&str, Decimal> = BTreeMap::new();
+        for r in open.iter().filter(|r| r.direction == direction) {
+            let currency = r.currency.as_deref().unwrap_or("EUR");
+            *sums.entry(currency).or_default() += r.amount_due.unwrap_or_default();
+        }
+        let sums: Vec<String> = sums.iter().map(|(c, sum)| money(*sum, c)).collect();
+        (!sums.is_empty()).then(|| format!("{label}: {}", sums.join(" und ")))
+    };
+    let sides = [
+        sum("Noch zu bekommen", Direction::Outgoing),
+        sum("Noch zu zahlen", Direction::Incoming),
+    ];
+    sides
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("  ·  ")
 }
 
 fn draft_row(backend: &dyn Backend, draft: &Draft) -> Result<Value> {
@@ -86,9 +158,9 @@ fn draft_row(backend: &dyn Backend, draft: &Draft) -> Result<Value> {
 
 const DRAFT: &str = "entwurf:";
 
-fn row(invoice: &InvoiceRow) -> Value {
+fn row(invoice: &InvoiceRow, amount: Option<Decimal>, today: NaiveDate) -> Value {
     // Only what is out of the ordinary is worth a word, and only what is
-    // still open is worth a colour (`outline`, orange in theme.json).
+    // still to be done is worth a colour (`outline`, orange in theme.json).
     let (state, variant) = if invoice.cancelled_by.is_some() {
         ("Storniert", "ghost")
     } else if invoice.cancels.is_some() {
@@ -99,6 +171,9 @@ fn row(invoice: &InvoiceRow) -> Value {
         // Booked all the same: settled.
         let open = invoice.status == Status::Review;
         ("Doppelt", if open { "outline" } else { "ghost" })
+    } else if invoice.overdue(today) {
+        // Before "Zu klären", which has a list of its own.
+        ("Überfällig", "outline")
     } else if invoice.status == Status::Review {
         ("Zu klären", "outline")
     } else if !invoice.e_invoice {
@@ -119,7 +194,7 @@ fn row(invoice: &InvoiceRow) -> Value {
         "number": invoice.number,
         "date": day(invoice.date.or(Some(invoice.received_at.date_naive()))),
         "due": day(invoice.due_date),
-        "total": invoice.gross.map(|g| match invoice.kind {
+        "total": amount.map(|g| match invoice.kind {
             InvoiceKind::Invoice => money(g, currency),
             InvoiceKind::CreditNote => money(-g, currency),
         }),
@@ -235,5 +310,65 @@ mod tests {
         );
         let many: Vec<_> = (0..6).map(|_| bad()).collect();
         assert!(summary(&many).2.ends_with("und 2 weitere"));
+    }
+
+    #[test]
+    fn the_backup_is_worth_a_word_after_two_weeks() {
+        let at = |day: &str| format!("{day}T12:00:00Z").parse::<DateTime<Utc>>().ok();
+        let today = "2027-01-20".parse().unwrap();
+        let says = |last, since| backup_due(last, since, today);
+        assert_eq!(says(None, None), "");
+        assert_eq!(says(at("2026-01-01"), None), "");
+        assert_eq!(says(None, at("2027-01-07")), "");
+        assert_eq!(
+            says(None, at("2027-01-06")),
+            "Ihre Rechnungen sind noch nicht gesichert."
+        );
+        assert_eq!(
+            says(at("2026-12-03"), at("2026-12-04")),
+            "Die letzte Sicherung ist vom 03.12.2026. Neuere Rechnungen fehlen darin."
+        );
+    }
+
+    #[test]
+    fn what_is_owed_is_summed_by_side_and_currency() {
+        let row = |direction, currency: &str, amount: i64| InvoiceRow {
+            id: InvoiceId::new(),
+            direction,
+            kind: InvoiceKind::Invoice,
+            number: None,
+            date: None,
+            due_date: None,
+            partner: None,
+            net: None,
+            vat: None,
+            gross: None,
+            amount_due: Some(Decimal::new(amount, 2)),
+            currency: Some(currency.into()),
+            e_invoice: true,
+            format: None,
+            status: Status::Booked,
+            cancelled_by: None,
+            cancels: None,
+            duplicate_of: None,
+            paid: None,
+            open: true,
+            file_name: None,
+            received_at: Default::default(),
+        };
+        let (from_us, to_us) = (Direction::Outgoing, Direction::Incoming);
+        assert_eq!(owed(&[]), "");
+        assert_eq!(
+            owed(&[row(to_us, "EUR", 1050), row(to_us, "EUR", 50)]),
+            "Noch zu zahlen: 11,00\u{a0}€"
+        );
+        assert_eq!(
+            owed(&[
+                row(to_us, "EUR", 500),
+                row(from_us, "USD", 700),
+                row(from_us, "EUR", 100),
+            ]),
+            "Noch zu bekommen: 1,00\u{a0}€ und 7,00\u{a0}$  ·  Noch zu zahlen: 5,00\u{a0}€"
+        );
     }
 }

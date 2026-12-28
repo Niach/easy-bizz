@@ -13,6 +13,8 @@ use uuid::Uuid;
 
 use crate::cash::PaymentType;
 use crate::parties::{PartyKey, PersonalAccount};
+#[cfg(feature = "intake")]
+use crate::posting::PostingError;
 use crate::posting::{AccountNumber, Posting};
 
 /// The owner's posting rules.
@@ -58,6 +60,27 @@ impl PostingRules {
             .iter()
             .find(|r| &r.supplier == supplier)
             .map(|r| r.account)
+    }
+
+    /// Gives every rule the account `renumber` names, for a change of the
+    /// chart.
+    #[cfg(feature = "intake")]
+    pub(crate) fn renumber(
+        &mut self,
+        renumber: impl Fn(AccountNumber) -> Option<AccountNumber>,
+    ) -> Result<(), PostingError> {
+        let suppliers = self.suppliers.iter_mut();
+        let fixed = suppliers.filter_map(|r| match &mut r.account {
+            SupplierAccount::Goods => None,
+            SupplierAccount::Account(n) => Some(n),
+        });
+        let accounts = fixed
+            .chain(self.payments.values_mut())
+            .chain(&mut self.small_business_revenue);
+        for n in accounts {
+            *n = renumber(*n).ok_or(PostingError::NoCounterpart(*n))?;
+        }
+        Ok(())
     }
 }
 

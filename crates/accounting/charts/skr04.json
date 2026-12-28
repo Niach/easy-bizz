@@ -1,0 +1,668 @@
+{
+  "chart": "SKR04",
+  "edition": "DATEV SKR 04, valid from 2026-01-01 (Art.-Nr. 11175)",
+  "sources": [
+    {
+      "title": "DATEV Kontenrahmen SKR 04, Art.-Nr. 11175, gültig ab 01.01.2026",
+      "url": "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+    },
+    {
+      "title": "DATEV-Serviceinformation 0907049, Steuerschlüssel-Tabelle 2023 SKR03/SKR04 (official DATEV document, reachable only as a DATEV-Community attachment)",
+      "url": "https://www.datev-community.de/ocurf25565/attachments/ocurf25565/Betriebliches-Rechnungswesen/46948/1/0907049%20-%20Steuerschl%C3%BCssel-Tabelle_2023_-_SKR03_-_SKR04.pdf"
+    },
+    {
+      "title": "BZSt: DSFinV-K 2.4 (Anlage 2 Stand 05.12.2024) and 3.0",
+      "url": "https://www.bzst.de/DE/Unternehmen/Aussenpruefungen/DigitaleSchnittstelleFinV/digitaleschnittstellefinv_node.html"
+    }
+  ],
+  "unverified": [
+    "Which tax account each automatic account (AM/AV) and each BU key posts to (1401/1406/3801/3806): the chart PDF does not print it. Taken from the account names.",
+    "The current Steuerschlüssel table (2026, Dok.-Nr. 0907055): the DATEV Hilfe-Center needs a login. Keys 1, 2, 3, 8, 9, 40 are verified against the 2023 edition (Dok.-Nr. 0907049).",
+    "Generalumkehr (Storno): not in the 2023 Buchungsschlüssel list. The separate GU field of the EXTF Buchungsstapel is documented on the DATEV developer portal (field 118, see crates/datev/spec/README.md).",
+    "That a BU key on an automatic account is refused with an error: the 2023 table (p. 6) limits tax keys to accounts without an automatic; the exact message was not found.",
+    "3610 Kreditkartenabrechnung for credit card takings and 3786 Ausgegebene Geschenkgutscheine for vouchers: the accounts exist; that they are the right ones for a shop is easy-bizz's reading. Ask the Steuerberater.",
+    "Which SKR03 account each account stands for (`skr03`): easy-bizz's reading of the two DATEV charts, where both print the same name; DATEV publishes no table of pairs."
+  ],
+  "notes": [
+    "Markers (SKR 04 p. 37): AV automatische Vorsteuer, AM automatische Umsatzsteuer, S Sammelkonto, F Konto mit allgemeiner Funktion, U/G/K Programmverbindung. In class 1, KU (no tax computed) covers 1000-1179, 1200-1486 and 1488-1899.",
+    "On an AM/AV account no BU key is entered: DATEV splits the tax off itself. BU keys are for accounts without an automatic, or 40 to lift the automatic.",
+    "0 %: the 2023 table extends keys 100 (Umsatzsteuer) and 400 (Vorsteuer) with a 0 % rate selection; there is no 1-2-digit 0 % key. easy-bizz books 0 % sales on 4290 (AM) and 0 % purchases on 5200 (no automatic), both without a key.",
+    "The three-digit keys (101/102/401/402/171) are equivalents of the one-digit ones; the one-digit keys remain usable.",
+    "`skr03` names the SKR03 account with the same meaning. Changing the chart moves postings along these pairs, so every account of charts/skr03.json has exactly one here."
+  ],
+  "sachkontenlaenge": 4,
+  "roles": {
+    "cash": 1600,
+    "bank": 1800,
+    "transit": 1460,
+    "card_receivable": 3610,
+    "private_withdrawal": 2100,
+    "private_deposit": 2180,
+    "revenue": {
+      "19": 4400,
+      "7": 4300,
+      "0": 4290
+    },
+    "goods": {
+      "19": 5400,
+      "7": 5300,
+      "0": 5200
+    },
+    "intra_eu_supply": 4125,
+    "export": 4120,
+    "reverse_charge_supply": 4337,
+    "small_business": 4184,
+    "intra_eu_purchase": 5425,
+    "reverse_charge_domestic": 5920,
+    "reverse_charge_eu": 5923,
+    "reverse_charge_abroad": 5925
+  },
+  "income": {
+    "first": 4000,
+    "last": 4999
+  },
+  "expenses": {
+    "first": 5000,
+    "last": 6999
+  },
+  "accounts": [
+    {
+      "number": 1200,
+      "skr03": 1400,
+      "name": "Forderungen aus Lieferungen und Leistungen",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 3",
+      "note": "S (Sammelkonto): not posted directly; Debitoren 10000-69999 feed it."
+    },
+    {
+      "number": 1370,
+      "skr03": 1590,
+      "name": "Durchlaufende Posten",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 4"
+    },
+    {
+      "number": 1401,
+      "skr03": 1571,
+      "name": "Abziehbare Vorsteuer 7 %",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 5",
+      "note": "U S"
+    },
+    {
+      "number": 1406,
+      "skr03": 1576,
+      "name": "Abziehbare Vorsteuer 19 %",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 5",
+      "note": "U S"
+    },
+    {
+      "number": 1460,
+      "skr03": 1360,
+      "name": "Geldtransit",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 5",
+      "note": "F. EC card takings until the acquirer pays out."
+    },
+    {
+      "number": 1600,
+      "skr03": 1000,
+      "name": "Kasse",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 6",
+      "note": "F"
+    },
+    {
+      "number": 1800,
+      "skr03": 1200,
+      "name": "Bank",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 6",
+      "note": "F"
+    },
+    {
+      "number": 2100,
+      "skr03": 1800,
+      "name": "Privatentnahmen allgemein",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 7",
+      "note": "F"
+    },
+    {
+      "number": 2180,
+      "skr03": 1890,
+      "name": "Privateinlagen",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 7",
+      "note": "F"
+    },
+    {
+      "number": 3280,
+      "skr03": 1719,
+      "name": "Erhaltene Anzahlungen",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 11"
+    },
+    {
+      "number": 3300,
+      "skr03": 1600,
+      "name": "Verbindlichkeiten aus Lieferungen und Leistungen",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 11",
+      "note": "S (Sammelkonto): not posted directly; Kreditoren 70000-99999 feed it."
+    },
+    {
+      "number": 3500,
+      "skr03": 1700,
+      "name": "Sonstige Verbindlichkeiten",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 12"
+    },
+    {
+      "number": 3610,
+      "skr03": 1730,
+      "name": "Kreditkartenabrechnung",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 12",
+      "note": "Used for credit card takings until the acquirer pays out. The account exists; using it for this is easy-bizz's reading, not a DATEV statement."
+    },
+    {
+      "number": 3786,
+      "skr03": 1796,
+      "name": "Ausgegebene Geschenkgutscheine",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 13",
+      "note": "Liability for sold multi-purpose vouchers (Mehrzweckgutscheine). Voucher business cases go to review; using this account is easy-bizz's reading."
+    },
+    {
+      "number": 3801,
+      "skr03": 1771,
+      "name": "Umsatzsteuer 7 %",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 13",
+      "note": "S"
+    },
+    {
+      "number": 3806,
+      "skr03": 1776,
+      "name": "Umsatzsteuer 19 %",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 13",
+      "note": "S"
+    },
+    {
+      "number": 4100,
+      "skr03": 8100,
+      "name": "Steuerfreie Umsätze § 4 Nr. 8 ff. UStG",
+      "automatic": {
+        "function": "AM",
+        "rate": "0",
+        "tax_account": null
+      },
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 14",
+      "note": "U AM (4100-04), tax-free."
+    },
+    {
+      "number": 4120,
+      "skr03": 8120,
+      "name": "Steuerfreie Umsätze nach § 4 Nr. 1a UStG",
+      "automatic": {
+        "function": "AM",
+        "rate": "0",
+        "tax_account": null
+      },
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 14",
+      "note": "U AM, tax-free (export)."
+    },
+    {
+      "number": 4125,
+      "skr03": 8125,
+      "name": "Steuerfreie innergemeinschaftliche Lieferungen nach § 4 Nr. 1b UStG",
+      "automatic": {
+        "function": "AM",
+        "rate": "0",
+        "tax_account": null
+      },
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 14",
+      "note": "U AM, tax-free (intra-EU)."
+    },
+    {
+      "number": 4184,
+      "skr03": 8192,
+      "name": "Steuerfreie Erlöse Kleinunternehmer nach § 19 Abs. 1 UStG",
+      "automatic": {
+        "function": "AM",
+        "rate": "0",
+        "tax_account": null
+      },
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 14",
+      "note": "U AM, tax-free."
+    },
+    {
+      "number": 4200,
+      "skr03": 8200,
+      "name": "Erlöse",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 15",
+      "note": "No automatic."
+    },
+    {
+      "number": 4290,
+      "skr03": 8290,
+      "name": "Erlöse 0 % USt",
+      "automatic": {
+        "function": "AM",
+        "rate": "0",
+        "tax_account": null
+      },
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 15",
+      "note": "U AM. 0 % sales (§ 12 Abs. 3 UStG)."
+    },
+    {
+      "number": 4300,
+      "skr03": 8300,
+      "name": "Erlöse 7 % USt",
+      "automatic": {
+        "function": "AM",
+        "rate": "7",
+        "tax_account": 3801
+      },
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 15",
+      "note": "U AM (4300-09). Which tax account the automatic posts to is not printed in the chart; taken from the account names, not verified."
+    },
+    {
+      "number": 4337,
+      "skr03": 8337,
+      "name": "Erlöse aus Leistungen, für die der Leistungsempfänger die Umsatzsteuer nach § 13b UStG schuldet",
+      "automatic": {
+        "function": "AM",
+        "rate": "0",
+        "tax_account": null
+      },
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 15",
+      "note": "U AM, no VAT on the invoice."
+    },
+    {
+      "number": 4400,
+      "skr03": 8400,
+      "name": "Erlöse 19 % USt",
+      "automatic": {
+        "function": "AM",
+        "rate": "19",
+        "tax_account": 3806
+      },
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 15",
+      "note": "U AM (4400-09). Which tax account the automatic posts to is not printed in the chart; taken from the account names, not verified."
+    },
+    {
+      "number": 5200,
+      "skr03": 3200,
+      "name": "Wareneingang",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 19",
+      "note": "No automatic. Used for 0 % purchases: SKR04 has no Wareneingang 0 % account."
+    },
+    {
+      "number": 5300,
+      "skr03": 3300,
+      "name": "Wareneingang 7 % Vorsteuer",
+      "automatic": {
+        "function": "AV",
+        "rate": "7",
+        "tax_account": 1401
+      },
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 19",
+      "note": "AV (5300-09). Which tax account the automatic posts to is not printed in the chart; taken from the account names, not verified."
+    },
+    {
+      "number": 5400,
+      "skr03": 3400,
+      "name": "Wareneingang 19 % Vorsteuer",
+      "automatic": {
+        "function": "AV",
+        "rate": "19",
+        "tax_account": 1406
+      },
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 19",
+      "note": "AV (5400-09). Which tax account the automatic posts to is not printed in the chart; taken from the account names, not verified."
+    },
+    {
+      "number": 5420,
+      "skr03": 3420,
+      "name": "Innergemeinschaftlicher Erwerb 7 % Vorsteuer und 7 % Umsatzsteuer",
+      "automatic": {
+        "function": "AV",
+        "rate": "0",
+        "tax_account": null
+      },
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 19",
+      "note": "U AV. DATEV computes 7 % input and output VAT on top of the amount; the posting carries none, hence rate 0."
+    },
+    {
+      "number": 5425,
+      "skr03": 3425,
+      "name": "Innergemeinschaftlicher Erwerb 19 % Vorsteuer und 19 % Umsatzsteuer",
+      "automatic": {
+        "function": "AV",
+        "rate": "0",
+        "tax_account": null
+      },
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 19",
+      "note": "U AV. DATEV computes 19 % input and output VAT on top of the amount; the posting carries none, hence rate 0."
+    },
+    {
+      "number": 5800,
+      "skr03": 3800,
+      "name": "Bezugsnebenkosten",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 20"
+    },
+    {
+      "number": 5900,
+      "skr03": 3100,
+      "name": "Fremdleistungen",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 20"
+    },
+    {
+      "number": 5920,
+      "skr03": 3120,
+      "name": "Bauleistungen eines im Inland ansässigen Unternehmers 19 % Vorsteuer und 19 % Umsatzsteuer",
+      "automatic": {
+        "function": "AV",
+        "rate": "0",
+        "tax_account": null
+      },
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 20",
+      "note": "U AV. DATEV computes 19 % input and output VAT on top of the amount; the posting carries none, hence rate 0."
+    },
+    {
+      "number": 5923,
+      "skr03": 3123,
+      "name": "Sonstige Leistungen eines im anderen EU-Land ansässigen Unternehmers 19 % Vorsteuer und 19 % Umsatzsteuer",
+      "automatic": {
+        "function": "AV",
+        "rate": "0",
+        "tax_account": null
+      },
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 20",
+      "note": "U AV. DATEV computes 19 % input and output VAT on top of the amount; the posting carries none, hence rate 0."
+    },
+    {
+      "number": 5925,
+      "skr03": 3125,
+      "name": "Leistungen eines im Ausland ansässigen Unternehmers 19 % Vorsteuer und 19 % Umsatzsteuer",
+      "automatic": {
+        "function": "AV",
+        "rate": "0",
+        "tax_account": null
+      },
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 20",
+      "note": "U AV. DATEV computes 19 % input and output VAT on top of the amount; the posting carries none, hence rate 0."
+    },
+    {
+      "number": 6300,
+      "skr03": 4900,
+      "name": "Sonstige betriebliche Aufwendungen",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 23"
+    },
+    {
+      "number": 6310,
+      "skr03": 4210,
+      "name": "Miete (unbewegliche Wirtschaftsgüter)",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 23",
+      "note": "G K"
+    },
+    {
+      "number": 6325,
+      "skr03": 4240,
+      "name": "Gas, Strom, Wasser",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 23"
+    },
+    {
+      "number": 6330,
+      "skr03": 4250,
+      "name": "Reinigung",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 23"
+    },
+    {
+      "number": 6335,
+      "skr03": 4260,
+      "name": "Instandhaltung betrieblicher Räume",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 23"
+    },
+    {
+      "number": 6400,
+      "skr03": 4360,
+      "name": "Versicherungen",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 23"
+    },
+    {
+      "number": 6420,
+      "skr03": 4380,
+      "name": "Beiträge",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 23"
+    },
+    {
+      "number": 6430,
+      "skr03": 4390,
+      "name": "Sonstige Abgaben",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 23"
+    },
+    {
+      "number": 6495,
+      "skr03": 4806,
+      "name": "Wartungskosten für Hard- und Software",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 23"
+    },
+    {
+      "number": 6530,
+      "skr03": 4530,
+      "name": "Laufende Fahrzeug-Betriebskosten",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 23"
+    },
+    {
+      "number": 6540,
+      "skr03": 4540,
+      "name": "Fahrzeug-Reparaturen",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 23"
+    },
+    {
+      "number": 6570,
+      "skr03": 4580,
+      "name": "Sonstige Fahrzeugkosten",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 23"
+    },
+    {
+      "number": 6600,
+      "skr03": 4600,
+      "name": "Werbekosten",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 23"
+    },
+    {
+      "number": 6670,
+      "skr03": 4670,
+      "name": "Reisekosten Unternehmer",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 24"
+    },
+    {
+      "number": 6710,
+      "skr03": 4710,
+      "name": "Verpackungsmaterial",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 24"
+    },
+    {
+      "number": 6740,
+      "skr03": 4730,
+      "name": "Ausgangsfrachten",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 24"
+    },
+    {
+      "number": 6800,
+      "skr03": 4910,
+      "name": "Porto",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 24"
+    },
+    {
+      "number": 6805,
+      "skr03": 4920,
+      "name": "Telefon",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 24"
+    },
+    {
+      "number": 6815,
+      "skr03": 4930,
+      "name": "Bürobedarf",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 24"
+    },
+    {
+      "number": 6820,
+      "skr03": 4940,
+      "name": "Zeitschriften, Bücher, digitale Medien (Fachliteratur)",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 24"
+    },
+    {
+      "number": 6821,
+      "skr03": 4945,
+      "name": "Fortbildungskosten",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 24"
+    },
+    {
+      "number": 6825,
+      "skr03": 4950,
+      "name": "Rechts- und Beratungskosten",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 24"
+    },
+    {
+      "number": 6830,
+      "skr03": 4955,
+      "name": "Buchführungskosten",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 24"
+    },
+    {
+      "number": 6837,
+      "skr03": 4964,
+      "name": "Aufwendungen für die zeitlich befristete Überlassung von Rechten (Lizenzen, Konzessionen)",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 24"
+    },
+    {
+      "number": 6845,
+      "skr03": 4985,
+      "name": "Werkzeuge und Kleingeräte",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 24"
+    },
+    {
+      "number": 6850,
+      "skr03": 4980,
+      "name": "Sonstiger Betriebsbedarf",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 24"
+    },
+    {
+      "number": 6855,
+      "skr03": 4970,
+      "name": "Nebenkosten des Geldverkehrs",
+      "verified": true,
+      "source": "SKR04 2026 (Art.-Nr. 11175) p. 24"
+    }
+  ],
+  "tax_keys": [
+    {
+      "key": 1,
+      "name": "Umsatzsteuerfrei mit Vorsteuerabzug nicht EU, § 4 Nr. 2-7 UStG",
+      "kind": "tax_free",
+      "verified": true,
+      "source": "DATEV Steuerschlüssel-Tabelle 2023 SKR03/SKR04 (Dok.-Nr. 0907049) pp. 10-22",
+      "note": "Three-digit equivalent 171. Meaning verified in the 2023 table."
+    },
+    {
+      "key": 2,
+      "name": "Umsatzsteuer 7 %",
+      "kind": "output_vat",
+      "rate": "7",
+      "tax_account": 3801,
+      "verified": true,
+      "source": "DATEV Steuerschlüssel-Tabelle 2023 SKR03/SKR04 (Dok.-Nr. 0907049) pp. 10-22",
+      "note": "Function AM 80002; three-digit equivalent 102. Meaning verified in the 2023 table; the 2026 table (Dok.-Nr. 0907055) could not be opened. The tax account is taken from the account names, not verified."
+    },
+    {
+      "key": 3,
+      "name": "Umsatzsteuer 19 %",
+      "kind": "output_vat",
+      "rate": "19",
+      "tax_account": 3806,
+      "verified": true,
+      "source": "DATEV Steuerschlüssel-Tabelle 2023 SKR03/SKR04 (Dok.-Nr. 0907049) pp. 10-22",
+      "note": "Function AM 80001; three-digit equivalent 101. Meaning verified in the 2023 table; the 2026 table (Dok.-Nr. 0907055) could not be opened. The tax account is taken from the account names, not verified."
+    },
+    {
+      "key": 8,
+      "name": "Vorsteuer 7 %",
+      "kind": "input_vat",
+      "rate": "7",
+      "tax_account": 1401,
+      "verified": true,
+      "source": "DATEV Steuerschlüssel-Tabelle 2023 SKR03/SKR04 (Dok.-Nr. 0907049) pp. 10-22",
+      "note": "Function AV 30002; three-digit equivalent 402. Meaning verified in the 2023 table; the 2026 table (Dok.-Nr. 0907055) could not be opened. The tax account is taken from the account names, not verified."
+    },
+    {
+      "key": 9,
+      "name": "Vorsteuer 19 %",
+      "kind": "input_vat",
+      "rate": "19",
+      "tax_account": 1406,
+      "verified": true,
+      "source": "DATEV Steuerschlüssel-Tabelle 2023 SKR03/SKR04 (Dok.-Nr. 0907049) pp. 10-22",
+      "note": "Function AV 30001; three-digit equivalent 401. Meaning verified in the 2023 table; the 2026 table (Dok.-Nr. 0907055) could not be opened. The tax account is taken from the account names, not verified."
+    },
+    {
+      "key": 40,
+      "name": "Aufhebung der Automatik",
+      "kind": "lift_automatic",
+      "verified": true,
+      "source": "DATEV Steuerschlüssel-Tabelle 2023 SKR03/SKR04 (Dok.-Nr. 0907049) pp. 3",
+      "note": "Only on AM/AV accounts; the posting is made as if the account had no automatic. easy-bizz never proposes it."
+    }
+  ]
+}

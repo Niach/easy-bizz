@@ -78,6 +78,14 @@ pub enum Error {
     /// Anything the state of the workspace does not allow.
     #[error("{0}")]
     Refused(String),
+    /// A mail did not go out.
+    #[error("{text}")]
+    Mail {
+        /// What is wrong and what to do about it.
+        text: String,
+        /// The technical original.
+        original: String,
+    },
     /// The stored state is damaged.
     #[error("Die gespeicherten Daten sind beschädigt: {0}")]
     Damaged(String),

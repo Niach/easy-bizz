@@ -9,6 +9,7 @@ use std::io::{self, BufReader, BufWriter, Read};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
+use chrono::{DateTime, Utc};
 use uuid::Uuid;
 use vault::Sha256;
 use zip::result::ZipError;
@@ -81,11 +82,12 @@ fn open_backup(path: &Path) -> Result<ZipArchive<BufReader<File>>> {
 }
 
 impl Workspace {
-    /// Checks that the data is whole: the log's hash chain and every original
-    /// against its fingerprint.
+    /// Checks that the data is whole: the log's hash chain, every original
+    /// against its fingerprint, and the logo.
     pub fn verify(&self) -> Result<()> {
         let vault = self.vault();
         vault.verify_log()?;
+        self.logo()?;
         for d in vault.documents() {
             if Sha256::of(&vault.original(d.guid)?) != d.sha256 {
                 return Err(Error::Damaged(format!("document {}", d.guid)));
@@ -99,7 +101,8 @@ impl Workspace {
     ///
     /// Opening it on another computer needs the [recovery
     /// key](Workspace::recovery_key), which is not in it.
-    pub fn backup(&self, path: &Path) -> Result<()> {
+    pub fn backup(&mut self, path: &Path) -> Result<()> {
+        let now = Utc::now();
         self.verify()?;
         let parent = match path.parent() {
             Some(p) if !p.as_os_str().is_empty() => p,
@@ -117,7 +120,25 @@ impl Workspace {
             let _ = fs::remove_file(&tmp);
             return Err(e);
         }
-        Ok(())
+        // Only now: a backup that failed must not count as one.
+        self.desk.backed_up = Some(now);
+        self.save()
+    }
+
+    /// When the last backup was made.
+    #[must_use]
+    pub fn last_backup(&self) -> Option<DateTime<Utc>> {
+        self.desk.backed_up
+    }
+
+    /// Since when there is a document that is in no backup; `None` if every
+    /// one is.
+    #[must_use]
+    pub fn unsaved_since(&self) -> Option<DateTime<Utc>> {
+        let arrived = self.vault().documents().map(|d| d.provenance.received_at);
+        arrived
+            .filter(|at| self.desk.backed_up.is_none_or(|b| b < *at))
+            .min()
     }
 
     fn write_backup(&self, path: &Path) -> Result<()> {
@@ -218,8 +239,11 @@ impl Workspace {
             fs::remove_dir(&dir)?;
         }
         fs::rename(&tmp.0, &dir)?;
-        let ws = Self::open_header(&dir, &header, key.clone(), zugferd)?;
+        let mut ws = Self::open_header(&dir, &header, key.clone(), zugferd)?;
         keys.save(&name, &key)?;
+        // What came out of a backup is in one.
+        ws.desk.backed_up = Some(Utc::now());
+        ws.save()?;
         Ok(ws)
     }
 }

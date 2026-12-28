@@ -149,9 +149,11 @@
       "cell": [{ "style": { "paddingHorizontal": "$spacing.md" } }]
     },
     "Input": { "field": [{ "style": { "backgroundColor": "$color.card", "boxShadow": "$shadow.none" } }, { "when": { "variant": ["row", "bare", "code"] }, "style": { "backgroundColor": "#00000000" } }] },
-    "Textarea": { "field": [{ "style": { "backgroundColor": "$color.card", "boxShadow": "$shadow.none" } }] },
+    "Textarea": { "field": [{ "style": { "backgroundColor": "$color.card", "boxShadow": "$shadow.none" } }, { "when": { "variant": "row" }, "style": { "backgroundColor": "$color.card", "borderWidth": "$border.hairline", "borderRadius": "$radius.md", "paddingHorizontal": "$spacing.md", "paddingVertical": "$spacing.sm" } }] },
     "Select": { "trigger": [{ "when": { "triggerVariant": "field" }, "style": { "backgroundColor": "$color.card", "boxShadow": "$shadow.none" } }] },
     "DatePicker": { "trigger": [{ "style": { "backgroundColor": "$color.card", "boxShadow": "$shadow.none" } }] },
+    "DateRangePicker": { "trigger": [{ "style": { "backgroundColor": "$color.card", "boxShadow": "$shadow.none" } }] },
+    "Image": { "root": [{ "style": { "backgroundColor": "#ffffff", "borderRadius": "$radius.md" } }] },
     "Checkbox": { "box": [{ "when": { "checked": false }, "style": { "backgroundColor": "$color.card" } }, { "style": { "boxShadow": "$shadow.none" } }] },
     "Menu": {
       "trigger": [

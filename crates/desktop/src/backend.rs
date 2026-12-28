@@ -7,15 +7,16 @@
 
 use std::path::{Path, PathBuf};
 
+use chrono::{DateTime, NaiveDate, Utc};
 use uuid::Uuid;
 
 pub use easy_bizz_app::view;
 pub use easy_bizz_app::{
-    AccountInfo, Booking, BookingLine, CheckResult, Company, Customer, Datev, Details, Direction,
-    Draft, DraftLine, Error, ExportRecord, Extension, Fetched, FieldProblem, Filter, FindingLevel,
-    Imported, InvoiceDetail, InvoiceId, InvoiceKind, InvoiceRow, IssueFormat, MailAccount, Month,
-    Period, PostingRow, PostingState, Preview, Proposal, Reason, Settings, Side, Status, TaxFree,
-    Verdict,
+    AccountInfo, Booking, BookingLine, ChartId, CheckResult, Company, Customer, Datev, Details,
+    Direction, Draft, DraftLine, Error, ExportRecord, Extension, Fetched, FieldProblem, Filter,
+    FindingLevel, Imported, InvoiceDetail, InvoiceId, InvoiceKind, InvoiceRow, IssueFormat, Letter,
+    MailAccount, Month, Period, PostingRow, PostingState, Preview, Proposal, Reason, Sent,
+    Settings, Side, SmtpAccount, Status, TaxFree, Verdict,
 };
 
 /// Something went wrong, said in the user's words: what happened, and if it
@@ -64,6 +65,7 @@ impl From<Error> for UserError {
             }
             Error::Io(e) => UserError::new("Eine Datei lässt sich nicht lesen oder schreiben.")
                 .detail(io_text(&e)),
+            Error::Mail { text, original } => UserError::new(text).detail(original),
             e => UserError::new(e.to_string()),
         }
     }
@@ -119,17 +121,29 @@ pub trait Backend: Send + Sync + 'static {
     fn forget_locked(&self) -> Result<Start>;
     fn recovery_key(&self) -> Result<String>;
     fn backup(&self, file: &Path) -> Result<()>;
+    fn last_backup(&self) -> Result<Option<DateTime<Utc>>>;
+    /// Since when there is a document that is in no backup.
+    fn unsaved_since(&self) -> Result<Option<DateTime<Utc>>>;
     /// Where the data is.
     fn folder(&self) -> Result<PathBuf>;
 
     fn settings(&self) -> Result<Settings>;
     fn save_settings(&self, settings: &Settings) -> Result<()>;
+    /// A month was handed over: the chart of accounts stays.
+    fn chart_fixed(&self) -> Result<bool>;
+    /// The logo on invoice PDFs, as a PNG.
+    fn logo(&self) -> Result<Option<Vec<u8>>>;
+    /// Takes a PNG or JPEG file as the logo of new invoices.
+    fn set_logo(&self, file: &Path) -> Result<()>;
+    fn remove_logo(&self) -> Result<()>;
     /// The number the next invoice gets.
     fn next_number(&self) -> Result<String>;
     fn set_next_number(&self, next: u32) -> Result<()>;
 
     fn invoices(&self, filter: &Filter) -> Result<Vec<InvoiceRow>>;
     fn invoice(&self, id: InvoiceId) -> Result<InvoiceDetail>;
+    /// Notes the day an invoice was paid; `None` makes it open again.
+    fn set_paid(&self, id: InvoiceId, day: Option<NaiveDate>) -> Result<()>;
     /// Takes in files, each on its own: one that cannot be read does not
     /// stop the others.
     fn import(&self, files: &[PathBuf]) -> Result<Vec<ImportedFile>>;
@@ -175,4 +189,16 @@ pub trait Backend: Send + Sync + 'static {
     fn fetch(&self, id: &str) -> Result<Fetched>;
     /// Runs the extensions whose time has come.
     fn fetch_due(&self) -> Result<Vec<Fetched>>;
+
+    /// The account invoices are sent from, once there is one.
+    fn smtp_account(&self) -> Result<Option<SmtpAccount>>;
+    /// Signs in with the account, then keeps it. An empty password means the
+    /// one stored for the same account.
+    fn set_smtp_account(&self, account: &SmtpAccount, password: &str) -> Result<()>;
+    fn remove_smtp_account(&self) -> Result<()>;
+    /// Where the invoice's customer gets mail, as far as known.
+    fn customer_email(&self, id: InvoiceId) -> Result<Option<String>>;
+    fn last_sent(&self, id: InvoiceId) -> Result<Option<Sent>>;
+    /// Mails an issued invoice. It may take a minute.
+    fn send(&self, id: InvoiceId, letter: &Letter) -> Result<Sent>;
 }

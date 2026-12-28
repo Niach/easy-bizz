@@ -165,7 +165,7 @@ mod tests {
             let xml = pdf.strip_prefix(b"%PDF-1.7\n").ok_or("damaged")?;
             Ok(Some(xml.to_vec()).filter(|x| !x.is_empty()))
         }
-        fn create(&self, _: &einvoice::Invoice) -> Result<Vec<u8>, String> {
+        fn create(&self, _: &einvoice::Invoice, _: Option<&[u8]>) -> Result<Vec<u8>, String> {
             Err("not in this test".into())
         }
     }

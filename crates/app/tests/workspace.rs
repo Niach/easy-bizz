@@ -49,7 +49,11 @@ impl ZugferdPort for Envelope {
         Ok(Some(rest.to_vec()).filter(|r| !r.is_empty()))
     }
 
-    fn create(&self, _: &einvoice::Invoice) -> std::result::Result<Vec<u8>, String> {
+    fn create(
+        &self,
+        _: &einvoice::Invoice,
+        _: Option<&[u8]>,
+    ) -> std::result::Result<Vec<u8>, String> {
         Err("not in this test".into())
     }
 }

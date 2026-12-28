@@ -118,6 +118,28 @@ impl Window<'_> {
         self.settle();
     }
 
+    fn has_focus(&mut self, surface: &str, id: &str) -> bool {
+        self.shell.read_with(self.cx, |shell, cx| {
+            let view = shell.surface(surface, cx).expect(surface).read(cx);
+            view.focused().is_some() && view.focused() == view.index_of(id)
+        })
+    }
+
+    fn key(&mut self, key: &str) {
+        self.cx.simulate_keystrokes(key);
+        self.settle();
+    }
+
+    fn tab_to(&mut self, surface: &str, id: &str) {
+        for _ in 0..60 {
+            self.key("tab");
+            if self.has_focus(surface, id) {
+                return;
+            }
+        }
+        panic!("Tab does not reach {id}");
+    }
+
     fn go(&mut self, screen: Screen) {
         let index = Screen::TABS.iter().position(|s| *s == screen).unwrap();
         // The settings stand apart, at the end of the bar.
@@ -141,6 +163,33 @@ impl Window<'_> {
         });
         self.settle();
         assert_eq!(self.data(Screen::Invoice, "/id"), id.to_string());
+    }
+
+    /// Chooses something from the menu of an invoice line.
+    fn line_menu(&mut self, key: &str, what: &str) {
+        self.click("neue-rechnung", &format!("line_more.{key}"));
+        let items = self.data(Screen::NewInvoice, "/form/lines/0/menu");
+        let items = items.as_array().unwrap();
+        assert!(items.iter().any(|i| i["value"] == what), "{items:?}");
+        let shell = self.shell.clone();
+        self.cx.update(|_, cx| {
+            shell.update(cx, |shell, cx| {
+                let mut request = Request::new(Screen::NewInvoice, "position-mehr");
+                request.values.insert("key".into(), key.into());
+                request.values.insert("what".into(), what.into());
+                shell.submit(request, cx);
+            })
+        });
+        self.settle();
+        self.cx.simulate_keystrokes("escape");
+        self.settle();
+    }
+
+    fn shows(&mut self, surface: &str, id: &str) -> bool {
+        self.shell.read_with(self.cx, |shell, cx| {
+            let view = shell.surface(surface, cx).expect(surface);
+            view.read(cx).index_of(id).is_some()
+        })
     }
 
     /// Answers the system's dialog for files or a folder.
@@ -351,6 +400,172 @@ fn an_invoice_is_written_saved_as_a_draft_and_issued(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn what_an_invoice_can_do_without_is_there_on_demand(cx: &mut TestAppContext) {
+    let demo = Demo::new();
+    let mut app = start(cx, &demo);
+    let (form, id) = (Screen::NewInvoice, "neue-rechnung");
+    app.go(form);
+    let key = app.data(form, "/form/lines/0/key");
+    let key = key.as_str().unwrap();
+    let description = format!("description.{key}");
+    for hidden in [description.as_str(), "period", "order"] {
+        assert!(!app.shows(id, hidden), "{hidden}");
+    }
+    app.type_into(form, "customer", "Café");
+    app.click(id, "suggestion.0");
+    app.type_into(form, &format!("line_name.{key}"), "Kranz");
+    app.type_into(form, &format!("price.{key}"), "40");
+    // A single line cannot be removed, only described.
+    assert_eq!(app.data(form, "/form/lines/0/menu/1"), Value::Null);
+    app.line_menu(key, "beschreibung");
+    app.type_into(form, &description, "Tanne, 40 cm");
+    app.click(id, "order_add");
+    assert!(!app.shows(id, "order_add"));
+    app.type_into(form, "order", "B-4711");
+    app.click(id, "period_switch");
+    assert!(app.shows(id, "period") && !app.shows(id, "delivery"));
+
+    // A period needs its days; the field says so.
+    app.click(id, "issue");
+    assert_eq!(app.data(form, "/asking"), false);
+    let missing = app.data(form, "/problems/period_start");
+    assert_eq!(missing, "Der Leistungszeitraum fehlt.");
+    assert!(app.shows(id, "period_problem"));
+    for (path, day) in [("start", "2026-12-01"), ("end", "2026-12-05")] {
+        let path = format!("/form/period_{path}");
+        app.shell
+            .update(app.cx, |s, cx| s.put(id, &path, day.into(), cx));
+    }
+    // The day comes back, and so does the period.
+    app.click(id, "period_switch");
+    assert!(app.shows(id, "delivery") && !app.shows(id, "period"));
+    app.click(id, "period_switch");
+
+    // All of it is in the draft.
+    let draft = demo.app.drafts().unwrap()[0].clone();
+    assert_eq!(draft.delivery_date, None);
+    assert_eq!(draft.period_end, "2026-12-05".parse().ok());
+    assert_eq!(draft.order_reference, "B-4711");
+    assert_eq!(draft.lines[0].description, "Tanne, 40 cm");
+
+    app.click(id, "issue");
+    assert_eq!(app.data(form, "/asking"), true, "{:?}", app.notice());
+    app.click_dialog(id, "ask_yes");
+    let invoice = Screen::Invoice;
+    assert_eq!(app.screen(), invoice, "{:?}", app.notice());
+    assert_eq!(app.data(invoice, "/invoice/check/kind"), "gut");
+    let shown = |app: &mut Window| {
+        let facts = app.data(invoice, "/invoice/facts");
+        let fact = |label: &str| {
+            let facts = facts.as_array().unwrap();
+            let fact = facts.iter().find(|f| f["label"] == label);
+            fact.map(|f| f["value"].clone()).unwrap_or_default()
+        };
+        assert_eq!(fact("Leistungszeitraum"), "01.12.2026 bis 05.12.2026");
+        assert_eq!(fact("Bestellnummer"), "B-4711");
+        assert_eq!(app.data(invoice, "/invoice/lines/0/more"), "Tanne, 40 cm");
+    };
+    shown(&mut app);
+    app.click("rechnung", "cancel");
+    app.click_dialog("rechnung", "ask_yes");
+    assert_eq!(app.notice().as_deref(), Some("Stornorechnung erstellt"));
+    shown(&mut app);
+
+    // The next form is short again.
+    app.go(form);
+    for hidden in ["period", "order"] {
+        assert!(!app.shows(id, hidden), "{hidden}");
+    }
+}
+
+#[gpui::test]
+fn the_logo_is_chosen_shown_and_removed(cx: &mut TestAppContext) {
+    let demo = Demo::empty();
+    let mut app = start(cx, &demo);
+    let (settings, id) = (Screen::Settings, "einstellungen");
+    app.go(settings);
+    assert!(!app.shows(id, "logo_image") && !app.shows(id, "logo_remove"));
+    app.type_into(settings, "phone", "9");
+    let typed = app.data(settings, "/form/company/phone");
+    app.click(id, "logo_choose");
+    app.pick(vec![demo.file("logo.png", "kein Bild")]);
+    let refused = app.notice().unwrap();
+    assert!(refused.starts_with("Dieses Bild lässt sich nicht verwenden."));
+    assert!(!app.shows(id, "logo_image"));
+
+    app.click(id, "logo_choose");
+    app.pick(vec![demo.logo()]);
+    assert_eq!(app.notice().as_deref(), Some("Logo gespeichert"));
+    assert!(app.shows(id, "logo_image"));
+    assert!(demo.app.logo().unwrap().is_some());
+    // What was typed meanwhile is still there.
+    assert_eq!(app.data(settings, "/form/company/phone"), typed);
+
+    app.click(id, "logo_remove");
+    assert_eq!(app.notice().as_deref(), Some("Logo entfernt"));
+    assert!(!app.shows(id, "logo_image"));
+    assert_eq!(demo.app.logo().unwrap(), None);
+}
+
+#[gpui::test]
+fn an_issued_invoice_is_sent_by_mail(cx: &mut TestAppContext) {
+    let demo = Demo::new();
+    let id = demo.find("RE-2026-0004");
+    let mut app = start(cx, &demo);
+    app.show(id);
+    // Without an account the button leads to where one is set up.
+    app.click("rechnung", "send");
+    let settings = Screen::Settings;
+    assert_eq!(app.screen(), settings);
+    app.click(settings.id(), "smtp_add");
+    app.type_into(settings, "smtp_server", "smtp.example.org");
+    app.type_into(settings, "smtp_password", "falsch");
+    app.click(settings.id(), "smtp_save.submit");
+    let problem = app.data(settings, "/smtp/problem");
+    assert!(problem.as_str().unwrap().contains("abgelehnt"), "{problem}");
+    assert!(demo.app.smtp_account().unwrap().is_none());
+    app.shell.update(app.cx, |s, cx| {
+        s.put(
+            settings.id(),
+            "/form/smtp/password",
+            demo::PASSWORD.into(),
+            cx,
+        )
+    });
+    app.click(settings.id(), "smtp_save.submit");
+    assert_eq!(app.data(settings, "/smtp/state"), "bereit");
+
+    app.go(Screen::Invoices);
+    app.show(id);
+    app.click("rechnung", "send");
+    let invoice = Screen::Invoice;
+    assert_eq!(app.data(invoice, "/sending"), true);
+    let subject = app.data(invoice, "/form/subject");
+    assert_eq!(subject, "Rechnung RE-2026-0004 von Blumen Beispiel");
+    // An address is needed; the dialog says so and stays.
+    app.click_dialog("rechnung", "send_yes");
+    assert_eq!(
+        app.data(invoice, "/problems/to"),
+        "Die E-Mail-Adresse fehlt."
+    );
+    app.shell.update(app.cx, |s, cx| {
+        s.put("rechnung", "/form/to", "kunde@example.org".into(), cx)
+    });
+    app.settle();
+    app.click_dialog("rechnung", "send_yes");
+    assert_eq!(app.data(invoice, "/sending"), false);
+    assert_eq!(
+        app.notice().as_deref(),
+        Some("Gesendet an kunde@example.org")
+    );
+    let sent = app.data(invoice, "/sent");
+    assert!(
+        sent.as_str().unwrap().ends_with("an kunde@example.org"),
+        "{sent}"
+    );
+}
+
+#[gpui::test]
 fn a_month_is_booked_exported_and_closed(cx: &mut TestAppContext) {
     let demo = Demo::empty();
     let roses = demo.file("rosen.xml", ROSES.xml());
@@ -375,6 +590,8 @@ fn a_month_is_booked_exported_and_closed(cx: &mut TestAppContext) {
     assert_eq!(app.data(Screen::Settings, "/tab"), "steuerberatung");
     app.type_into(Screen::Settings, "consultant", "1001");
     app.type_into(Screen::Settings, "client", "456");
+    assert_eq!(app.data(Screen::Settings, "/form/datev/chart"), "SKR03");
+    assert_eq!(app.data(Screen::Settings, "/chart_note"), "");
     app.click("einstellungen", "advisor_save.submit");
     assert_eq!(app.notice().as_deref(), Some("Einstellungen gespeichert"));
 
@@ -394,6 +611,31 @@ fn a_month_is_booked_exported_and_closed(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_books_move_to_skr04_until_the_first_export(cx: &mut TestAppContext) {
+    let demo = Demo::new();
+    let mut app = start(cx, &demo);
+    app.go(Screen::Bookkeeping);
+    let skr03 = app.data(Screen::Bookkeeping, "/rows").to_string();
+    assert!(skr03.contains("8400 Erlöse 19 % USt"), "{skr03}");
+    demo.use_skr04();
+    app.go(Screen::Settings);
+    assert_eq!(app.data(Screen::Settings, "/form/datev/chart"), "SKR04");
+    assert_eq!(app.data(Screen::Settings, "/chart_note"), "");
+    app.go(Screen::Bookkeeping);
+    let skr04 = app.data(Screen::Bookkeeping, "/rows").to_string();
+    assert_eq!(
+        skr04,
+        skr03.replace("8400 ", "4400 ").replace("8300 ", "4300 ")
+    );
+
+    demo.hand_over();
+    app.go(Screen::Settings);
+    let note = app.data(Screen::Settings, "/chart_note");
+    let note = note.as_str().unwrap();
+    assert!(note.starts_with("Kontenrahmen: SKR04"), "{note}");
+}
+
+#[gpui::test]
 fn a_backup_is_made_and_opened_again(cx: &mut TestAppContext) {
     let demo = Demo::new();
     let mut app = start(cx, &demo);
@@ -406,6 +648,11 @@ fn a_backup_is_made_and_opened_again(cx: &mut TestAppContext) {
     app.cx.simulate_new_path_selection(|_| Some(file.clone()));
     app.settle();
     assert!(file.exists(), "{:?}", app.notice());
+    let last = app.data(Screen::Settings, "/backed_up");
+    assert!(
+        last.as_str().unwrap().starts_with("Letzte Sicherung heute"),
+        "{last}"
+    );
     let before = demo.app.folder().unwrap();
     app.click("einstellungen", "restore");
     app.click_dialog("einstellungen", "restore_yes");
@@ -414,6 +661,24 @@ fn a_backup_is_made_and_opened_again(cx: &mut TestAppContext) {
     assert_ne!(demo.app.folder().unwrap(), before);
     assert!(before.exists(), "the data from before stays");
     assert_eq!(app.data(Screen::Invoices, "/state"), "liste");
+}
+
+#[gpui::test]
+fn the_list_reminds_of_the_backup_until_it_is_made(cx: &mut TestAppContext) {
+    let demo = Demo::new();
+    let mut app = start(cx, &demo);
+    let list = Screen::Invoices;
+    assert_eq!(app.data(list, "/unsaved"), "", "all of it arrived today");
+    app.shell.update(app.cx, |s, cx| {
+        s.put(list.id(), "/unsaved", "Noch nicht gesichert.".into(), cx)
+    });
+    app.settle();
+    app.click(list.id(), "unsaved_save");
+    let file = demo.folder.path().join("sicherung.zip");
+    app.cx.simulate_new_path_selection(|_| Some(file.clone()));
+    app.settle();
+    assert!(file.exists(), "{:?}", app.notice());
+    assert_eq!(app.data(list, "/unsaved"), "");
 }
 
 /// The key store of another computer: empty until something is kept there.
@@ -540,7 +805,8 @@ fn what_waits_is_found_and_settled_among_the_invoices(cx: &mut TestAppContext) {
     assert_eq!(receipt["state"], "Zu klären");
     assert_eq!(receipt["variant"], "outline");
     assert_eq!(row(copy)["state"], "Doppelt");
-    assert_eq!(row(first)["state"], "Zu klären");
+    // It waits as well, but being late comes first.
+    assert_eq!(row(first)["state"], "Überfällig");
 
     // The copy: says so, leads to the first one, and is put aside.
     app.show(copy);
@@ -578,6 +844,83 @@ fn what_waits_is_found_and_settled_among_the_invoices(cx: &mut TestAppContext) {
     assert_eq!(app.data(list, "/rows/1/state"), "Beiseitegelegt");
     app.show(copy);
     assert_eq!(app.data(one, "/invoice/aside"), true);
+}
+
+#[gpui::test]
+fn an_invoice_is_marked_as_paid_and_the_list_says_what_is_open(cx: &mut TestAppContext) {
+    let demo = Demo::new();
+    let id = demo.find("RE-2026-0004");
+    let mut app = start(cx, &demo);
+    let (list, one) = (Screen::Invoices, Screen::Invoice);
+    let state = |app: &mut Window, id: InvoiceId| {
+        let rows = app.data(list, "/rows");
+        let rows = rows.as_array().unwrap();
+        let row = rows.iter().find(|r| r["id"] == id.to_string());
+        row.map(|r| (r["state"].clone(), r["variant"].clone()))
+    };
+    let overdue = Some((json!("Überfällig"), json!("outline")));
+    assert_eq!(state(&mut app, id), overdue);
+    assert!(!app.shows(list.id(), "owed"));
+
+    let tab = app.origin(list.id()) + app.at(list.id(), "shown", 0.68);
+    app.press(tab);
+    assert_eq!(app.data(list, "/shown"), "offen");
+    assert!(app.shows(list.id(), "owed"));
+    let both = app.data(list, "/owed");
+    let both = both.as_str().unwrap();
+    assert!(both.starts_with("Noch zu bekommen: "), "{both}");
+    assert!(both.contains("Noch zu zahlen: "), "{both}");
+    // No draft, no cancellation, nothing paid.
+    assert_eq!(app.data(list, "/rows").as_array().unwrap().len(), 3);
+
+    let fact = |app: &mut Window, label: &str| {
+        let facts = app.data(one, "/invoice/facts");
+        let facts = facts.as_array().unwrap();
+        let fact = facts.iter().find(|f| f["label"] == label);
+        fact.map(|f| f["value"].clone())
+    };
+    let today = chrono::Local::now().date_naive();
+    app.show(id);
+    assert_eq!(fact(&mut app, "Bezahlt am"), None);
+    app.click(one.id(), "pay");
+    assert_eq!(app.data(one, "/paying"), true);
+    assert_eq!(app.data(one, "/form/paid"), today.to_string());
+    // Not a day that is still to come; the dialog says so and stays.
+    let put = |app: &mut Window, day: String| {
+        app.shell.update(app.cx, |s, cx| {
+            s.put(one.id(), "/form/paid", day.into(), cx)
+        });
+        app.settle();
+        app.click_dialog(one.id(), "paid_yes");
+    };
+    put(&mut app, (today + chrono::Days::new(2)).to_string());
+    assert_eq!(app.data(one, "/paying"), true);
+    let problem = app.data(one, "/problems/paid");
+    assert_eq!(problem, "Der Tag liegt in der Zukunft.");
+    put(&mut app, "2026-11-20".into());
+    assert_eq!(app.data(one, "/paying"), false, "{:?}", app.notice());
+    assert_eq!(fact(&mut app, "Bezahlt am"), Some(json!("20.11.2026")));
+    assert!(!app.shows(one.id(), "pay"));
+
+    app.go(list);
+    assert_eq!(state(&mut app, id), None);
+    let left = app.data(list, "/owed");
+    assert!(
+        left.as_str().unwrap().starts_with("Noch zu zahlen: "),
+        "{left}"
+    );
+    // Among all of them it needs no word any more.
+    let tab = app.origin(list.id()) + app.at(list.id(), "shown", 0.05);
+    app.press(tab);
+    assert_eq!(app.data(list, "/shown"), "alle");
+    assert_eq!(state(&mut app, id), Some((json!(""), json!("ghost"))));
+
+    app.show(id);
+    app.click(one.id(), "unpay");
+    assert_eq!(fact(&mut app, "Bezahlt am"), None);
+    assert!(app.shows(one.id(), "pay"));
+    app.go(list);
+    assert_eq!(state(&mut app, id), overdue);
 }
 
 /// Against a real mail server, started by `ext-runtime`'s
@@ -681,4 +1024,189 @@ fn dark_mode_follows_the_system(cx: &mut TestAppContext) {
         view.read(cx).surface().mode()
     });
     assert_eq!(painted, Mode::Dark);
+}
+
+#[gpui::test]
+fn tab_reaches_every_field_and_button(cx: &mut TestAppContext) {
+    let demo = Demo::fresh();
+    let mut app = start(cx, &demo);
+    let setup = Screen::Setup.id();
+    // Without a click before.
+    let order = [
+        "name.field",
+        "street.field",
+        "post_code.field",
+        "city.field",
+        "vat_id.field",
+        "iban.field",
+        "create.submit",
+        "from_folder",
+        "from_backup",
+    ];
+    for id in order {
+        app.key("tab");
+        assert!(app.has_focus(setup, id), "{id}");
+    }
+    app.key("tab");
+    assert!(app.has_focus(setup, "name.field"));
+    app.key("shift-tab");
+    assert!(app.has_focus(setup, "from_backup"));
+    // A button is pressed by key.
+    app.key("shift-tab");
+    app.key("shift-tab");
+    app.key("space");
+    assert_eq!(
+        app.data(Screen::Setup, "/problems/name"),
+        "Wie heißt Ihre Firma?"
+    );
+    // Its form goes, and Tab finds the next one.
+    for text in ["Blumen", "Musterweg 1", "10115", "Berlin", "DE123456789"] {
+        app.key(if text == "Blumen" {
+            "tab tab tab"
+        } else {
+            "tab"
+        });
+        app.cx.simulate_input(text);
+    }
+    app.key("tab tab enter");
+    assert_eq!(app.data(Screen::Setup, "/state"), "schluessel");
+    app.key("tab");
+    assert!(app.has_focus(setup, "key_later"));
+}
+
+#[gpui::test]
+fn tab_goes_from_the_screen_to_the_bar_and_back(cx: &mut TestAppContext) {
+    let demo = Demo::empty();
+    let mut app = start(cx, &demo);
+    app.key("shift-tab");
+    assert!(app.has_focus("leiste", "settings.links.link.0"));
+    app.key("enter");
+    assert_eq!(app.screen(), Screen::Settings);
+    app.key("shift-tab");
+    app.key("tab");
+    assert!(!app.has_focus("leiste", "settings.links.link.0"));
+    app.key("shift-tab");
+    assert!(app.has_focus("leiste", "settings.links.link.0"));
+
+    // A notice stands between the two.
+    let broken = demo.folder.path().join("kaputt.xml");
+    std::fs::write(&broken, "nichts").unwrap();
+    app.go(Screen::Invoices);
+    app.drop_files(&[broken]);
+    assert!(app.notice().is_some());
+    let links = Screen::TABS.len();
+    for _ in 0..=links {
+        app.key("shift-tab");
+    }
+    assert!(app.has_focus("hinweis", "close"));
+    app.key("enter");
+    assert_eq!(app.notice(), None);
+}
+
+#[gpui::test]
+fn a_field_reached_by_tab_is_scrolled_into_view(cx: &mut TestAppContext) {
+    let demo = Demo::empty();
+    let mut app = start(cx, &demo);
+    app.go(Screen::NewInvoice);
+    app.cx.simulate_resize(size(px(960.0), px(600.0)));
+    app.settle();
+    let screen = Screen::NewInvoice.id();
+    let mut lowest = px(0.0);
+    for _ in 0..40 {
+        app.key("tab");
+        let (origin, frame) = app.shell.read_with(app.cx, |shell, cx| {
+            let view = shell.surface(screen, cx).unwrap().read(cx);
+            (view.origin(), view.focused().and_then(|i| view.frame(i)))
+        });
+        let Some(frame) = frame else { continue };
+        let (top, bottom) = (origin.y + px(frame.y), origin.y + px(frame.y + frame.h));
+        assert!(top >= px(0.0) && bottom <= px(600.0), "{top} to {bottom}");
+        lowest = lowest.max(px(frame.y + frame.h));
+    }
+    // It was more than a window's worth.
+    assert!(lowest > px(600.0), "{lowest}");
+}
+
+#[gpui::test]
+fn a_known_customer_is_picked_by_key_while_typing(cx: &mut TestAppContext) {
+    let demo = Demo::new();
+    let mut app = start(cx, &demo);
+    app.go(Screen::NewInvoice);
+    let screen = Screen::NewInvoice.id();
+    let known = demo.app.customers().unwrap().remove(0);
+    app.key("tab tab");
+    for (n, letter) in known.name.chars().take(4).enumerate() {
+        app.cx.simulate_input(&letter.to_string());
+        app.settle();
+        assert!(app.has_focus(screen, "customer.field"), "after {n}");
+    }
+    app.key("tab enter");
+    assert_eq!(
+        app.data(Screen::NewInvoice, "/form/customer/name"),
+        known.name.as_str()
+    );
+}
+
+#[gpui::test]
+fn a_known_customer_is_picked_by_mouse_while_typing(cx: &mut TestAppContext) {
+    let demo = Demo::new();
+    let mut app = start(cx, &demo);
+    app.go(Screen::NewInvoice);
+    let screen = Screen::NewInvoice.id();
+    let known = demo.app.customers().unwrap().remove(0);
+    let start: String = known.name.chars().take(4).collect();
+    app.type_into(Screen::NewInvoice, "customer", &start);
+    app.click(screen, "suggestion.0");
+    let shown = app.shell.read_with(app.cx, |shell, cx| {
+        let view = shell.surface(screen, cx).unwrap().read(cx);
+        view.field_text("customer.field", cx)
+    });
+    assert_eq!(shown.as_deref(), Some(known.name.as_str()));
+}
+
+#[gpui::test]
+fn tab_leaves_the_field_of_several_lines(cx: &mut TestAppContext) {
+    let demo = Demo::new();
+    let mut app = start(cx, &demo);
+    app.go(Screen::NewInvoice);
+    let screen = Screen::NewInvoice.id();
+    app.type_into(Screen::NewInvoice, "note", "Danke");
+    app.key("tab");
+    assert!(!app.has_focus(screen, "note.field"));
+    app.key("shift-tab");
+    assert!(app.has_focus(screen, "note.field"));
+    app.key("shift-tab");
+    assert!(!app.has_focus(screen, "note.field"));
+    assert_eq!(app.data(Screen::NewInvoice, "/form/note"), "Danke");
+}
+
+#[gpui::test]
+fn what_is_there_on_demand_is_reached_by_key(cx: &mut TestAppContext) {
+    let demo = Demo::empty();
+    let mut app = start(cx, &demo);
+    let (form, id) = (Screen::NewInvoice, "neue-rechnung");
+    app.go(form);
+    let key = app.data(form, "/form/lines/0/key");
+    let key = key.as_str().unwrap();
+    let description = format!("description.{key}.field");
+    app.tab_to(id, &format!("line_more.{key}"));
+    // Opens the menu, and picks its only entry.
+    app.key("enter");
+    app.key("enter");
+    app.tab_to(id, &description);
+    app.cx.simulate_input("Tanne");
+    app.key("tab");
+    assert!(!app.has_focus(id, &description));
+    assert_eq!(app.data(form, "/form/lines/0/description"), "Tanne");
+
+    app.tab_to(id, "period_switch");
+    app.key("space");
+    assert!(app.shows(id, "period") && !app.shows(id, "delivery"));
+    app.tab_to(id, "period.trigger");
+    app.tab_to(id, "order_add");
+    app.key("enter");
+    app.tab_to(id, "order.field");
+    app.cx.simulate_input("B-4711");
+    app.settle();
+    assert_eq!(app.data(form, "/form/order_reference"), "B-4711");
 }

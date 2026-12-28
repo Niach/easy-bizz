@@ -13,7 +13,11 @@ impl ZugferdPort for Zugferd {
         Ok(found.map(|f| f.xml))
     }
 
-    fn create(&self, invoice: &Invoice) -> Result<Vec<u8>, String> {
-        zugferd::create(invoice, &zugferd::Options::default()).map_err(|e| e.to_string())
+    fn create(&self, invoice: &Invoice, logo: Option<&[u8]>) -> Result<Vec<u8>, String> {
+        let options = zugferd::Options {
+            logo: logo.map(<[u8]>::to_vec),
+            ..zugferd::Options::default()
+        };
+        zugferd::create(invoice, &options).map_err(|e| e.to_string())
     }
 }

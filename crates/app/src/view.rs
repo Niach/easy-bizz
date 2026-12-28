@@ -114,6 +114,9 @@ pub struct InvoiceRow {
     /// Total with VAT.
     #[serde(with = "rust_decimal::serde::float_option")]
     pub gross: Option<Decimal>,
+    /// What the invoice asks for: the total less what was paid before.
+    #[serde(with = "rust_decimal::serde::float_option")]
+    pub amount_due: Option<Decimal>,
     /// ISO 4217, `EUR`.
     pub currency: Option<String>,
     /// Whether it is an e-invoice in format terms.
@@ -129,10 +132,32 @@ pub struct InvoiceRow {
     /// While this one waits: the invoice that seems to be the same, from the
     /// same file or with the same supplier and number.
     pub duplicate_of: Option<InvoiceId>,
+    /// The day it was paid, as the owner noted.
+    pub paid: Option<NaiveDate>,
+    /// Still to be paid.
+    pub open: bool,
     /// The file name it came with.
     pub file_name: Option<String>,
     /// When it arrived.
     pub received_at: DateTime<Utc>,
+}
+
+impl InvoiceRow {
+    /// Whether there is anything to pay at all, paid by now or not.
+    pub(crate) fn payable(&self) -> bool {
+        self.kind == InvoiceKind::Invoice
+            && self.amount_due.is_some_and(|a| a > Decimal::ZERO)
+            && self.cancelled_by.is_none()
+            && self.cancels.is_none()
+            && self.duplicate_of.is_none()
+            && self.status != Status::SetAside
+    }
+
+    /// Still open, and its due date is over. Never without a due date.
+    #[must_use]
+    pub fn overdue(&self, today: NaiveDate) -> bool {
+        self.open && self.due_date.is_some_and(|due| due < today)
+    }
 }
 
 /// Which invoices to list; the default lists all but those set aside.
@@ -143,6 +168,8 @@ pub struct Filter {
     pub direction: Option<Direction>,
     /// Only with this status.
     pub status: Option<Status>,
+    /// Only those still to be paid.
+    pub open: bool,
     /// Dated on or after.
     pub from: Option<NaiveDate>,
     /// Dated on or before.
@@ -159,6 +186,7 @@ impl Filter {
             && self
                 .status
                 .map_or(r.status != Status::SetAside, |s| s == r.status)
+            && (!self.open || r.open)
             && self.from.is_none_or(|d| d <= day)
             && self.to.is_none_or(|d| day <= d)
             && (text.is_empty()

@@ -5,8 +5,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use chrono::{DateTime, NaiveDate, Utc};
 use easy_bizz_app::mail::{MailTransport, NetMail};
-use easy_bizz_app::{KeyStore, Runner, Workspace, ZugferdPort};
+use easy_bizz_app::{KeyStore, NetOutbox, Outbox, Runner, Workspace, ZugferdPort};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -106,6 +107,7 @@ pub struct App {
     zugferd: Arc<dyn ZugferdPort>,
     /// Held during a fetch, so there is one at a time.
     outside: Mutex<Outside>,
+    outbox: Box<dyn Outbox>,
     state: Mutex<State>,
 }
 
@@ -122,6 +124,7 @@ impl App {
                 runner: worker(),
                 mail: Box::new(NetMail::default()),
             }),
+            outbox: Box::new(NetOutbox::default()),
             state: Mutex::new(State {
                 workspace: None,
                 locked: None,
@@ -133,6 +136,12 @@ impl App {
     /// Another mail server and another place for scripts, for tests.
     pub fn with_outside(mut self, runner: Runner, mail: Box<dyn MailTransport + Send>) -> Self {
         self.outside = Mutex::new(Outside { runner, mail });
+        self
+    }
+
+    /// Another way for mail to go out, for tests.
+    pub fn with_outbox(mut self, outbox: Box<dyn Outbox>) -> Self {
+        self.outbox = outbox;
         self
     }
 
@@ -309,6 +318,14 @@ impl Backend for App {
         self.with(|ws| ws.backup(file))
     }
 
+    fn last_backup(&self) -> Result<Option<DateTime<Utc>>> {
+        self.with(|ws| Ok(ws.last_backup()))
+    }
+
+    fn unsaved_since(&self) -> Result<Option<DateTime<Utc>>> {
+        self.with(|ws| Ok(ws.unsaved_since()))
+    }
+
     fn folder(&self) -> Result<PathBuf> {
         self.with(|ws| Ok(ws.dir().to_owned()))
     }
@@ -319,6 +336,22 @@ impl Backend for App {
 
     fn save_settings(&self, settings: &Settings) -> Result<()> {
         self.with(|ws| ws.set_settings(settings.clone()))
+    }
+
+    fn chart_fixed(&self) -> Result<bool> {
+        self.with(|ws| Ok(ws.chart_fixed()))
+    }
+
+    fn logo(&self) -> Result<Option<Vec<u8>>> {
+        self.with(|ws| ws.logo())
+    }
+
+    fn set_logo(&self, file: &Path) -> Result<()> {
+        self.with(|ws| ws.set_logo(file))
+    }
+
+    fn remove_logo(&self) -> Result<()> {
+        self.with(Workspace::remove_logo)
     }
 
     fn next_number(&self) -> Result<String> {
@@ -335,6 +368,10 @@ impl Backend for App {
 
     fn invoice(&self, id: InvoiceId) -> Result<InvoiceDetail> {
         self.with(|ws| ws.invoice(id))
+    }
+
+    fn set_paid(&self, id: InvoiceId, day: Option<NaiveDate>) -> Result<()> {
+        self.with(|ws| ws.set_paid(id, day))
     }
 
     fn import(&self, files: &[PathBuf]) -> Result<Vec<ImportedFile>> {
@@ -486,6 +523,36 @@ impl Backend for App {
             None => Vec::new(),
         };
         due.iter().map(|id| self.fetch(id)).collect()
+    }
+
+    fn smtp_account(&self) -> Result<Option<SmtpAccount>> {
+        self.with(|ws| Ok(ws.smtp_account().cloned()))
+    }
+
+    fn set_smtp_account(&self, account: &SmtpAccount, password: &str) -> Result<()> {
+        // The workspace is free while the mail server takes its time.
+        let (account, password) = self.with(|ws| ws.complete_smtp_account(account, password))?;
+        self.outbox.check(&account, &password)?;
+        self.with(|ws| ws.set_smtp_account(&account, &password))
+    }
+
+    fn remove_smtp_account(&self) -> Result<()> {
+        self.with(Workspace::remove_smtp_account)
+    }
+
+    fn customer_email(&self, id: InvoiceId) -> Result<Option<String>> {
+        self.with(|ws| ws.customer_email(id))
+    }
+
+    fn last_sent(&self, id: InvoiceId) -> Result<Option<Sent>> {
+        self.with(|ws| Ok(ws.last_sent(id).cloned()))
+    }
+
+    fn send(&self, id: InvoiceId, letter: &Letter) -> Result<Sent> {
+        let job = self.with(|ws| ws.send_job(id, letter))?;
+        let sent = job.run(self.outbox.as_ref())?;
+        self.with(|ws| ws.sent(&job, sent.clone()))?;
+        Ok(sent)
     }
 }
 

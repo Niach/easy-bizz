@@ -6,8 +6,9 @@ use einvoice::Invoice;
 pub trait ZugferdPort: Send + Sync {
     /// The invoice XML embedded in a PDF; `None` if it has none.
     fn extract(&self, pdf: &[u8]) -> Result<Option<Vec<u8>>, String>;
-    /// A readable invoice PDF (PDF/A-3) with the invoice embedded as XML.
-    fn create(&self, invoice: &Invoice) -> Result<Vec<u8>, String>;
+    /// A readable invoice PDF (PDF/A-3) with the invoice embedded as XML and
+    /// the seller's logo (PNG or JPEG), if there is one, at its head.
+    fn create(&self, invoice: &Invoice, logo: Option<&[u8]>) -> Result<Vec<u8>, String>;
 }
 
 /// The bundled implementation: ZUGFeRD in the profile EN 16931.
@@ -22,8 +23,12 @@ impl ZugferdPort for BundledZugferd {
         }
     }
 
-    fn create(&self, invoice: &Invoice) -> Result<Vec<u8>, String> {
-        zugferd::create(invoice, &zugferd::Options::default())
+    fn create(&self, invoice: &Invoice, logo: Option<&[u8]>) -> Result<Vec<u8>, String> {
+        let options = zugferd::Options {
+            logo: logo.map(<[u8]>::to_vec),
+            ..zugferd::Options::default()
+        };
+        zugferd::create(invoice, &options)
             .map_err(|e| format!("Die Rechnung ließ sich nicht als PDF schreiben: {e}"))
     }
 }

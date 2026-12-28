@@ -153,6 +153,7 @@ impl Workspace {
         let now = Local::now().naive_local();
         let mut settings = datev::Settings::new(consultant, client, now);
         settings.fiscal_year_start = d.fiscal_year_start;
+        settings.chart = d.chart;
         settings.exported_by = "easy-bizz".into();
 
         // The batch goes out locked; ours is locked once the files are there.

@@ -10,7 +10,8 @@
 //!   sentences; the technical original is kept next to them.
 //! - Ports: the workspace key ([`KeyStore`]) and invoices in PDFs
 //!   ([`ZugferdPort`]). Optional extensions reach a mail server through a
-//!   [`mail::MailTransport`] and run in a [`Runner`].
+//!   [`mail::MailTransport`] and run in a [`Runner`]; invoices go out by mail
+//!   through an [`Outbox`].
 //!
 //! ```
 //! use easy_bizz_app::{Filter, FixedKeyStore, Imported, Workspace};
@@ -39,6 +40,7 @@ mod issue;
 mod keys;
 mod reading;
 mod reasons;
+mod sending;
 mod settings;
 mod stages;
 mod state;
@@ -47,7 +49,7 @@ mod workspace;
 mod zugferd;
 
 pub use crate::zugferd::{BundledZugferd, ZugferdPort};
-pub use accounting::{Period, Side};
+pub use accounting::{ChartId, Period, Side};
 pub use bookings::{
     AccountInfo, Booking, BookingLine, Details, PostingRow, PostingState, Proposal,
 };
@@ -60,6 +62,7 @@ pub use extensions::{
 };
 pub use issue::Preview;
 pub use keys::{FixedKeyStore, KeyStore, MasterKey, OsKeyStore};
+pub use sending::{Letter, NetOutbox, Outbox, SendJob, Sent, SmtpAccount};
 pub use settings::{Company, Datev, Settings};
 pub use view::{
     Direction, Filter, Imported, InvoiceDetail, InvoiceId, InvoiceKind, InvoiceRow, Reason, Status,

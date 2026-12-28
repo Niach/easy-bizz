@@ -8,13 +8,15 @@ use std::sync::Arc;
 use easy_bizz_app::mail::{
     MailAttachment, MailBatch, MailError, MailMessage, MailRequest, MailTransport, Skipped,
 };
-use easy_bizz_app::{FixedKeyStore, Runner};
+use easy_bizz_app::{Error, FixedKeyStore, Outbox, Runner};
 use easy_bizz_desktop::app::{App, Places};
 use easy_bizz_desktop::backend::{
-    Backend, Booking, Company, Customer, Draft, DraftLine, Filter, InvoiceId, MailAccount,
+    Backend, Booking, ChartId, Company, Customer, Draft, DraftLine, Filter, InvoiceId, MailAccount,
+    SmtpAccount,
 };
 use rust_decimal::{Decimal, RoundingStrategy};
 use tempfile::TempDir;
+use uuid::Uuid;
 
 pub struct Demo {
     pub app: Arc<App>,
@@ -220,6 +222,30 @@ impl MailTransport for Mailbox {
     }
 }
 
+/// A mail server that takes every mail of the one account.
+struct Post;
+
+impl Outbox for Post {
+    fn check(&self, _: &SmtpAccount, password: &str) -> easy_bizz_app::Result<()> {
+        if password == PASSWORD {
+            return Ok(());
+        }
+        Err(Error::Mail {
+            text: "Die Anmeldung wurde abgelehnt. Bitte Benutzername und Passwort prüfen.".into(),
+            original: "535 5.7.8 authentication failed".into(),
+        })
+    }
+
+    fn send(
+        &self,
+        account: &SmtpAccount,
+        password: &str,
+        _: &lettre::Message,
+    ) -> easy_bizz_app::Result<()> {
+        self.check(account, password)
+    }
+}
+
 impl Demo {
     /// Nothing set up yet.
     pub fn fresh() -> Self {
@@ -236,7 +262,8 @@ impl Demo {
     fn over(folder: TempDir) -> Self {
         let places = Places::inside(folder.path());
         let app = App::new(places, Box::new(FixedKeyStore::new([7; 32])))
-            .with_outside(Runner::InProcess, Box::new(Mailbox));
+            .with_outside(Runner::InProcess, Box::new(Mailbox))
+            .with_outbox(Box::new(Post));
         Demo {
             app: Arc::new(app),
             folder,
@@ -271,6 +298,18 @@ impl Demo {
             .set_mail_account(id, &account, password)
             .expect("set it up");
         self.app.fetch(id).expect("fetch");
+    }
+
+    /// Lets invoices go out through [`Post`].
+    #[allow(dead_code)]
+    pub fn add_smtp(&self) {
+        let account = SmtpAccount {
+            server: "smtp.example.org".into(),
+            username: "laden@example.org".into(),
+        };
+        self.app
+            .set_smtp_account(&account, PASSWORD)
+            .expect("set it up");
     }
 
     /// Invoices by mail, and one of them once more in another file. Gives
@@ -347,6 +386,25 @@ impl Demo {
         self.app.issue(id).expect("issue the invoice")
     }
 
+    /// Exports the first month, which closes it; what is open is set aside.
+    pub fn hand_over(&self) {
+        let folder = self.folder.path().join("datev");
+        std::fs::create_dir_all(&folder).expect("the export folder");
+        let months = self.app.months().expect("months");
+        let first = months.iter().min_by_key(|m| m.month).expect("a month");
+        for row in &first.open {
+            self.app.set_aside(row.id).expect("set aside");
+        }
+        self.app.export_datev(first.month, &folder).expect("export");
+    }
+
+    /// The tax adviser works with SKR04.
+    pub fn use_skr04(&self) {
+        let mut settings = self.app.settings().expect("settings");
+        settings.datev.chart = ChartId::Skr04;
+        self.app.save_settings(&settings).expect("save settings");
+    }
+
     /// A shop with a few weeks of business.
     pub fn new() -> Self {
         let demo = Demo::empty();
@@ -388,21 +446,30 @@ impl Demo {
             vec![line("Dekoration Empfang", "1", "LS", "480.00", 19)],
         ));
         app.cancel(wrong).expect("cancel it");
-        demo.issue(draft(
-            &hotel,
-            "2026-11-09",
-            vec![
-                line(
-                    "Dekoration Empfang und Frühstücksraum",
-                    "1",
-                    "LS",
-                    "520.00",
-                    19,
-                ),
-                line("Schnittblumen", "40", "C62", "2.80", 7),
-                line("Aufbau vor Ort", "3.5", "HUR", "48.00", 19),
-            ],
-        ));
+        demo.issue(Draft {
+            delivery_date: None,
+            period_start: "2026-11-02".parse().ok(),
+            period_end: "2026-11-06".parse().ok(),
+            order_reference: "HP-2026-118".into(),
+            ..draft(
+                &hotel,
+                "2026-11-09",
+                vec![
+                    DraftLine {
+                        description: "Gestecke für zwölf Tische\nWöchentlicher Wechsel".into(),
+                        ..line(
+                            "Dekoration Empfang und Frühstücksraum",
+                            "1",
+                            "LS",
+                            "520.00",
+                            19,
+                        )
+                    },
+                    line("Schnittblumen", "40", "C62", "2.80", 7),
+                    line("Aufbau vor Ort", "3.5", "HUR", "48.00", 19),
+                ],
+            )
+        });
         demo.take_in(
             "netz.xml",
             Received {
@@ -471,7 +538,42 @@ impl Demo {
             )
         })
         .expect("save the draft");
+        for (number, day) in [
+            ("RE-2026-0001", "2026-10-23"),
+            ("2026-003977", "2026-11-10"),
+            ("9000 1234 5678", "2026-11-27"),
+            ("RE-88123", "2026-12-02"),
+        ] {
+            demo.pay(number, day);
+        }
         demo
+    }
+
+    pub fn pay(&self, number: &str, day: &str) {
+        let day = day.parse().expect("a day");
+        self.app
+            .set_paid(self.find(number), Some(day))
+            .expect("mark it as paid");
+    }
+
+    /// A made-up mark for the head of the invoices, as a file.
+    #[allow(dead_code)]
+    pub fn logo(&self) -> PathBuf {
+        self.file("logo.png", include_bytes!("logo.png"))
+    }
+
+    /// A draft that uses every field an invoice can do without.
+    #[allow(dead_code)]
+    pub fn draft_with_everything(&self) -> Uuid {
+        let mut draft = self.app.drafts().expect("the drafts")[0].clone();
+        draft.id = Uuid::nil();
+        draft.delivery_date = None;
+        draft.period_start = "2026-11-30".parse().ok();
+        draft.period_end = "2026-12-04".parse().ok();
+        draft.order_reference = "CS-2026-044".into();
+        draft.lines[0].description =
+            "Tanne und Eukalyptus, Durchmesser 40 cm\nmit vier Kerzen in Creme".into();
+        self.app.save_draft(&draft).expect("save the draft")
     }
 
     /// Books an invoice the way the app proposes.

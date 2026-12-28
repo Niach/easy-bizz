@@ -15,7 +15,7 @@
       "url": "https://www.datev-community.de/ocurf25565/attachments/ocurf25565/Betriebliches-Rechnungswesen/46948/1/0907049%20-%20Steuerschl%C3%BCssel-Tabelle_2023_-_SKR03_-_SKR04.pdf"
     },
     {
-      "title": "DATEV Kontenrahmen SKR 04, Art.-Nr. 11175, gültig ab 01.01.2026 (for the SKR04 slot)",
+      "title": "DATEV Kontenrahmen SKR 04, Art.-Nr. 11175, gültig ab 01.01.2026 (see skr04.json)",
       "url": "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
     },
     {
@@ -35,7 +35,7 @@
     "On an AM/AV account no BU key is entered: DATEV splits the tax off itself. BU keys are for accounts without an automatic, or 40 to lift the automatic.",
     "0 %: the 2023 table extends keys 100 (Umsatzsteuer) and 400 (Vorsteuer) with a 0 % rate selection; there is no 1-2-digit 0 % key. easy-bizz books 0 % sales on 8290 (AM) and 0 % purchases on 3200 (no automatic), both without a key.",
     "The three-digit keys (101/102/401/402/171) are equivalents of the one-digit ones; the one-digit keys remain usable.",
-    "SKR04 equivalents (SKR 04 2026): 8400->4400, 3400->5400, 1000->1600, 1360->1460, 1571->1401, 1576->1406, 1771->3801, 1776->3806. Data comes with skr04.json."
+    "The SKR04 account for each of these: `skr03` in skr04.json."
   ],
   "sachkontenlaenge": 4,
   "roles": {
@@ -54,8 +54,18 @@
       "19": 3400,
       "7": 3300,
       "0": 3200
-    }
+    },
+    "intra_eu_supply": 8125,
+    "export": 8120,
+    "reverse_charge_supply": 8337,
+    "small_business": 8192,
+    "intra_eu_purchase": 3425,
+    "reverse_charge_domestic": 3120,
+    "reverse_charge_eu": 3123,
+    "reverse_charge_abroad": 3125
   },
+  "income": { "first": 8000, "last": 8999 },
+  "expenses": { "first": 3000, "last": 4999 },
   "accounts": [
     {
       "number": 1000,

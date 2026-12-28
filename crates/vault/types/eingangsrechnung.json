@@ -86,6 +86,14 @@
       "required": true
     },
     {
+      "name": "amount_due",
+      "type": "money",
+      "label": {
+        "de": "Zahlbetrag",
+        "en": "Amount due"
+      }
+    },
+    {
       "name": "format",
       "type": "string",
       "label": {

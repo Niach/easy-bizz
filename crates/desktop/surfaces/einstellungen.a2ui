@@ -1,16 +1,22 @@
 $/busy = false
 $/state = ""
 $/tab = "firma"
+$/logo = ""
 $/next = ""
 $/folder = ""
 $/backup_name = ""
+$/backed_up = ""
+$/chart_note = ""
 $/key = {first: "", second: ""}
 $/restoring = false
 $/problems = {}
 $/extension = {state: "", access: [], remarks: []}
 $/editing = false
 $/removing = false
-$/form = {company: {}, datev: {}, next_number: "", mail: {server: "", folder: "", username: "", password: ""}}
+$/smtp = {state: ""}
+$/smtp_editing = false
+$/smtp_removing = false
+$/form = {company: {}, datev: {}, next_number: "", mail: {server: "", folder: "", username: "", password: ""}, smtp: {server: "", username: "", password: ""}}
 title = Heading(text="Einstellungen", level="h2")
 head = Stack(direction="horizontal", align="center", style={minHeight: 40}, children=[title])
 tabs = Segmented(items=[{label: "Firma", value: "firma"}, {label: "Steuerberatung", value: "steuerberatung"}, {label: "Sicherung", value: "sicherung"}, {label: "Erweiterungen", value: "erweiterungen"}], value=$/tab)
@@ -37,6 +43,17 @@ number_head = Heading(text="Rechnungsnummern", level="h4")
 next_number = Input(name="next_number", label="Nächste Nummer", value=$/form/next_number)
 next_shown = Text(text=concat(values=["Vorschau: ", $/next]), variant="muted")
 number = Stack(gap="md", children=[number_head, next_number, next_shown])
+logo_head = Heading(text="Logo", level="h4")
+logo_text = Text(text="Steht oben auf dem PDF neuer Rechnungen.", variant="muted")
+logo_words = Stack(gap="xs", children=[logo_head, logo_text], style={flexGrow: 1, flexShrink: 1, minWidth: 0})
+logo_remove = Button(label="Entfernen", variant="ghost", disabled=$/busy, visible=required(value=$/logo), on={press: Event("logo-entfernen")})
+logo_choose = Button(label=cond(if=eq(a=$/logo, b=""), then="Bild wählen", else="Ändern"), variant="outline", disabled=$/busy, on={press: Event("logo-waehlen")})
+logo_actions = Stack(direction="horizontal", gap="sm", style={flexShrink: 0}, children=[logo_remove, logo_choose])
+logo_row = Stack(direction="horizontal", gap="lg", align="center", children=[logo_words, logo_actions])
+logo_image = Image(src=$/logo, alt="Ihr Logo", fit="contain", width=240, height=88)
+logo_paper = Stack(direction="horizontal", children=[logo_image], visible=required(value=$/logo))
+logo_group = Stack(gap="md", children=[logo_row, logo_paper])
+logo_card = Card(children=[logo_group], visible=eq(a=$/tab, b="firma"))
 company_save = FormActions(submit="Speichern")
 company_fields = Stack(gap="xl", children=[address, tax, person, number, company_save])
 address = Stack(gap="md", children=[name, street, place])
@@ -46,15 +63,19 @@ advisor_text = Text(text="Die Nummern für den DATEV-Export erhalten Sie von Ihr
 consultant = Input(name="consultant", label="Beraternummer", value=$/form/datev/consultant)
 client = Input(name="client", label="Mandantennummer", value=$/form/datev/client)
 advisor_numbers = FieldGroup(children=[consultant, client])
+chart = Select(name="chart", label="Kontenrahmen", description="Fragen Sie Ihre Steuerberatung. Nach dem ersten Export steht der Kontenrahmen fest.", value=$/form/datev/chart, options=[{value: "SKR03", label: "SKR03"}, {value: "SKR04", label: "SKR04"}], visible=eq(a=$/chart_note, b=""))
+chart_note = Text(text=$/chart_note, variant="muted", visible=required(value=$/chart_note))
 advisor_save = FormActions(submit="Speichern")
-advisor_fields = Stack(gap="md", children=[advisor_text, advisor_numbers, advisor_save])
+advisor_fields = Stack(gap="md", children=[advisor_text, advisor_numbers, chart, chart_note, advisor_save])
 advisor_form = Form(name="steuerberatung", busy=$/busy, on={submit: Event("speichern")}, children=[advisor_fields])
 advisor_card = Card(children=[advisor_form], visible=eq(a=$/tab, b="steuerberatung"))
 backup_head = Heading(text="Sicherung", level="h4")
 backup_text = Text(text="Speichern Sie alle Rechnungen und Buchungen in einer Datei auf einem anderen Gerät.", variant="muted")
 restore = Button(label="Wiederherstellen", variant="outline", disabled=$/busy, on={press: set(path="/restoring", value=true)})
 backup = Button(label="Sicherung erstellen", disabled=$/busy, on={press: Event("sichern", {name: $/backup_name})})
-backup_actions = Stack(direction="horizontal", gap="sm", justify="end", children=[restore, backup])
+backup_buttons = Stack(direction="horizontal", gap="sm", style={flexShrink: 0}, children=[restore, backup])
+backup_last = Text(text=$/backed_up, variant="muted")
+backup_actions = Stack(direction="horizontal", gap="md", justify="between", align="center", children=[backup_last, backup_buttons])
 backup_group = Stack(gap="md", children=[backup_head, backup_text, backup_actions])
 backup_card = Card(children=[backup_group])
 key_head = Heading(text="Wiederherstellungsschlüssel", level="h4")
@@ -121,5 +142,38 @@ mail_no = Button(label="Abbrechen", variant="outline", on={press: set(path="/rem
 mail_yes = Button(label="Entfernen", variant="destructive", disabled=$/busy, on={press: Event("erweiterung-entfernen")})
 mail_ask_actions = Stack(direction="horizontal", gap="sm", justify="end", children=[mail_no, mail_yes])
 mail_ask = Dialog(title="Postfach entfernen?", open=$/removing, children=[mail_ask_text], slots={footer: mail_ask_actions})
-body = Stack(gap="lg", children=[tabs_row, company_card, advisor_card, safety, mail], visible=eq(a=$/state, b="da"))
-root = Stack(gap="xl", children=[head, body, restore_ask, mail_ask], style={maxWidth: 680})
+smtp_name = Heading(text="E-Mail-Versand (SMTP)", level="h4")
+smtp_about = Text(text="Sendet Ihre Rechnungen über Ihr eigenes E-Mail-Konto. Das Passwort wird verschlüsselt gespeichert.", variant="muted", visible=not(value=eq(a=$/smtp/state, b="bereit")))
+smtp_words = Stack(gap="xs", children=[smtp_name, smtp_about])
+smtp_add = Button(label="Einrichten", disabled=$/busy, on={press: set(path="/smtp_editing", value=true)})
+smtp_add_row = Stack(direction="horizontal", justify="end", children=[smtp_add], visible=and(values=[eq(a=$/smtp/state, b="neu"), not(value=$/smtp_editing)]))
+smtp_server = Input(name="smtp_server", label="SMTP-Server", placeholder="smtp.example.org", value=$/form/smtp/server)
+smtp_user = Input(name="smtp_username", label="Benutzername", placeholder="Meist die E-Mail-Adresse", value=$/form/smtp/username)
+smtp_password = Input(name="smtp_password", label="Passwort", type="password", value=$/form/smtp/password)
+smtp_login = FieldGroup(children=[smtp_user, smtp_password])
+smtp_hint = Text(text=cond(if=eq(a=$/smtp/state, b="bereit"), then="Lassen Sie das Passwort leer, wenn es gleich bleibt.", else="Viele Anbieter verlangen ein App-Passwort. Sie legen es in Ihrem E-Mail-Konto an."), variant="muted")
+smtp_problem_icon = Icon(name="ui-error", tone="danger")
+smtp_problem_text = Text(text=$/smtp/problem, live="polite")
+smtp_problem_original = Text(text=$/smtp/original, variant="caption", style={color: "$color.mutedForeground"})
+smtp_problem_words = Stack(gap="xs", children=[smtp_problem_text, smtp_problem_original], style={flexGrow: 1, flexShrink: 1, minWidth: 0})
+smtp_problem = Stack(direction="horizontal", gap="sm", align="start", children=[smtp_problem_icon, smtp_problem_words], visible=required(value=$/smtp/problem))
+smtp_back = Button(label="Abbrechen", variant="ghost", disabled=$/busy, on={press: Event("versand-verwerfen")})
+smtp_save = FormActions(submit="Verbinden", children=[smtp_back])
+smtp_fields = Stack(gap="md", children=[smtp_server, smtp_login, smtp_hint, smtp_problem, smtp_save])
+smtp_form = Form(name="versand", busy=$/busy, on={submit: Event("versand-verbinden")}, children=[smtp_fields], visible=$/smtp_editing)
+smtp_account = Text(text=$/smtp/username, variant="label", truncate="end")
+smtp_place = Text(text=$/smtp/server, variant="muted", truncate="end")
+smtp_who = Stack(gap="xs", children=[smtp_account, smtp_place])
+smtp_drop = Button(label="Entfernen", variant="ghost", disabled=$/busy, on={press: set(path="/smtp_removing", value=true)})
+smtp_change = Button(label="Zugang ändern", variant="outline", disabled=$/busy, on={press: set(path="/smtp_editing", value=true)})
+smtp_actions = Stack(direction="horizontal", gap="sm", justify="end", children=[smtp_drop, smtp_change])
+smtp_ready = Stack(gap="lg", children=[smtp_who, smtp_actions], visible=and(values=[eq(a=$/smtp/state, b="bereit"), not(value=$/smtp_editing)]))
+smtp_group = Stack(gap="lg", children=[smtp_words, smtp_add_row, smtp_form, smtp_ready])
+smtp = Card(children=[smtp_group], visible=eq(a=$/tab, b="erweiterungen"))
+smtp_ask_text = Text(text="Zugang und Passwort werden gelöscht.")
+smtp_no = Button(label="Abbrechen", variant="outline", on={press: set(path="/smtp_removing", value=false)})
+smtp_yes = Button(label="Entfernen", variant="destructive", disabled=$/busy, on={press: Event("versand-entfernen")})
+smtp_ask_actions = Stack(direction="horizontal", gap="sm", justify="end", children=[smtp_no, smtp_yes])
+smtp_ask = Dialog(title="E-Mail-Versand entfernen?", open=$/smtp_removing, children=[smtp_ask_text], slots={footer: smtp_ask_actions})
+body = Stack(gap="lg", children=[tabs_row, logo_card, company_card, advisor_card, safety, smtp, mail], visible=eq(a=$/state, b="da"))
+root = Stack(gap="xl", children=[head, body, restore_ask, mail_ask, smtp_ask], style={maxWidth: 680})

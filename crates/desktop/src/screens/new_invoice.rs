@@ -21,7 +21,8 @@ pub const ROUTES: &[Route] = &[
     Route::new(CHANGE, typed),
     Route::new("kunde", choose_customer),
     Route::new("position", add_line),
-    Route::new("position-weg", remove_line),
+    Route::new("position-mehr", change_line),
+    Route::new("zeitraum", switch_period),
     Route::new("steuersatz", choose_rate),
     Route::new("pruefen", check),
     Route::new("ausstellen", issue),
@@ -37,6 +38,10 @@ struct Form {
     customer: Customer,
     date: Option<String>,
     delivery_date: Option<String>,
+    /// Whether a period stands in place of the day.
+    period: bool,
+    period_start: Option<String>,
+    period_end: Option<String>,
     /// Days to pay, as the option's value.
     payment: String,
     /// `zugferd` or `xrechnung`.
@@ -44,6 +49,8 @@ struct Form {
     /// The reason for 0 % as the core names it, or nothing.
     tax_free: String,
     order_reference: String,
+    /// Whether the field for it is there.
+    ordered: bool,
     note: String,
     lines: Vec<Line>,
 }
@@ -53,6 +60,9 @@ struct Form {
 struct Line {
     key: String,
     name: String,
+    description: String,
+    /// Whether the field for it is there.
+    described: bool,
     /// Empty is one, as the field shows: a 1 to type over gave 121.
     quantity: String,
     unit: String,
@@ -66,6 +76,8 @@ impl Default for Line {
         Line {
             key: Uuid::new_v4().to_string(),
             name: String::new(),
+            description: String::new(),
+            described: false,
             quantity: String::new(),
             unit: "C62".into(),
             price: String::new(),
@@ -81,10 +93,14 @@ impl Default for Form {
             customer: Customer::default(),
             date: None,
             delivery_date: Some(today().to_string()),
+            period: false,
+            period_start: None,
+            period_end: None,
             payment: "14".into(),
             format: "zugferd".into(),
             tax_free: String::new(),
             order_reference: String::new(),
+            ordered: false,
             note: String::new(),
             lines: vec![Line::default()],
         }
@@ -129,6 +145,7 @@ impl Form {
             };
             DraftLine {
                 name: l.name.clone(),
+                description: l.description.clone(),
                 quantity: match l.quantity.trim() {
                     "" => Decimal::ONE,
                     typed => read("quantity", typed, ""),
@@ -136,14 +153,16 @@ impl Form {
                 unit: l.unit.clone(),
                 price: read("price", &l.price, "Der Preis fehlt."),
                 vat_rate: l.rate.parse().unwrap_or_default(),
-                ..DraftLine::default()
             }
         });
+        let of_period = |day| parse_date(day).filter(|_| self.period);
         let draft = Draft {
             id: self.id,
             customer: self.customer.clone(),
             date: parse_date(&self.date),
-            delivery_date: parse_date(&self.delivery_date),
+            delivery_date: parse_date(&self.delivery_date).filter(|_| !self.period),
+            period_start: of_period(&self.period_start),
+            period_end: of_period(&self.period_end),
             payment_days: self.payment.parse().ok(),
             order_reference: self.order_reference.clone(),
             note: self.note.clone(),
@@ -154,7 +173,6 @@ impl Form {
             } else {
                 IssueFormat::Zugferd
             },
-            ..Draft::default()
         };
         (draft, wrong)
     }
@@ -165,6 +183,9 @@ impl Form {
             customer: draft.customer.clone(),
             date: draft.date.map(|d| d.to_string()),
             delivery_date: draft.delivery_date.map(|d| d.to_string()),
+            period: draft.period_start.is_some() || draft.period_end.is_some(),
+            period_start: draft.period_start.map(|d| d.to_string()),
+            period_end: draft.period_end.map(|d| d.to_string()),
             payment: draft.payment_days.unwrap_or(0).to_string(),
             format: match draft.format {
                 IssueFormat::Zugferd => "zugferd".into(),
@@ -175,12 +196,15 @@ impl Form {
                 .and_then(|v| v.as_str().map(String::from))
                 .unwrap_or_default(),
             order_reference: draft.order_reference.clone(),
+            ordered: !draft.order_reference.is_empty(),
             note: draft.note.clone(),
             lines: draft
                 .lines
                 .iter()
                 .map(|l| Line {
                     name: l.name.clone(),
+                    description: l.description.clone(),
+                    described: !l.description.is_empty(),
                     quantity: if l.quantity == Decimal::ONE {
                         String::new()
                     } else {
@@ -201,7 +225,10 @@ impl Form {
         let nothing = |texts: &[&String]| texts.iter().all(|t| t.trim().is_empty());
         nothing(&[&c.name, &c.street, &c.post_code, &c.city, &c.vat_id])
             && nothing(&[&self.note, &self.order_reference])
-            && self.lines.iter().all(|l| nothing(&[&l.name, &l.price]))
+            && self
+                .lines
+                .iter()
+                .all(|l| nothing(&[&l.name, &l.description, &l.price]))
     }
 
     fn without_vat(&self) -> bool {
@@ -286,8 +313,10 @@ fn show(backend: &dyn Backend, request: &Request, update: Update, form: &Form) -
         .set("/sums", sums(&preview))
         .set("/without_vat", form.without_vat())
         .set("/xrechnung", form.format == "xrechnung")
-        .set("/several", form.lines.len() > 1)
         .set("/suggestions", suggestions(&customers, &form.customer.name));
+    for (i, line) in form.lines.iter().enumerate() {
+        update = update.set(format!("/form/lines/{i}/menu"), line_menu(form, line));
+    }
     for (i, line) in preview.content.lines.iter().enumerate() {
         update = update.set(
             format!("/form/lines/{i}/total"),
@@ -300,6 +329,20 @@ fn show(backend: &dyn Backend, request: &Request, update: Update, form: &Form) -
     Ok(update)
 }
 
+/// What can be done with a line besides filling it in.
+fn line_menu(form: &Form, line: &Line) -> Value {
+    let description = if line.described {
+        "Beschreibung entfernen"
+    } else {
+        "Beschreibung hinzufügen"
+    };
+    let mut items = vec![json!({"label": description, "value": "beschreibung"})];
+    if form.lines.len() > 1 {
+        items.push(json!({"label": "Position entfernen", "value": "weg", "destructive": true}));
+    }
+    items.into()
+}
+
 /// Ours first: "Das ist keine Zahl." says more than "Der Preis fehlt."
 /// And 0 % without a reason is one question, not one per line.
 fn all_problems(
@@ -307,6 +350,13 @@ fn all_problems(
     mut ours: Vec<FieldProblem>,
     mut theirs: Vec<FieldProblem>,
 ) -> Vec<FieldProblem> {
+    // The core cannot know which of the two is asked for.
+    if form.period
+        && let Some(p) = theirs.iter_mut().find(|p| p.field == "delivery_date")
+    {
+        p.field = "period_start".into();
+        p.message = "Der Leistungszeitraum fehlt.".into();
+    }
     if form.without_vat() && form.tax_free.is_empty() {
         let before = theirs.len();
         theirs.retain(|p| !p.field.ends_with(".vat_rate") && p.field != "tax_free");
@@ -323,7 +373,7 @@ fn all_problems(
 }
 
 /// The fields a person sees, by the core's name for them.
-const FIELDS: [&str; 9] = [
+const FIELDS: [&str; 11] = [
     "customer.name",
     "customer.street",
     "customer.post_code",
@@ -332,6 +382,8 @@ const FIELDS: [&str; 9] = [
     "customer.email",
     "customer.buyer_reference",
     "delivery_date",
+    "period_start",
+    "period_end",
     "tax_free",
 ];
 
@@ -443,13 +495,27 @@ fn add_line(backend: &dyn Backend, request: &Request) -> Result<Update> {
     set_lines(backend, request, form)
 }
 
-fn remove_line(backend: &dyn Backend, request: &Request) -> Result<Update> {
+fn change_line(backend: &dyn Backend, request: &Request) -> Result<Update> {
     let mut form = read(request)?;
-    form.lines.retain(|l| l.key != request.text("key"));
-    if form.lines.is_empty() {
-        form.lines.push(Line::default());
+    let key = request.text("key");
+    if request.text("what") == "weg" {
+        form.lines.retain(|l| l.key != key);
+        if form.lines.is_empty() {
+            form.lines.push(Line::default());
+        }
+    } else if let Some(line) = form.lines.iter_mut().find(|l| l.key == key) {
+        line.described = !line.described;
+        line.description.clear();
     }
     set_lines(backend, request, form)
+}
+
+/// Between a day and a period. The one not shown is kept, but not used.
+fn switch_period(backend: &dyn Backend, request: &Request) -> Result<Update> {
+    let mut form = read(request)?;
+    form.period = !form.period;
+    let period = form.period;
+    rewrite(backend, request, form, |u| u.set("/form/period", period))
 }
 
 /// An invoice is without VAT as a whole or not at all: 0 % on one line is
@@ -551,6 +617,35 @@ mod tests {
         assert_eq!(back.lines[0].price, "1250,50");
         assert_eq!(back.lines[0].quantity, "−2");
         assert_eq!(back.draft().0, draft);
+    }
+
+    #[test]
+    fn a_draft_with_a_period_opens_with_its_fields() {
+        let draft = Draft {
+            period_start: "2026-11-02".parse().ok(),
+            period_end: "2026-11-06".parse().ok(),
+            order_reference: "B-4711".into(),
+            lines: vec![DraftLine {
+                description: "Mit Schleife".into(),
+                ..DraftLine::default()
+            }],
+            ..Draft::default()
+        };
+        let mut form = Form::of(&draft);
+        assert!(form.period && form.ordered && form.lines[0].described);
+        let back = form.draft().0;
+        assert_eq!(back.period_start, draft.period_start);
+        assert_eq!(back.period_end, draft.period_end);
+        assert_eq!(back.order_reference, draft.order_reference);
+        assert_eq!(back.lines[0].description, "Mit Schleife");
+        // The one that is not shown does not count.
+        form.delivery_date = Some("2026-11-09".into());
+        assert_eq!(form.draft().0.delivery_date, None);
+        form.period = false;
+        let day = form.draft().0;
+        assert_eq!((day.period_start, day.period_end), (None, None));
+        assert!(day.delivery_date.is_some());
+        assert!(!Form::default().period && !Form::default().ordered);
     }
 
     #[test]

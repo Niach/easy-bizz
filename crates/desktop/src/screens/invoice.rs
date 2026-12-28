@@ -1,21 +1,28 @@
 //! One invoice: who, what, how much, until when, and whether it is in order.
 
+use chrono::{Local, NaiveDate};
 use rust_decimal::Decimal;
 use serde_json::{Value, json};
 
+use super::extensions::moment;
 use super::{Screen, date, money, number, percent, unit, unit_price};
 use crate::backend::view::{Content, PartyView};
 use crate::backend::{
     Backend, CheckResult, Direction, FindingLevel, InvoiceDetail, InvoiceId, InvoiceKind,
-    InvoiceRow, Result, Status, UserError, Verdict,
+    InvoiceRow, Letter, Result, Status, UserError, Verdict,
 };
-use crate::router::{Ask, Go, OPEN, Request, Route, Update};
+use crate::router::{Ask, Go, OPEN, Request, Route, Tone, Update, problems};
 
 pub const ROUTES: &[Route] = &[
     Route::new(OPEN, open),
     Route::new("zurueck", back),
     Route::new("oeffnen", show_original),
     Route::asking("speichern", Ask::Save, save_copy),
+    Route::new("senden", write_letter),
+    Route::new("absenden", send),
+    Route::new("bezahlt", ask_paid),
+    Route::new("bezahlt-am", set_paid),
+    Route::new("unbezahlt", set_unpaid),
     Route::new("stornieren", cancel),
     Route::new("gegenstueck", counterpart),
     Route::new("buchen", book),
@@ -46,7 +53,16 @@ fn open(backend: &dyn Backend, request: &Request) -> Result<Update> {
     };
     Ok(Update::new()
         .set("/invoice", shown(&detail, &related))
+        .set("/sent", sent(backend, row.id)?)
         .set("/state", "da"))
+}
+
+/// `Gesendet am 28.01.2027 um 14:05 an laden@example.org`
+fn sent(backend: &dyn Backend, id: InvoiceId) -> Result<String> {
+    let today = Local::now().date_naive();
+    Ok(backend.last_sent(id)?.map_or(String::new(), |s| {
+        format!("Gesendet {} an {}", moment(s.at, today), s.to)
+    }))
 }
 
 fn kind(row: &InvoiceRow) -> &'static str {
@@ -71,6 +87,9 @@ fn shown(detail: &InvoiceDetail, related: &str) -> Value {
         }
         .into(),
     );
+    if row.overdue(Local::now().date_naive()) {
+        line.push("überfällig".into());
+    }
     let mut facts = Vec::new();
     let mut fact = |label: &str, value: Option<String>, strong: bool| {
         if let Some(value) = value.filter(|v| !v.is_empty()) {
@@ -81,19 +100,18 @@ fn shown(detail: &InvoiceDetail, related: &str) -> Value {
     match content.filter(|c| row.gross.is_some_and(|g| g != c.amount_due)) {
         // Only one amount may look like the one to pay.
         Some(c) => {
-            fact("Noch zu zahlen", Some(money(c.amount_due, currency)), true);
+            fact(to_pay(row), Some(money(c.amount_due, currency)), true);
             fact("Rechnungsbetrag", gross, false);
         }
         None => fact("Betrag", gross, true),
     }
-    fact("Fällig am", row.due_date.map(date), true);
+    fact("Bezahlt am", row.paid.map(date), true);
+    fact("Fällig am", row.due_date.map(date), row.paid.is_none());
     fact("Rechnungsdatum", row.date.map(date), false);
     if let Some(c) = content {
         fact("Lieferdatum", c.delivery_date.map(date), false);
-        if let Some((from, to)) = c.period {
-            let text: Vec<String> = [from, to].into_iter().flatten().map(date).collect();
-            fact("Zeitraum", Some(text.join(" bis ")), false);
-        }
+        fact("Leistungszeitraum", c.period.and_then(period), false);
+        fact("Bestellnummer", c.order_reference.clone(), false);
     }
     let (to_cancel, relation) = match (row.cancelled_by, row.cancels) {
         (Some(_), _) => (false, format!("Storniert mit {related}")),
@@ -134,6 +152,8 @@ fn shown(detail: &InvoiceDetail, related: &str) -> Value {
         "line": line.join(" · "),
         "issued": row.direction == Direction::Outgoing,
         "to_cancel": to_cancel,
+        "unpaid": row.open,
+        "paid": row.paid.is_some(),
         "relation": relation,
         "file": detail.file.name,
         "facts": facts,
@@ -149,6 +169,24 @@ fn shown(detail: &InvoiceDetail, related: &str) -> Value {
         "sums": content.map(|c| sums(c, row, currency)),
         "payment": content.map(|c| payment(c, currency)),
         "notes": content.map(|c| c.notes.iter().map(|n| json!({"text": n})).collect::<Vec<_>>()),
+    })
+}
+
+fn to_pay(row: &InvoiceRow) -> &'static str {
+    match row.paid {
+        Some(_) => "Zu zahlen",
+        None => "Noch zu zahlen",
+    }
+}
+
+/// `01.11.2026 bis 30.11.2026`, or the half that is given.
+fn period((from, to): (Option<NaiveDate>, Option<NaiveDate>)) -> Option<String> {
+    Some(match (from, to) {
+        (Some(from), Some(to)) if from == to => date(from),
+        (Some(from), Some(to)) => format!("{} bis {}", date(from), date(to)),
+        (Some(from), None) => format!("ab {}", date(from)),
+        (None, Some(to)) => format!("bis {}", date(to)),
+        (None, None) => return None,
     })
 }
 
@@ -279,7 +317,7 @@ fn sums(content: &Content, row: &InvoiceRow, currency: &str) -> Vec<Value> {
         sum("Rundung".into(), rounding, false);
     }
     if row.gross != Some(content.amount_due) {
-        sum("Noch zu zahlen".into(), content.amount_due, true);
+        sum(to_pay(row).into(), content.amount_due, true);
     }
     out
 }
@@ -323,6 +361,92 @@ fn save_copy(backend: &dyn Backend, request: &Request) -> Result<Update> {
     };
     backend.save_copy(id(request)?, file)?;
     Ok(Update::new().done(format!("Gespeichert: {}", file.display())))
+}
+
+/// Opens the mail with everything filled in; without an account, the place
+/// to set one up.
+fn write_letter(backend: &dyn Backend, request: &Request) -> Result<Update> {
+    if backend.smtp_account()?.is_none() {
+        return Ok(Update::new()
+            .say(
+                Tone::Warning,
+                "Richten Sie zuerst den E-Mail-Versand ein.",
+                "",
+            )
+            .go(Go::to(Screen::Settings).with("/tab", "erweiterungen")));
+    }
+    let id = id(request)?;
+    let company = backend.settings()?.company.name;
+    let letter = letter(&backend.invoice(id)?.row, &company);
+    let to = backend.customer_email(id)?.unwrap_or_default();
+    Ok(Update::new()
+        .set(
+            "/form",
+            json!({"to": to, "subject": letter.subject, "text": letter.text}),
+        )
+        .set("/refused", "")
+        .set("/sending", true))
+}
+
+fn letter(row: &InvoiceRow, company: &str) -> Letter {
+    let what = kind(row);
+    let number = row.number.as_deref().unwrap_or_default();
+    let day = row
+        .date
+        .map_or(String::new(), |d| format!(" vom {}", date(d)));
+    let currency = row.currency.as_deref().unwrap_or("EUR");
+    let over = row
+        .gross
+        .map_or(String::new(), |g| format!(" über {}", money(g, currency)));
+    Letter {
+        to: String::new(),
+        subject: format!("{what} {number} von {company}"),
+        text: format!(
+            "Guten Tag,\n\nim Anhang finden Sie die {what} {number}{day}{over}.\n\nMit freundlichen Grüßen\n{company}"
+        ),
+    }
+}
+
+/// What goes wrong is said in the dialog, which stays open.
+fn send(backend: &dyn Backend, request: &Request) -> Result<Update> {
+    let id = id(request)?;
+    let sent_to = match backend.send(id, &request.form()?) {
+        Ok(sent) => sent.to,
+        Err(e) if !e.fields.is_empty() => {
+            return Ok(Update::new()
+                .set("/refused", "")
+                .set("/problems", problems(&e.fields)));
+        }
+        Err(e) => return Ok(Update::new().set("/refused", e.title)),
+    };
+    Ok(Update::new()
+        .set("/sending", false)
+        .set("/sent", sent(backend, id)?)
+        .done(format!("Gesendet an {sent_to}")))
+}
+
+/// Asks for the day; mostly it is today.
+fn ask_paid(_: &dyn Backend, _: &Request) -> Result<Update> {
+    let today = Local::now().date_naive().to_string();
+    Ok(Update::new().set("/form/paid", today).set("/paying", true))
+}
+
+/// A wrong day is said in the dialog, which stays open.
+fn set_paid(backend: &dyn Backend, request: &Request) -> Result<Update> {
+    let day = request.at("/form/paid").as_str().unwrap_or("");
+    let Ok(day) = day.parse::<NaiveDate>() else {
+        return Ok(Update::new().set("/problems", json!({"paid": "Der Tag fehlt."})));
+    };
+    match backend.set_paid(id(request)?, Some(day)) {
+        Err(e) if !e.fields.is_empty() => Ok(Update::new().set("/problems", problems(&e.fields))),
+        Err(e) => Err(e),
+        Ok(()) => Ok(open(backend, request)?.set("/paying", false)),
+    }
+}
+
+fn set_unpaid(backend: &dyn Backend, request: &Request) -> Result<Update> {
+    backend.set_paid(id(request)?, None)?;
+    open(backend, request)
 }
 
 fn cancel(backend: &dyn Backend, request: &Request) -> Result<Update> {
