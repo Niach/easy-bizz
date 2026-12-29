@@ -345,6 +345,12 @@ impl Workspace {
                 "Nur eigene Rechnungen können gesendet werden.".into(),
             ));
         }
+        // It would ask for money nobody owes any more.
+        if self.cancelled_by(id).is_some() {
+            return Err(Error::Refused(
+                "Diese Rechnung ist storniert. Bitte senden Sie die Stornorechnung.".into(),
+            ));
+        }
         let account = self.desk.smtp.clone().ok_or_else(no_account)?;
         let password = self.smtp_password()?.ok_or_else(no_account)?;
         let from = self.sender(&account).ok_or_else(no_account)?;

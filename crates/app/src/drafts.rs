@@ -166,6 +166,10 @@ pub struct DraftLine {
     /// VAT rate in percent. Ignored (0) on an invoice without VAT.
     #[serde(with = "rust_decimal::serde::float")]
     pub vat_rate: Decimal,
+    /// On an invoice without VAT, the rate this line had before, so that it
+    /// can come back. Only a note: nothing is computed from it.
+    #[serde(with = "rust_decimal::serde::float_option")]
+    pub rate_before: Option<Decimal>,
 }
 
 impl Default for DraftLine {
@@ -177,6 +181,7 @@ impl Default for DraftLine {
             unit: "C62".into(),
             price: Decimal::ZERO,
             vat_rate: Decimal::from(19),
+            rate_before: None,
         }
     }
 }
@@ -569,7 +574,8 @@ impl Draft {
 }
 
 /// The cancellation (Stornorechnung) of an issued invoice: the same content
-/// as a credit note (type 381) that names the invoice it cancels.
+/// as a credit note (type 381) that names the invoice it cancels and says
+/// what to do. The first of the terms' lines stands out on the PDF.
 pub(crate) fn cancellation(
     original: &m::Invoice,
     number: &str,
@@ -582,24 +588,23 @@ pub(crate) fn cancellation(
     i.issue_date = today;
     i.due_date = None;
     i.extended.payment_terms.clear();
-    i.payment_terms = Some("Der Betrag wird verrechnet oder erstattet.".into());
+    let cancels = format!(
+        "Diese Stornorechnung hebt die Rechnung {} auf.",
+        original.number
+    );
+    // Below zero the money went to the customer: nobody was asked to pay.
+    i.payment_terms = Some(if original.totals.total_with_vat > Decimal::ZERO {
+        format!(
+            "Bitte nicht überweisen.\n{cancels}\nBereits gezahlte Beträge werden verrechnet oder erstattet."
+        )
+    } else {
+        format!("{cancels}\nBereits ausgezahlte Beträge werden verrechnet.")
+    });
     i.process.specification_identifier = format.specification().into();
     i.preceding_invoices = vec![m::PrecedingInvoice {
         reference: original.number.clone(),
         issue_date: Some(original.issue_date),
     }];
-    i.notes.insert(
-        0,
-        m::Note {
-            subject_code: None,
-            text: format!(
-                "Stornorechnung zur Rechnung {} vom {}",
-                original.number,
-                original.issue_date.format("%d.%m.%Y")
-            ),
-            ..Default::default()
-        },
-    );
     if let Some(p) = &mut i.payment_instructions {
         p.remittance_information = some(number);
     }

@@ -16,6 +16,7 @@ impl ZugferdPort for Zugferd {
     fn create(&self, invoice: &Invoice, logo: Option<&[u8]>) -> Result<Vec<u8>, String> {
         let options = zugferd::Options {
             logo: logo.map(<[u8]>::to_vec),
+            cancellation: invoice.type_code == "381",
             ..zugferd::Options::default()
         };
         zugferd::create(invoice, &options).map_err(|e| e.to_string())

@@ -1210,3 +1210,173 @@ fn what_is_there_on_demand_is_reached_by_key(cx: &mut TestAppContext) {
     app.settle();
     assert_eq!(app.data(form, "/form/order_reference"), "B-4711");
 }
+
+impl Window<'_> {
+    /// Presses something whose control has no plain button to click.
+    fn submit(&mut self, screen: Screen, event: &str, values: Value) {
+        let mut request = Request::new(screen, event);
+        request.values = values.as_object().unwrap().clone();
+        self.shell
+            .update(self.cx, |shell, cx| shell.submit(request, cx));
+        self.settle();
+    }
+
+    fn put(&mut self, screen: Screen, path: &str, value: Value) {
+        self.shell
+            .update(self.cx, |s, cx| s.put(screen.id(), path, value, cx));
+        self.settle();
+    }
+
+    /// Chooses a rate in the way the list of rates does.
+    fn choose_rate(&mut self, line: usize, rate: &str) {
+        let form = Screen::NewInvoice;
+        self.put(form, &format!("/form/lines/{line}/rate"), rate.into());
+        let key = self.data(form, &format!("/form/lines/{line}/key"));
+        self.submit(form, "steuersatz", json!({"key": key, "rate": rate}));
+    }
+
+    fn rates(&mut self) -> Vec<Value> {
+        let lines = self.data(Screen::NewInvoice, "/form/lines");
+        let lines = lines.as_array().unwrap();
+        lines.iter().map(|l| l["rate"].clone()).collect()
+    }
+
+    fn open_draft(&mut self, demo: &Demo) {
+        let id = demo.app.drafts().unwrap()[0].id;
+        let id = format!("entwurf:{id}");
+        self.submit(Screen::Invoices, "zeigen", json!({"id": id}));
+        assert_eq!(self.screen(), Screen::NewInvoice);
+    }
+}
+
+#[gpui::test]
+fn no_vat_is_for_the_whole_invoice_and_every_line_gets_its_rate_back(cx: &mut TestAppContext) {
+    let demo = Demo::new();
+    let mut app = start(cx, &demo);
+    let (form, id) = (Screen::NewInvoice, "neue-rechnung");
+    app.open_draft(&demo);
+    assert_eq!(app.rates(), ["7", "19"]);
+    assert_eq!(app.data(form, "/sums/gross"), "236,13\u{a0}€");
+
+    // One line, but it would change the other: nothing happens unasked.
+    app.choose_rate(0, "0");
+    assert_eq!(app.rates(), ["7", "19"]);
+    assert_eq!(app.data(form, "/zeroing"), true);
+    assert_eq!(app.data(form, "/zero/rows/1/from"), "19\u{a0}%");
+    assert_eq!(app.data(form, "/zero/from"), "236,13\u{a0}€");
+    assert_eq!(app.data(form, "/zero/to"), "219,00\u{a0}€");
+    app.click_dialog(id, "zero_no");
+    assert_eq!(app.data(form, "/zeroing"), false);
+    assert_eq!(app.rates(), ["7", "19"]);
+    assert_eq!(demo.app.drafts().unwrap()[0].lines[0].vat_rate, 7.into());
+
+    app.choose_rate(0, "0");
+    app.click_dialog(id, "zero_yes");
+    assert_eq!(app.rates(), ["0", "0"]);
+    assert_eq!(app.data(form, "/without_vat"), true);
+    assert_eq!(app.data(form, "/sums/gross"), "219,00\u{a0}€");
+
+    // Back, also after the draft was closed: each line has its own rate.
+    app.go(Screen::Invoices);
+    app.open_draft(&demo);
+    assert_eq!(app.rates(), ["0", "0"]);
+    app.choose_rate(0, "7");
+    assert_eq!(app.rates(), ["7", "19"]);
+    assert_eq!(app.data(form, "/sums/gross"), "236,13\u{a0}€");
+    assert_eq!(app.data(form, "/zeroing"), false);
+}
+
+#[gpui::test]
+fn another_customer_does_not_get_the_address_of_the_one_before(cx: &mut TestAppContext) {
+    let demo = Demo::new();
+    let mut app = start(cx, &demo);
+    let (form, id) = (Screen::NewInvoice, "neue-rechnung");
+    app.open_draft(&demo);
+    assert_eq!(app.data(form, "/form/customer/street"), "Hauptstraße 8");
+    app.put(form, "/form/customer/name", "Hotel am Park GmbH".into());
+    app.click(id, "issue");
+    // Not issued with the café's address: first the question whose it is.
+    assert_eq!(app.data(form, "/asking"), false);
+    assert_eq!(app.data(form, "/addressing"), true);
+    assert_eq!(app.data(form, "/address"), "");
+    app.click_dialog(id, "address_yes");
+    assert_eq!(app.data(form, "/addressing"), true, "nothing is chosen yet");
+    // By key as well.
+    app.tab_to(id, "address_option.0");
+    app.tab_to(id, "address_option.1");
+    app.key("enter");
+    assert_eq!(app.data(form, "/address"), "zuletzt");
+    app.click_dialog(id, "address_yes");
+    assert_eq!(app.data(form, "/form/customer/street"), "Parkallee 3");
+    assert_eq!(app.data(form, "/form/customer/city"), "Potsdam");
+    assert_eq!(app.data(form, "/addressing"), false);
+    assert_eq!(app.data(form, "/asking"), true);
+    app.click_dialog(id, "ask_yes");
+    let number = app.data(Screen::Invoice, "/invoice/title");
+    assert_eq!(number, "Hotel am Park GmbH", "{:?}", app.notice());
+    let buyer = app.data(Screen::Invoice, "/invoice/parties/1/lines");
+    assert_eq!(buyer, "Parkallee 3\n14467 Potsdam");
+}
+
+#[gpui::test]
+fn a_new_address_is_kept_and_asked_about_once(cx: &mut TestAppContext) {
+    let demo = Demo::new();
+    let mut app = start(cx, &demo);
+    let (form, id) = (Screen::NewInvoice, "neue-rechnung");
+    app.open_draft(&demo);
+    app.put(form, "/form/customer/street", "Neue Straße 1".into());
+    app.click(id, "issue");
+    app.put(form, "/address", "entwurf".into());
+    app.click_dialog(id, "address_yes");
+    assert_eq!(app.data(form, "/form/customer/street"), "Neue Straße 1");
+    assert_eq!(app.data(form, "/asking"), true);
+    app.click_dialog(id, "ask_no");
+    app.click(id, "issue");
+    assert_eq!(app.data(form, "/addressing"), false);
+    assert_eq!(app.data(form, "/asking"), true);
+    app.click_dialog(id, "ask_no");
+
+    // A name nobody knows over the address of a known customer.
+    app.put(form, "/form/customer/name", "Bistro Neu".into());
+    app.put(form, "/form/customer/street", "Hauptstraße 8".into());
+    app.click(id, "issue");
+    let question = app.data(form, "/question");
+    let question = question.as_str().unwrap();
+    assert!(
+        question.contains("bisher die von Café Sonnenschein"),
+        "{question}"
+    );
+}
+
+#[gpui::test]
+fn a_cancelled_invoice_leads_to_its_cancellation(cx: &mut TestAppContext) {
+    let demo = Demo::new();
+    demo.add_smtp();
+    let (original, storno) = (demo.find("RE-2026-0002"), demo.find("RE-2026-0003"));
+    let mut app = start(cx, &demo);
+    let invoice = Screen::Invoice;
+    app.show(original);
+    // The old request for money does not go out again.
+    assert!(!app.shows("rechnung", "send"));
+    let labels = app.data(invoice, "/invoice/facts");
+    let labels: Vec<&Value> = labels
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| &f["label"])
+        .collect();
+    assert_eq!(labels, ["Ursprünglicher Betrag", "Lieferdatum"]);
+    app.click("rechnung", "void_show");
+    assert_eq!(app.data(invoice, "/id"), storno.to_string());
+    app.click("rechnung", "send");
+    assert_eq!(
+        app.data(invoice, "/form/subject"),
+        "Storno zu Rechnung RE-2026-0002 · Blumen Beispiel"
+    );
+    assert_eq!(app.data(invoice, "/invoice/file"), "RE-2026-0003.pdf");
+    app.put(invoice, "/form/to", "buero@example.org".into());
+    app.click_dialog("rechnung", "send_yes");
+    let sent = demo.app.last_sent(storno).unwrap();
+    assert_eq!(sent.map(|s| s.to).as_deref(), Some("buero@example.org"));
+    assert!(demo.app.last_sent(original).unwrap().is_none());
+}

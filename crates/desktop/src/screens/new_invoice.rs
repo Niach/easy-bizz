@@ -24,7 +24,9 @@ pub const ROUTES: &[Route] = &[
     Route::new("position-mehr", change_line),
     Route::new("zeitraum", switch_period),
     Route::new("steuersatz", choose_rate),
+    Route::new("ohne-steuer", all_without_vat),
     Route::new("pruefen", check),
+    Route::new("adresse", choose_address),
     Route::new("ausstellen", issue),
     Route::new("mehr", more),
     Route::new("einstellungen", to_settings),
@@ -67,8 +69,10 @@ struct Line {
     quantity: String,
     unit: String,
     price: String,
-    /// Percent, as the option's value.
+    /// Percent, as the option's value; empty when it has to be chosen.
     rate: String,
+    /// The last rate that was not 0, or nothing if nobody knows it.
+    taxed: String,
 }
 
 impl Default for Line {
@@ -82,6 +86,7 @@ impl Default for Line {
             unit: "C62".into(),
             price: String::new(),
             rate: "19".into(),
+            taxed: "19".into(),
         }
     }
 }
@@ -153,6 +158,7 @@ impl Form {
                 unit: l.unit.clone(),
                 price: read("price", &l.price, "Der Preis fehlt."),
                 vat_rate: l.rate.parse().unwrap_or_default(),
+                rate_before: l.taxed.parse().ok().filter(|_| l.rate == "0"),
             }
         });
         let of_period = |day| parse_date(day).filter(|_| self.period);
@@ -202,6 +208,10 @@ impl Form {
                 .lines
                 .iter()
                 .map(|l| Line {
+                    taxed: Some(l.vat_rate)
+                        .filter(|r| !r.is_zero())
+                        .or(l.rate_before)
+                        .map_or(String::new(), |r| r.normalize().to_string()),
                     name: l.name.clone(),
                     description: l.description.clone(),
                     described: !l.description.is_empty(),
@@ -282,6 +292,7 @@ fn fill(backend: &dyn Backend, update: Update, form: Form) -> Result<Update> {
         .set("/summary", "")
         .set("/rest", json!([]))
         .set("/asking", false)
+        .set("/address_kept", "")
         .set("/problems", json!({}));
     show(
         backend,
@@ -487,10 +498,14 @@ fn set_lines(backend: &dyn Backend, request: &Request, form: Form) -> Result<Upd
 
 fn add_line(backend: &dyn Backend, request: &Request) -> Result<Update> {
     let mut form = read(request)?;
-    let rate = form.lines.last().map(|l| l.rate.clone());
-    form.lines.push(Line {
-        rate: rate.unwrap_or_else(|| "19".into()),
-        ..Line::default()
+    let new = Line::default();
+    form.lines.push(match form.lines.last() {
+        Some(last) => Line {
+            rate: last.rate.clone(),
+            taxed: last.taxed.clone(),
+            ..new
+        },
+        None => new,
     });
     set_lines(backend, request, form)
 }
@@ -518,29 +533,109 @@ fn switch_period(backend: &dyn Backend, request: &Request) -> Result<Update> {
     rewrite(backend, request, form, |u| u.set("/form/period", period))
 }
 
-/// An invoice is without VAT as a whole or not at all: 0 % on one line is
-/// 0 % on every line, and the reason is asked for once.
+/// An invoice is without VAT as a whole or not at all. So 0 % on one line
+/// changes the others too, but only after the person has seen which; and with
+/// another rate on one line, the others get back the rate they had.
 fn choose_rate(backend: &dyn Backend, request: &Request) -> Result<Update> {
     let mut form = read(request)?;
     let rate = request.text("rate").to_string();
+    let Some(at) = position(&form, request.text("key")) else {
+        return Ok(Update::new());
+    };
     if rate == "0" {
-        for line in &mut form.lines {
-            line.rate = "0".into();
+        let others = |(i, l): (usize, &Line)| i != at && l.rate != "0";
+        if form.lines.iter().enumerate().any(others) {
+            // Nothing changes before the answer.
+            form.lines[at].rate = form.lines[at].taxed.clone();
+            return ask_without_vat(backend, request, form);
         }
-    } else {
-        for line in &mut form.lines {
-            if line.key == request.text("key") || line.rate == "0" {
-                line.rate = rate.clone();
-            }
-        }
-        form.tax_free.clear();
+        form.lines[at].rate = rate;
+        return set_lines(backend, request, form);
     }
+    form.lines[at].taxed = rate.clone();
+    form.lines[at].rate = rate;
+    for line in form.lines.iter_mut().filter(|l| l.rate == "0") {
+        // Empty if nobody knows it: better asked for than guessed.
+        line.rate = line.taxed.clone();
+    }
+    form.tax_free.clear();
     set_lines(backend, request, form)
 }
 
-/// Everything, also the rules; then the last question.
+fn position(form: &Form, key: &str) -> Option<usize> {
+    form.lines.iter().position(|l| l.key == key)
+}
+
+/// `form` with 0 % on every line; each keeps its own rate in mind.
+fn without_vat(form: &Form) -> Form {
+    let mut form = form.clone();
+    for line in &mut form.lines {
+        line.rate = "0".into();
+    }
+    form
+}
+
+fn ask_without_vat(backend: &dyn Backend, request: &Request, form: Form) -> Result<Update> {
+    let (draft, wrong) = form.draft();
+    let now = backend.preview(&draft)?;
+    let then = backend.preview(&without_vat(&form).draft().0)?;
+    let rate = |l: &Line| match l.rate.as_str() {
+        "" => "offen".to_string(),
+        rate => format!("{rate}\u{a0}%"),
+    };
+    let rows: Vec<Value> = form
+        .lines
+        .iter()
+        .zip(&now.content.lines)
+        .enumerate()
+        .map(|(i, (l, shown))| {
+            let name = match l.name.trim() {
+                "" => format!("Position {}", i + 1),
+                name => name.to_string(),
+            };
+            json!({"name": name, "from": rate(l), "net": money(shown.net.unwrap_or_default(), "EUR")})
+        })
+        .collect();
+    let two = form.lines.len() == 2;
+    let rates: BTreeSet<&str> = form.lines.iter().map(|l| l.rate.as_str()).collect();
+    let mut rates: Vec<&str> = rates
+        .into_iter()
+        .filter(|r| !matches!(*r, "" | "0"))
+        .collect();
+    rates.sort_by_key(|r| r.parse::<u32>().ok());
+    let rates: Vec<String> = rates.iter().map(|r| format!("{r}\u{a0}%")).collect();
+    let asked = json!({
+        "text": format!(
+            "{} Positionen ändern sich. Wählen Sie anschließend den Grund für 0\u{a0}%.",
+            if two { "Beide".to_string() } else { format!("Alle {}", form.lines.len()) },
+        ),
+        "rows": rows,
+        // An amount that is no number yet has no total to show.
+        "from": if wrong.is_empty() { money(now.gross, "EUR") } else { String::new() },
+        "to": money(then.gross, "EUR"),
+        "keep": match rates.as_slice() {
+            [one] => format!("Mit „Zurück“ bleibt es bei {one}."),
+            several => format!("Mit „Zurück“ bleiben {} erhalten.", several.join(" und ")),
+        },
+        "confirm": format!("{} auf 0\u{a0}% setzen", if two { "Beide" } else { "Alle" }),
+    });
+    Ok(set_lines(backend, request, form)?
+        .set("/zero", asked)
+        .set("/zeroing", true))
+}
+
+fn all_without_vat(backend: &dyn Backend, request: &Request) -> Result<Update> {
+    let form = without_vat(&read(request)?);
+    Ok(set_lines(backend, request, form)?.set("/zeroing", false))
+}
+
+/// Everything, also the rules; then the last questions.
 fn check(backend: &dyn Backend, request: &Request) -> Result<Update> {
-    let mut form = read(request)?;
+    let kept = request.at("/address_kept").as_str().unwrap_or("");
+    check_form(backend, read(request)?, kept)
+}
+
+fn check_form(backend: &dyn Backend, mut form: Form, kept: &str) -> Result<Update> {
     let (draft, wrong) = form.draft();
     let mut found = all_problems(&form, wrong, backend.preview(&draft)?.problems);
     if found.is_empty() {
@@ -555,13 +650,152 @@ fn check(backend: &dyn Backend, request: &Request) -> Result<Update> {
         return Ok(update);
     }
     let preview = backend.preview(&draft)?;
-    let question = format!(
-        "Rechnung {} an {} über {}. Danach lässt sie sich nicht mehr ändern, nur stornieren.",
+    let gross = money(preview.gross, "EUR");
+    let known = backend.customers()?;
+    let customer = &form.customer;
+    if let Some(last) = stored(customer, &known)
+        && kept != fingerprint(customer)
+        && doubtful(customer, last, &known)
+    {
+        return Ok(update
+            .set("/addresses", addresses(customer, last, &known, &gross))
+            .set("/address", "")
+            .set("/addressing", true));
+    }
+    let mut question = format!(
+        "Rechnung {} an {} über {gross}. Danach lässt sie sich nicht mehr ändern, nur stornieren.",
         preview.number,
-        draft.customer.name.trim(),
-        money(preview.gross, "EUR")
+        customer.name.trim(),
     );
+    // A new name over the details of another customer: another one, or the
+    // same with a new name. Only the person knows.
+    if stored(customer, &known).is_none()
+        && let Some(other) = known.iter().find(|c| shares(customer, c))
+    {
+        question.push_str(&format!(
+            "\n\nBitte prüfen: Adresse oder Kundendaten sind bisher die von {}.",
+            other.name
+        ));
+    }
     Ok(update.set("/question", question).set("/asking", true))
+}
+
+// ---- whose address ---------------------------------------------------------
+
+/// What was on the last invoice to the customer of this name.
+fn stored<'a>(customer: &Customer, known: &'a [Customer]) -> Option<&'a Customer> {
+    let name = customer.name.trim().to_lowercase();
+    known.iter().find(|c| c.name.trim().to_lowercase() == name)
+}
+
+fn address(c: &Customer) -> String {
+    let country = match c.country.trim() {
+        "" | "DE" => String::new(),
+        other => format!(", {other}"),
+    };
+    let (street, post_code, city) = (c.street.trim(), c.post_code.trim(), c.city.trim());
+    format!("{street}, {post_code} {city}{country}")
+}
+
+/// What identifies a customer besides name and address.
+fn details(c: &Customer) -> [&str; 4] {
+    [&c.vat_id, &c.email, &c.buyer_reference, &c.contact].map(|d| d.trim())
+}
+
+/// Everything a choice of address was made for.
+fn fingerprint(c: &Customer) -> String {
+    format!(
+        "{}\n{}\n{}",
+        c.name.trim(),
+        address(c),
+        details(c).join("\n")
+    )
+}
+
+/// Whether the two have the address or another detail in common.
+fn shares(a: &Customer, b: &Customer) -> bool {
+    let same = |(x, y): (&str, &str)| !x.is_empty() && x == y;
+    (!a.street.trim().is_empty() && address(a) == address(b))
+        || details(a).into_iter().zip(details(b)).any(same)
+}
+
+/// Whether what was typed may belong to somebody else: another address than
+/// last time, or a detail of another customer.
+fn doubtful(typed: &Customer, last: &Customer, known: &[Customer]) -> bool {
+    address(typed) != address(last) || (0..4).any(|i| foreign(typed, last, known, i))
+}
+
+fn foreign(typed: &Customer, last: &Customer, known: &[Customer], detail: usize) -> bool {
+    let value = details(typed)[detail];
+    let of_other = |c: &Customer| c.name != last.name && details(c)[detail] == value;
+    !value.is_empty() && value != details(last)[detail] && known.iter().any(of_other)
+}
+
+/// The customer as on the last invoice, with what was added since.
+fn as_last_time(typed: &Customer, last: &Customer, known: &[Customer]) -> Customer {
+    let mut customer = last.clone();
+    let fields = [
+        (&mut customer.vat_id, &typed.vat_id),
+        (&mut customer.email, &typed.email),
+        (&mut customer.buyer_reference, &typed.buyer_reference),
+        (&mut customer.contact, &typed.contact),
+    ];
+    for (i, (kept, new)) in fields.into_iter().enumerate() {
+        if kept.is_empty() && !foreign(typed, last, known, i) {
+            kept.clone_from(new);
+        }
+    }
+    customer
+}
+
+fn addresses(typed: &Customer, last: &Customer, known: &[Customer], gross: &str) -> Value {
+    let last_time = as_last_time(typed, last, known);
+    let more = |c: &Customer| {
+        let shown = details(c).into_iter().filter(|d| !d.is_empty());
+        shown.collect::<Vec<_>>().join(" · ")
+    };
+    let differ = details(typed) != details(&last_time);
+    let what = if address(typed) == address(last) {
+        "Die Angaben im Entwurf weichen vom letzten Beleg ab."
+    } else {
+        "Die Adresse im Entwurf weicht vom letzten Beleg ab."
+    };
+    json!({
+        "who": format!("{} · {gross}", last.name),
+        "text": what,
+        "options": [
+            {"value": "entwurf", "label": "Im Entwurf", "address": address(typed),
+             "more": if differ { more(typed) } else { String::new() }},
+            {"value": "zuletzt", "label": format!("Zuletzt für {} verwendet", last.name),
+             "address": address(last),
+             "more": if differ { more(&last_time) } else { String::new() }},
+        ],
+    })
+}
+
+/// The address the person chose; then on with the check.
+fn choose_address(backend: &dyn Backend, request: &Request) -> Result<Update> {
+    let mut form = read(request)?;
+    let known = backend.customers()?;
+    match request.at("/address").as_str() {
+        Some("entwurf") => {}
+        Some("zuletzt") => {
+            if let Some(last) = stored(&form.customer, &known) {
+                form.customer = as_last_time(&form.customer, last, &known);
+            }
+        }
+        _ => return Ok(Update::new()),
+    }
+    let kept = fingerprint(&form.customer);
+    let mut update = Update::new()
+        .set("/addressing", false)
+        .set("/address_kept", kept.clone())
+        .set(
+            "/form/customer",
+            to_value(&form.customer).expect("plain values"),
+        );
+    update.data.extend(check_form(backend, form, &kept)?.data);
+    Ok(update)
 }
 
 fn issue(backend: &dyn Backend, request: &Request) -> Result<Update> {
@@ -673,5 +907,51 @@ mod tests {
         assert_eq!(suggestions(&all, "").len(), 2);
         assert_eq!(suggestions(&all, "muster b").len(), 1);
         assert_eq!(suggestions(&all, "Muster Bau").len(), 0);
+    }
+
+    #[test]
+    fn the_rate_before_survives_the_draft_and_is_never_guessed() {
+        let mut two = form("5", "1");
+        two.lines.push(two.lines[0].clone());
+        two.lines[1].taxed = "7".into();
+        let back = Form::of(&without_vat(&two).draft().0);
+        assert!(back.lines.iter().all(|l| l.rate == "0"));
+        assert_eq!([&*back.lines[0].taxed, &*back.lines[1].taxed], ["19", "7"]);
+        // A draft of an older version does not know it.
+        let mut old = without_vat(&two).draft().0;
+        old.lines[1].rate_before = None;
+        assert_eq!(Form::of(&old).lines[1].taxed, "");
+    }
+
+    #[test]
+    fn details_of_somebody_else_are_doubtful() {
+        let customer = |name: &str, street: &str, email: &str| Customer {
+            name: name.into(),
+            street: street.into(),
+            post_code: "10117".into(),
+            city: "Berlin".into(),
+            email: email.into(),
+            ..Customer::default()
+        };
+        let hotel = customer("Hotel", "Parkallee 3", "");
+        let cafe = customer("Café", "Hauptstraße 8", "cafe@example.org");
+        let known = [cafe.clone(), hotel.clone()];
+        let ask = |typed: &Customer| doubtful(typed, stored(typed, &known).unwrap(), &known);
+        assert!(!ask(&hotel));
+        // Its own new address for mail is no question, that of the café is.
+        assert!(!ask(&customer("Hotel", "Parkallee 3", "neu@example.org")));
+        assert!(ask(&customer("Hotel", "Parkallee 3", "cafe@example.org")));
+        let mixed = customer(" hotel ", "Hauptstraße 8", "cafe@example.org");
+        assert!(ask(&mixed));
+        assert_eq!(as_last_time(&mixed, &hotel, &known), hotel);
+        let moved = customer("Hotel", "Neue Straße 1", "neu@example.org");
+        assert!(ask(&moved));
+        assert_eq!(
+            as_last_time(&moved, &hotel, &known).email,
+            "neu@example.org"
+        );
+        // A new name over old details: said, as it may be the same customer.
+        assert!(shares(&customer("Bistro", "Hauptstraße 8", ""), &cafe));
+        assert!(!shares(&customer("Bistro", "Nebenstraße 1", ""), &cafe));
     }
 }

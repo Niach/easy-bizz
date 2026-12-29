@@ -79,8 +79,14 @@ pub(crate) enum Op {
 
 pub(crate) type Page = Vec<Op>;
 
-/// Lays out the invoice. `logo` is the logo's size in pixels.
-pub(crate) fn pages(inv: &Invoice, fonts: &Fonts, logo: Option<(u32, u32)>) -> Vec<Page> {
+/// Lays out the invoice. `logo` is the logo's size in pixels; a
+/// `cancellation` cancels a whole other invoice.
+pub(crate) fn pages(
+    inv: &Invoice,
+    fonts: &Fonts,
+    logo: Option<(u32, u32)>,
+    cancellation: bool,
+) -> Vec<Page> {
     let footer = Footer::new(inv, fonts);
     let mut layout = Layout {
         fonts,
@@ -88,6 +94,7 @@ pub(crate) fn pages(inv: &Invoice, fonts: &Fonts, logo: Option<(u32, u32)>) -> V
         y: TOP,
         bottom: footer.top - 6.0,
         currency: inv.currency_code.clone(),
+        cancellation,
     };
     layout.letterhead(inv, logo);
     layout.address_field(inv);
@@ -95,7 +102,11 @@ pub(crate) fn pages(inv: &Invoice, fonts: &Fonts, logo: Option<(u32, u32)>) -> V
     layout.heading(inv);
     layout.positions(inv);
     layout.totals(inv);
-    layout.payment(inv);
+    if cancellation {
+        layout.nothing_to_pay(inv);
+    } else {
+        layout.payment(inv);
+    }
     layout.further(inv, footer.moved_legal.as_deref());
     layout.finish(inv, &footer)
 }
@@ -108,9 +119,18 @@ struct Layout<'a> {
     /// Where the text area ends.
     bottom: f32,
     currency: String,
+    cancellation: bool,
 }
 
 impl Layout<'_> {
+    fn title(&self, inv: &Invoice) -> &'static str {
+        if self.cancellation {
+            "Stornorechnung"
+        } else {
+            german::title(&inv.type_code)
+        }
+    }
+
     fn push(&mut self, op: Op) {
         if let Some(page) = self.pages.last_mut() {
             page.push(op);
@@ -373,7 +393,7 @@ impl Layout<'_> {
     }
 
     fn heading(&mut self, inv: &Invoice) {
-        let title = format!("{} {}", german::title(&inv.type_code), inv.number);
+        let title = format!("{} {}", self.title(inv), inv.number);
         for line in self.fonts.wrap(TITLE, &title, RIGHT - LEFT) {
             self.text(LEFT, self.y, TITLE, &line);
             self.y += TITLE.line();
@@ -509,7 +529,13 @@ impl Layout<'_> {
         {
             row(BODY, "Umsatzsteuer gesamt".into(), vat);
         }
-        row(STRONG, "Gesamtbetrag".into(), t.total_with_vat);
+        let (total, due) = if self.cancellation {
+            // Of the invoice it cancels; nobody is asked to pay it.
+            ("Stornobetrag", "Davon war noch offen")
+        } else {
+            ("Gesamtbetrag", "Zahlbetrag")
+        };
+        row(STRONG, total.into(), t.total_with_vat);
         if let Some(paid) = t.prepaid_amount.filter(|p| !p.is_zero()) {
             row(BODY, "Bereits gezahlt".into(), -paid);
         }
@@ -517,7 +543,11 @@ impl Layout<'_> {
             row(BODY, "Rundung".into(), rounding);
         }
         if t.amount_due != t.total_with_vat {
-            row(STRONG, "Zahlbetrag".into(), t.amount_due);
+            row(
+                if self.cancellation { BODY } else { STRONG },
+                due.into(),
+                t.amount_due,
+            );
         }
         if let (Some(vat), Some(code)) = (t.vat_total_in_tax_currency, &inv.tax_currency_code) {
             rows.push((BODY, format!("Umsatzsteuer in {code}"), money(vat, code)));
@@ -586,6 +616,36 @@ impl Layout<'_> {
                 self.paragraph(BODY, &reason);
             }
         }
+    }
+
+    /// What the cancellation means for the customer, as the terms say it,
+    /// and the bank details of the invoice only for information.
+    fn nothing_to_pay(&mut self, inv: &Invoice) {
+        self.y += 5.0;
+        self.ensure(LETTERHEAD.line() + 3.0 * BODY.line());
+        let terms = inv.payment_terms.as_deref().unwrap_or_default();
+        for (i, line) in terms.lines().enumerate() {
+            self.paragraph(if i == 0 { LETTERHEAD } else { BODY }, line);
+            self.y += 1.0;
+        }
+        let Some(p) = &inv.payment_instructions else {
+            return;
+        };
+        let mut rows = Vec::new();
+        for c in &p.credit_transfers {
+            let holder = c.account_name.as_ref().unwrap_or(&inv.seller.name);
+            let mut parts: Vec<String> = Vec::new();
+            parts.extend(german::payment_means(&p.means_code).map(str::to_owned));
+            parts.push(holder.clone());
+            parts.push(german::account(&c.account_identifier));
+            parts.extend(c.service_provider_identifier.clone());
+            rows.push(parts.join(" · "));
+        }
+        if !rows.is_empty() {
+            let reference = p.remittance_information.as_ref();
+            rows.extend(reference.map(|r| format!("Referenz der Stornorechnung: {r}")));
+        }
+        self.section("Bankverbindung · Nur zur Information", &unlabelled(&rows));
     }
 
     fn payment(&mut self, inv: &Invoice) {
@@ -682,7 +742,7 @@ impl Layout<'_> {
         let count = self.pages.len();
         let head = format!(
             "{} {} vom {}",
-            german::title(&inv.type_code),
+            self.title(inv),
             inv.number,
             date(inv.issue_date)
         );
@@ -1123,7 +1183,7 @@ mod tests {
     fn the_page_shows_the_figures_of_the_xml() {
         let fonts = Fonts::new().unwrap();
         for (name, inv) in fixtures() {
-            let shown: BTreeSet<Decimal> = texts(&pages(&inv, &fonts, None))
+            let shown: BTreeSet<Decimal> = texts(&pages(&inv, &fonts, None, false))
                 .iter()
                 .flatten()
                 .flat_map(|t| numbers(t))
@@ -1147,7 +1207,7 @@ mod tests {
             inv.totals.line_net_total.unwrap(),
             dec("1376.78"),
         ]);
-        let pages = texts(&pages(&inv, &Fonts::new().unwrap(), None));
+        let pages = texts(&pages(&inv, &Fonts::new().unwrap(), None, false));
         let mut amounts = 0;
         for text in pages.iter().flatten().filter(|t| t.contains('€')) {
             for part in text.split_inclusive('€').filter(|p| p.ends_with('€')) {
@@ -1157,6 +1217,39 @@ mod tests {
             }
         }
         assert!(amounts > 8);
+    }
+
+    #[test]
+    fn a_cancellation_asks_for_no_money() {
+        let mut inv = demo();
+        inv.type_code = "381".into();
+        inv.due_date = None;
+        inv.payment_terms = Some("Bitte nicht überweisen.\nHebt die Rechnung 1 auf.".into());
+        let fonts = Fonts::new().unwrap();
+        let shown = |cancellation| {
+            let pages = texts(&pages(&inv, &fonts, None, cancellation));
+            pages.concat().join("\n")
+        };
+        let storno = shown(true);
+        for there in [
+            "Stornorechnung ",
+            "Stornobetrag",
+            "\nBitte nicht überweisen.\nHebt die Rechnung 1 auf.\n",
+            "Bankverbindung · Nur zur Information",
+        ] {
+            assert!(storno.contains(there), "{there}: {storno}");
+        }
+        for asking in [
+            "Fällig am",
+            "Verwendungszweck",
+            "Zahlbetrag",
+            "Gesamtbetrag",
+        ] {
+            assert!(!storno.contains(asking), "{asking}: {storno}");
+        }
+        // Another credit note may be a part of it, or a refund.
+        let other = shown(false);
+        assert!(other.contains("Rechnungskorrektur ") && !other.contains("Storno"));
     }
 
     #[test]
@@ -1176,7 +1269,7 @@ mod tests {
         wide.lines[2].id = "1.2.3.4.5.".repeat(30);
         invoices.push(("wide".into(), wide));
         for (name, inv) in invoices {
-            for page in pages(&inv, &fonts, Some((3000, 10))) {
+            for page in pages(&inv, &fonts, Some((3000, 10)), false) {
                 for op in page {
                     let (x, y, width, what) = match op {
                         Op::Text {
@@ -1202,7 +1295,7 @@ mod tests {
 
     #[test]
     fn long_invoices_repeat_the_table_head_and_count_pages() {
-        let pages = texts(&pages(&long_demo(60), &Fonts::new().unwrap(), None));
+        let pages = texts(&pages(&long_demo(60), &Fonts::new().unwrap(), None, false));
         let count = pages.len();
         assert!(count > 3);
         for (i, page) in pages.iter().enumerate() {

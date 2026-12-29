@@ -283,3 +283,15 @@ fn port_587_is_encrypted_or_nothing() {
         assert_eq!(!seen.mail.is_empty(), offered);
     }
 }
+
+#[test]
+fn a_cancelled_invoice_does_not_go_out_but_its_cancellation_does() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut ws, id) = shop(&dir);
+    let server = serve(0, false);
+    ws.set_smtp_account(&server.account, PASSWORD).unwrap();
+    let storno = ws.cancel(id).unwrap();
+    let letter = letter("kunde@example.org");
+    assert!(matches!(ws.send_job(id, &letter), Err(Error::Refused(_))));
+    assert!(ws.send_job(storno, &letter).is_ok());
+}

@@ -64,6 +64,11 @@ fn press(shell: &mut Shell, event: &str, values: Value, cx: &mut Context<Shell>)
     shell.submit(request, cx);
 }
 
+fn open_draft(demo: &Demo, shell: &mut Shell, cx: &mut Context<Shell>) {
+    let id = demo.app.drafts().expect("the drafts")[0].id;
+    press(shell, "zeigen", json!({"id": format!("entwurf:{id}")}), cx);
+}
+
 fn look_at(demo: &Demo, shell: &mut Shell, number: &str, cx: &mut Context<Shell>) {
     let id = demo.find(number).to_string();
     press(shell, "zeigen", json!({"id": id}), cx);
@@ -210,6 +215,18 @@ const VIEWS: &[View] = &[
         ],
     ),
     view(
+        "storno-senden",
+        Data::Filled,
+        Screen::Invoices,
+        &[
+            |d, s, cx| {
+                d.add_smtp();
+                look_at(d, s, "RE-2026-0003", cx)
+            },
+            |_, s, cx| press(s, "senden", json!({}), cx),
+        ],
+    ),
+    view(
         "storno",
         Data::Filled,
         Screen::Invoices,
@@ -223,10 +240,30 @@ const VIEWS: &[View] = &[
         "neue-rechnung-entwurf",
         Data::Filled,
         Screen::Invoices,
-        &[|d, s, cx| {
-            let id = d.app.drafts().expect("the drafts")[0].id;
-            press(s, "zeigen", json!({"id": format!("entwurf:{id}")}), cx)
+        &[open_draft],
+    ),
+    view(
+        "neue-rechnung-ohne-steuer",
+        Data::Filled,
+        Screen::Invoices,
+        &[open_draft, |_, s, cx| {
+            let key =
+                s.data("neue-rechnung", cx).expect("the form")["form"]["lines"][0]["key"].clone();
+            press(s, "steuersatz", json!({"key": key, "rate": "0"}), cx)
         }],
+    ),
+    view(
+        "neue-rechnung-adresse",
+        Data::Filled,
+        Screen::Invoices,
+        &[
+            open_draft,
+            |_, s, cx| {
+                let name = "Hotel am Park GmbH";
+                s.put("neue-rechnung", "/form/customer/name", name.into(), cx)
+            },
+            |_, s, cx| press(s, "pruefen", json!({}), cx),
+        ],
     ),
     view(
         "neue-rechnung-alles",

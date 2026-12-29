@@ -1,7 +1,7 @@
 {
   "id": "easybizz.vault",
   "name": "Vault",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "formatVersion": 6,
   "description": "Documents of a business and its people, kept as originals with SHA-256 and a stable GUID, encrypted per space, kept as long as the law requires.",
   "icon": { "glyph": "archive", "color": "blue" },

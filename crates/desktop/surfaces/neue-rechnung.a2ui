@@ -7,6 +7,12 @@ $/problems = {}
 $/rest = []
 $/summary = ""
 $/suggestions = []
+$/zeroing = false
+$/zero = {text: "", rows: [], from: "", to: "", keep: "", confirm: ""}
+$/addressing = false
+$/address = ""
+$/address_kept = ""
+$/addresses = {who: "", text: "", options: []}
 $/small_business = false
 $/form = {}
 title = Heading(text="Neue Rechnung", level="h2")
@@ -104,4 +110,41 @@ ask_no = Button(label="Abbrechen", variant="outline", on={press: set(path="/aski
 ask_yes = Button(label="Ausstellen", disabled=$/busy, on={press: Event("ausstellen")})
 ask_actions = Stack(direction="horizontal", gap="sm", justify="end", children=[ask_no, ask_yes])
 ask = Dialog(title="Rechnung ausstellen?", open=$/asking, children=[ask_text], slots={footer: ask_actions})
-root = Stack(gap="lg", children=[head, customer_card, lines_card, terms_card, end_card, ask])
+zero_text = Text(text=$/zero/text)
+zero_name = Text(text=$name, variant="label", truncate="end", style={flexGrow: 1, flexShrink: 1, minWidth: 0})
+zero_from = Text(text=$from, variant="label", align="end", style={width: 56, flexShrink: 0})
+zero_arrow = Icon(name="arrow-right", size="sm", tone="neutral")
+zero_to = Text(text="0 %", variant="label", style={width: 40, flexShrink: 0})
+zero_net = Text(text=$net, align="end", style={width: 112, flexShrink: 0, fontVariantNumeric: "tabular-nums"})
+zero_row = Stack(direction="horizontal", gap="sm", align="center", children=[zero_name, zero_from, zero_arrow, zero_to, zero_net], style={backgroundColor: "$color.muted", borderRadius: "$radius.md", paddingVertical: 8, paddingHorizontal: 12})
+zero_rows = Stack(style={gap: 2}, children=_template($/zero/rows, zero_row))
+zero_scroll = ScrollArea(maxHeight=280, children=[zero_rows])
+zero_pays = Text(text="Kunde zahlt", variant="label", style={flexGrow: 1})
+zero_before = Text(text=$/zero/from, variant="title", style={fontVariantNumeric: "tabular-nums"})
+zero_becomes = Icon(name="arrow-right", size="sm", tone="neutral")
+zero_after = Text(text=$/zero/to, variant="title", style={fontVariantNumeric: "tabular-nums"})
+zero_total = Stack(direction="horizontal", gap="sm", align="center", children=[zero_pays, zero_before, zero_becomes, zero_after], visible=required(value=$/zero/from), style={paddingRight: 12})
+zero_keep = Text(text=$/zero/keep, variant="muted")
+zero_body = Stack(gap="md", children=[zero_text, zero_scroll, zero_total, zero_keep])
+zero_no = Button(label="Zurück", variant="outline", on={press: set(path="/zeroing", value=false)})
+zero_yes = Button(label=$/zero/confirm, disabled=$/busy, on={press: Event("ohne-steuer")})
+zero_actions = Stack(direction="horizontal", gap="sm", justify="end", children=[zero_no, zero_yes])
+zero_ask = Dialog(title="0 % für die ganze Rechnung?", open=$/zeroing, children=[zero_body], slots={footer: zero_actions})
+address_who = Text(text=$/addresses/who, variant="label")
+address_text = Text(text=$/addresses/text)
+address_label = Text(text=$label, variant="muted")
+address_line = Text(text=$address, variant="label")
+address_more = Text(text=$more, variant="muted", visible=required(value=$more))
+address_words = Stack(gap="none", children=[address_label, address_line, address_more], style={gap: 2, flexGrow: 1, flexShrink: 1, minWidth: 0})
+address_off = Icon(name="circle", size="sm", tone="neutral", visible=not(value=eq(a=$/address, b=$value)))
+address_on = Icon(name="circle-dot", size="sm", tone="primary", visible=eq(a=$/address, b=$value))
+address_row = Stack(direction="horizontal", gap="md", align="center", children=[address_words, address_off, address_on], style={width: "100%"})
+address_option = Box(pressable=true, style={width: "100%", borderWidth: 1, borderColor: "$color.border", borderRadius: "$radius.lg", paddingVertical: 12, paddingHorizontal: 16}, children=[address_row], on={press: set(path="/address", value=$value)})
+address_options = Stack(gap="sm", children=_template($/addresses/options, address_option))
+address_hint = Text(text="Sie können die Adresse vor dem Ausstellen noch ändern.", variant="muted")
+address_body = Stack(gap="md", children=[address_who, address_text, address_options, address_hint])
+address_no = Button(label="Zurück zum Entwurf", variant="outline", on={press: set(path="/addressing", value=false)})
+address_yes = Button(label="Auswahl übernehmen", disabled=or(values=[$/busy, eq(a=$/address, b="")]), on={press: Event("adresse")})
+address_actions = Stack(direction="horizontal", gap="sm", justify="between", style={width: "100%"}, children=[address_no, address_yes])
+address_ask = Dialog(title="Welche Adresse gehört auf die Rechnung?", open=$/addressing, children=[address_body], slots={footer: address_actions})
+root = Stack(gap="lg", children=[head, customer_card, lines_card, terms_card, end_card, ask, zero_ask, address_ask])

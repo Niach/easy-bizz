@@ -403,3 +403,38 @@ fn the_logo_is_on_new_invoices_and_in_the_backup() {
     back.remove_logo().unwrap();
     assert!(!has_picture(&back.original(before).unwrap()));
 }
+
+#[test]
+fn a_cancellation_says_that_there_is_nothing_to_pay() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut ws = shop(dir.path());
+    let id = issue(&mut ws, draft());
+    let storno = ws.cancel(id).unwrap();
+    let page = text(&ws.original(storno).unwrap());
+    let has = |line: &str| page.lines().any(|l| l == line);
+    for line in [
+        "Stornobetrag",
+        "Bitte nicht überweisen.",
+        "Diese Stornorechnung hebt die Rechnung RE-2026-0001 auf.",
+        "Bereits gezahlte Beträge werden verrechnet oder erstattet.",
+        "Bankverbindung · Nur zur Information",
+        "Referenz der Stornorechnung: RE-2026-0002",
+    ] {
+        assert!(has(line), "{line}: {page}");
+    }
+    assert!(!has("Verwendungszweck") && !has("Zahlung"), "{page}");
+    // The file for machines says the same.
+    let terms = ws.invoice(storno).unwrap().content.unwrap().payment.terms;
+    assert!(terms.unwrap().starts_with("Bitte nicht überweisen."));
+
+    // Goods taken back: the money went the other way, nobody was asked to pay.
+    let mut back = draft();
+    for line in &mut back.lines {
+        line.quantity = -line.quantity.abs();
+    }
+    let id = issue(&mut ws, back);
+    let storno = ws.cancel(id).unwrap();
+    let page = text(&ws.original(storno).unwrap());
+    assert!(!page.contains("überweisen"), "{page}");
+    assert!(page.contains("Bereits ausgezahlte Beträge werden verrechnet."));
+}

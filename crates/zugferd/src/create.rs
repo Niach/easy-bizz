@@ -54,6 +54,10 @@ pub struct Options {
     /// The seller's logo, a PNG or JPEG. Without one, the letterhead is the
     /// seller's name.
     pub logo: Option<Vec<u8>>,
+    /// The invoice cancels a whole other one (Stornorechnung): the page says
+    /// so, and gives the bank details only for information. The first line of
+    /// the payment terms (BT-20) stands out.
+    pub cancellation: bool,
     /// The creation time in the metadata, now unless set. Set it to get the
     /// same bytes for the same invoice.
     pub created: Option<DateTime<Utc>>,
@@ -90,7 +94,12 @@ pub fn create(invoice: &Invoice, options: &Options) -> Result<Vec<u8>, Error> {
     let logo = options.logo.as_deref();
     let logo = logo.map(|l| read_logo(l, LOGO_PIXELS)).transpose()?;
     let fonts = Fonts::new()?;
-    let pages = layout::pages(&invoice, &fonts, logo.as_ref().map(RgbImage::dimensions));
+    let pages = layout::pages(
+        &invoice,
+        &fonts,
+        logo.as_ref().map(RgbImage::dimensions),
+        options.cancellation,
+    );
     pdf::write(&pdf::Contents {
         invoice: &invoice,
         profile: options.profile,

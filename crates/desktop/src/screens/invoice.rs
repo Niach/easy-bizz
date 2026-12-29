@@ -78,15 +78,14 @@ fn shown(detail: &InvoiceDetail, related: &str) -> Value {
     let row = &detail.row;
     let currency = row.currency.as_deref().unwrap_or("EUR");
     let content = detail.content.as_ref();
+    let cancelled = row.cancelled_by.is_some();
     let mut line = vec![kind(row).to_string()];
     line.extend(row.number.clone());
-    line.push(
-        match row.direction {
-            Direction::Incoming => "erhalten",
-            Direction::Outgoing => "gestellt",
-        }
-        .into(),
-    );
+    line.push(match row.direction {
+        _ if cancelled => row.date.map(date).unwrap_or_default(),
+        Direction::Incoming => "erhalten".into(),
+        Direction::Outgoing => "gestellt".into(),
+    });
     if row.overdue(Local::now().date_naive()) {
         line.push("überfällig".into());
     }
@@ -97,24 +96,31 @@ fn shown(detail: &InvoiceDetail, related: &str) -> Value {
         }
     };
     let gross = row.gross.map(|g| money(g, currency));
-    match content.filter(|c| row.gross.is_some_and(|g| g != c.amount_due)) {
+    match content.filter(|c| !cancelled && row.gross.is_some_and(|g| g != c.amount_due)) {
         // Only one amount may look like the one to pay.
         Some(c) => {
             fact(to_pay(row), Some(money(c.amount_due, currency)), true);
             fact("Rechnungsbetrag", gross, false);
         }
+        None if cancelled => fact("Ursprünglicher Betrag", gross, true),
         None => fact("Betrag", gross, true),
     }
     fact("Bezahlt am", row.paid.map(date), true);
-    fact("Fällig am", row.due_date.map(date), row.paid.is_none());
-    fact("Rechnungsdatum", row.date.map(date), false);
+    // Nothing is due any more, and the date is in the line above.
+    if !cancelled {
+        fact("Fällig am", row.due_date.map(date), row.paid.is_none());
+        fact("Rechnungsdatum", row.date.map(date), false);
+    }
     if let Some(c) = content {
         fact("Lieferdatum", c.delivery_date.map(date), false);
         fact("Leistungszeitraum", c.period.and_then(period), false);
         fact("Bestellnummer", c.order_reference.clone(), false);
     }
     let (to_cancel, relation) = match (row.cancelled_by, row.cancels) {
-        (Some(_), _) => (false, format!("Storniert mit {related}")),
+        (Some(_), _) => (
+            false,
+            format!("Stornorechnung {related} hebt diese Rechnung auf."),
+        ),
         (_, Some(_)) => (false, format!("Storniert die Rechnung {related}")),
         _ => (
             row.direction == Direction::Outgoing && row.kind == InvoiceKind::Invoice,
@@ -152,6 +158,8 @@ fn shown(detail: &InvoiceDetail, related: &str) -> Value {
         "line": line.join(" · "),
         "issued": row.direction == Direction::Outgoing,
         "to_cancel": to_cancel,
+        "cancelled": cancelled,
+        "cancels": row.cancels.is_some(),
         "unpaid": row.open,
         "paid": row.paid.is_some(),
         "relation": relation,
@@ -167,15 +175,16 @@ fn shown(detail: &InvoiceDetail, related: &str) -> Value {
         "parties": content.map(parties),
         "lines": content.map(|c| lines(c, currency)),
         "sums": content.map(|c| sums(c, row, currency)),
-        "payment": content.map(|c| payment(c, currency)),
+        "payment": content.map(|c| payment(c, row.cancels.is_none(), currency)),
         "notes": content.map(|c| c.notes.iter().map(|n| json!({"text": n})).collect::<Vec<_>>()),
     })
 }
 
 fn to_pay(row: &InvoiceRow) -> &'static str {
-    match row.paid {
-        Some(_) => "Zu zahlen",
-        None => "Noch zu zahlen",
+    if row.paid.is_some() || row.cancelled_by.is_some() {
+        "Zu zahlen"
+    } else {
+        "Noch zu zahlen"
     }
 }
 
@@ -322,13 +331,20 @@ fn sums(content: &Content, row: &InvoiceRow, currency: &str) -> Vec<Value> {
     out
 }
 
-fn payment(content: &Content, currency: &str) -> Value {
+/// The terms, and where to pay to if there is anything to pay.
+fn payment(content: &Content, account: bool, currency: &str) -> Value {
     let p = &content.payment;
     let mut lines = Vec::new();
-    lines.extend(p.iban.as_ref().map(|i| format!("IBAN {}", iban(i))));
+    lines.extend(
+        p.iban
+            .as_ref()
+            .filter(|_| account)
+            .map(|i| format!("IBAN {}", iban(i))),
+    );
     lines.extend(
         p.reference
             .as_ref()
+            .filter(|_| account)
             .map(|r| format!("Verwendungszweck {r}")),
     );
     lines.extend(
@@ -377,7 +393,12 @@ fn write_letter(backend: &dyn Backend, request: &Request) -> Result<Update> {
     }
     let id = id(request)?;
     let company = backend.settings()?.company.name;
-    let letter = letter(&backend.invoice(id)?.row, &company);
+    let row = backend.invoice(id)?.row;
+    let cancels = match row.cancels {
+        Some(original) => Some(backend.invoice(original)?.row),
+        None => None,
+    };
+    let letter = letter(&row, cancels.as_ref(), &company);
     let to = backend.customer_email(id)?.unwrap_or_default();
     Ok(Update::new()
         .set(
@@ -388,21 +409,52 @@ fn write_letter(backend: &dyn Backend, request: &Request) -> Result<Update> {
         .set("/sending", true))
 }
 
-fn letter(row: &InvoiceRow, company: &str) -> Letter {
+/// `RE-2027-0012 vom 28.01.2027 über 63,93 €`
+fn named(row: &InvoiceRow) -> String {
+    let number = row.number.as_deref().unwrap_or_default();
+    let day = row.date.map(|d| format!(" vom {}", date(d)));
+    let currency = row.currency.as_deref().unwrap_or("EUR");
+    let over = row.gross.map(|g| format!(" über {}", money(g, currency)));
+    let (day, over) = (day.unwrap_or_default(), over.unwrap_or_default());
+    format!("{number}{day}{over}")
+}
+
+fn letter(row: &InvoiceRow, cancels: Option<&InvoiceRow>, company: &str) -> Letter {
+    if let Some(original) = cancels {
+        return cancellation_letter(row, original, company);
+    }
     let what = kind(row);
     let number = row.number.as_deref().unwrap_or_default();
-    let day = row
-        .date
-        .map_or(String::new(), |d| format!(" vom {}", date(d)));
-    let currency = row.currency.as_deref().unwrap_or("EUR");
-    let over = row
-        .gross
-        .map_or(String::new(), |g| format!(" über {}", money(g, currency)));
+    let named = named(row);
     Letter {
         to: String::new(),
         subject: format!("{what} {number} von {company}"),
         text: format!(
-            "Guten Tag,\n\nim Anhang finden Sie die {what} {number}{day}{over}.\n\nMit freundlichen Grüßen\n{company}"
+            "Guten Tag,\n\nim Anhang finden Sie die {what} {named}.\n\nMit freundlichen Grüßen\n{company}"
+        ),
+    }
+}
+
+/// The customer may still have the original on the desk: it says which one is
+/// void and what to do. It never says that money was paid back.
+fn cancellation_letter(row: &InvoiceRow, original: &InvoiceRow, company: &str) -> Letter {
+    let of = |r: &InvoiceRow| r.number.clone().unwrap_or_default();
+    // Below zero the money went to the customer: nobody was asked to pay.
+    let asked = original.gross.is_some_and(|g| g > Decimal::ZERO);
+    let to_do = match (asked, original.paid) {
+        (true, None) => " Bitte überweisen Sie nichts.",
+        (true, Some(_)) => {
+            " Den bereits gezahlten Betrag verrechnen oder erstatten wir. Bitte überweisen Sie nichts mehr."
+        }
+        (false, _) => "",
+    };
+    Letter {
+        to: String::new(),
+        subject: format!("Storno zu Rechnung {} · {company}", of(original)),
+        text: format!(
+            "Guten Tag,\n\nwir haben die Rechnung {} storniert.{to_do}\nDie Stornorechnung {} finden Sie im Anhang.\n\nMit freundlichen Grüßen\n{company}",
+            named(original),
+            of(row),
         ),
     }
 }
@@ -478,4 +530,58 @@ fn set_aside(backend: &dyn Backend, request: &Request) -> Result<Update> {
 fn book(_: &dyn Backend, request: &Request) -> Result<Update> {
     let id = id(request)?.to_string();
     Ok(Update::new().go(Go::to(Screen::Bookkeeping).with("/wanted", id)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(number: &str, gross: i64) -> InvoiceRow {
+        InvoiceRow {
+            id: InvoiceId::new(),
+            direction: Direction::Outgoing,
+            kind: InvoiceKind::Invoice,
+            number: Some(number.into()),
+            date: "2026-11-06".parse().ok(),
+            due_date: None,
+            partner: None,
+            net: None,
+            vat: None,
+            gross: Some(Decimal::new(gross, 2)),
+            amount_due: None,
+            currency: Some("EUR".into()),
+            e_invoice: true,
+            format: None,
+            status: Status::Booked,
+            cancelled_by: None,
+            cancels: None,
+            duplicate_of: None,
+            paid: None,
+            open: false,
+            file_name: None,
+            received_at: Default::default(),
+        }
+    }
+
+    #[test]
+    fn the_letter_of_a_cancellation_says_what_to_do() {
+        let says = |original: &InvoiceRow| letter(&row("RE-3", 57120), Some(original), "Laden");
+        let mut original = row("RE-2", 57120);
+        let unpaid = says(&original);
+        assert_eq!(unpaid.subject, "Storno zu Rechnung RE-2 · Laden");
+        assert_eq!(
+            unpaid.text,
+            "Guten Tag,\n\nwir haben die Rechnung RE-2 vom 06.11.2026 über 571,20\u{a0}€ storniert. \
+             Bitte überweisen Sie nichts.\nDie Stornorechnung RE-3 finden Sie im Anhang.\n\n\
+             Mit freundlichen Grüßen\nLaden"
+        );
+        original.paid = "2026-11-20".parse().ok();
+        let paid = says(&original).text;
+        assert!(paid.contains("Den bereits gezahlten Betrag verrechnen oder erstatten wir."));
+        assert!(paid.contains("Bitte überweisen Sie nichts mehr."));
+        // The shop owed the customer: there was nothing to transfer.
+        let refund = says(&row("RE-2", -2000)).text;
+        assert!(!refund.contains("überweisen"), "{refund}");
+        assert!(refund.contains("storniert.\nDie Stornorechnung RE-3"));
+    }
 }
