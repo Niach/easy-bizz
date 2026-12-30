@@ -1,19 +1,21 @@
 //! Optional extensions: what the app offers, what the owner switched on, and
 //! fetching.
 //!
-//! The one on offer so far reads invoices from a mailbox. Its package is part
-//! of the app, but nothing of it is active until the owner adds it and enters
-//! a mail account. The password lies sealed in the vault; the server and the
-//! folder are the owner's grant, which the extension cannot change.
+//! One reads invoices from a mailbox, one the daily closings of a till from a
+//! folder. Their packages are part of the app, but nothing of them is active
+//! until the owner adds it and enters a mail account or picks the folder. The
+//! password lies sealed in the vault; server and folders are the owner's
+//! grant, which the extension cannot change.
 //!
-//! A fetch waits for a mail server, so it does not hold the workspace:
+//! A fetch takes its time, so it does not hold the workspace:
 //! [`Workspace::fetch_job`] takes what it needs, [`FetchJob::run`] asks for
 //! the workspace again for every single step, and [`Workspace::fetched`]
 //! keeps the report.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use chrono::{DateTime, SecondsFormat, TimeDelta, Utc};
+use chrono::{DateTime, NaiveDate, SecondsFormat, TimeDelta, Utc};
 use ext_runtime::host::HostSide;
 use ext_runtime::http::NoNetwork;
 use ext_runtime::rpc::Job;
@@ -38,10 +40,21 @@ struct Package {
 }
 
 /// What the app offers.
-const OFFERED: &[Package] = &[Package {
-    manifest: include_str!("../../../examples/extensions/imap-intake/manifest.json"),
-    script: include_str!("../../../examples/extensions/imap-intake/main.rhai"),
-}];
+const OFFERED: &[Package] = &[
+    Package {
+        manifest: include_str!("../../../examples/extensions/imap-intake/manifest.json"),
+        script: include_str!("../../../examples/extensions/imap-intake/main.rhai"),
+    },
+    Package {
+        manifest: include_str!("../../../examples/extensions/till-closings/manifest.json"),
+        script: include_str!("../../../examples/extensions/till-closings/main.rhai"),
+    },
+];
+
+/// The extension that reads a mailbox.
+pub const MAILBOX: &str = "easybizz.intake.imap";
+/// The extension that reads the daily closings of a till.
+pub const TILL: &str = "easybizz.intake.till";
 
 /// How long one fetch may take.
 const TIMEOUT_MS: u64 = 5 * 60 * 1000;
@@ -61,6 +74,10 @@ pub struct Extension {
     pub added: bool,
     /// The mail account it reads, once entered.
     pub account: Option<MailAccount>,
+    /// The folder it reads, once picked.
+    pub folder: Option<PathBuf>,
+    /// It leaves out what is older than this day.
+    pub from: Option<NaiveDate>,
     /// Minutes between fetches while the app is open.
     pub every_minutes: Option<u32>,
     /// The last fetch.
@@ -81,10 +98,16 @@ pub struct MailAccount {
 /// What a fetch did.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Fetched {
+    /// The extension that ran.
+    #[serde(default)]
+    pub extension: String,
     /// When it ended.
     pub at: DateTime<Utc>,
-    /// New invoices.
+    /// New invoices or closings.
     pub new: usize,
+    /// Those that were there already.
+    #[serde(default)]
+    pub known: usize,
     /// What could not be taken in, one sentence each.
     pub remarks: Vec<String>,
     /// Why it stopped early.
@@ -110,7 +133,17 @@ pub(crate) struct Added {
     #[serde(default)]
     pub mailbox: Option<MailboxGrant>,
     #[serde(default)]
+    pub folder: Option<PathBuf>,
+    #[serde(default)]
+    pub from: Option<NaiveDate>,
+    #[serde(default)]
     pub last: Option<Fetched>,
+}
+
+impl Added {
+    fn ready(&self) -> bool {
+        self.mailbox.is_some() || self.folder.is_some()
+    }
 }
 
 fn offered(id: &str) -> Result<(Manifest, &'static str)> {
@@ -131,7 +164,7 @@ fn unknown() -> Error {
 
 fn access(m: &Manifest) -> Vec<String> {
     let mut texts = Vec::new();
-    if !m.mailboxes.is_empty() {
+    if !m.mailboxes.is_empty() || !m.folders.is_empty() {
         texts.push("Liest nur den Ordner, den Sie angeben.".into());
     }
     if m.credentials
@@ -146,10 +179,16 @@ fn access(m: &Manifest) -> Vec<String> {
     if m.produces.iter().any(|t| t == "eingangsrechnung") {
         texts.push("Legt gefundene Rechnungen bei Ihren Rechnungen ab.".into());
     }
+    if m.produces.iter().any(|t| t == "z_bon") {
+        texts.push("Legt die Tagesabschlüsse in Ihrer Buchhaltung ab. Einzelne Bons, Kunden und Mitarbeiter liest sie nicht.".into());
+    }
     match &m.network {
         Some(n) if !n.origins.is_empty() => {
             texts.push(format!("Verbindet sich mit {}.", n.origins.join(", ")));
         }
+        _ if !m.folders.is_empty() => texts.push(
+            "Hat sonst keinen Zugriff: nicht auf andere Dateien, nicht auf das Internet.".into(),
+        ),
         _ => texts
             .push("Hat sonst keinen Zugriff: nicht auf Dateien, nicht auf das Internet.".into()),
     }
@@ -196,6 +235,7 @@ impl Workspace {
     fn register(&mut self, added: &Added) -> Result<()> {
         let (manifest, _) = offered(&added.id)?;
         let mailbox = manifest.mailboxes.first().map(|m| m.id.clone());
+        let folder = manifest.folders.first().map(|f| f.id.clone());
         if self.intake.manifest(&added.id).is_none() {
             self.intake.install(manifest, self.space)?;
         }
@@ -203,6 +243,9 @@ impl Workspace {
             // Checked again here; a refused grant must not keep the owner
             // from their data, the next fetch says that it is missing.
             let _ = self.intake.set_mailbox(&added.id, &mailbox, grant.clone());
+        }
+        if let (Some(dir), Some(folder)) = (&added.folder, folder) {
+            self.intake.set_folder(&added.id, &folder, dir)?;
         }
         Ok(())
     }
@@ -239,6 +282,8 @@ impl Workspace {
                 access: access(&m),
                 added: added.is_some(),
                 account,
+                folder: added.and_then(|a| a.folder.clone()),
+                from: added.and_then(|a| a.from),
                 every_minutes: every(&m),
                 last: added.and_then(|a| a.last.clone()),
                 id: m.id,
@@ -249,7 +294,8 @@ impl Workspace {
         Ok(all)
     }
 
-    /// Adds an offered extension. It does nothing before it has an account.
+    /// Adds an offered extension. It does nothing before it has an account or
+    /// a folder.
     pub fn add_extension(&mut self, id: &str) -> Result<()> {
         if self.added(id).is_some() {
             return Ok(());
@@ -257,6 +303,8 @@ impl Workspace {
         let added = Added {
             id: id.into(),
             mailbox: None,
+            folder: None,
+            from: None,
             last: None,
         };
         self.register(&added)?;
@@ -267,7 +315,7 @@ impl Workspace {
     }
 
     /// Takes an extension away, with its access and its password. The
-    /// invoices it brought stay.
+    /// documents it brought stay.
     pub fn remove_extension(&mut self, id: &str) -> Result<()> {
         let (manifest, _) = offered(id)?;
         if self.added(id).is_none() {
@@ -352,6 +400,34 @@ impl Workspace {
         self.note(id, |e| e.mailbox = Some(grant))
     }
 
+    /// Lets an extension read `folder` from now on, leaving out what is older
+    /// than `from`; without a folder it stops.
+    pub fn set_extension_folder(
+        &mut self,
+        id: &str,
+        folder: Option<&Path>,
+        from: Option<NaiveDate>,
+    ) -> Result<()> {
+        let (manifest, _) = offered(id)?;
+        let slot = manifest.folders.first().ok_or_else(unknown)?.id.clone();
+        if self.added(id).is_none() {
+            return Err(unknown());
+        }
+        if let Some(folder) = folder {
+            if !folder.is_dir() {
+                return Err(Error::Refused("Diesen Ordner gibt es nicht.".into()));
+            }
+            self.intake.set_folder(id, &slot, folder)?;
+        }
+        // Everything in it counts as new: what is there already is known.
+        self.intake.run(id)?.set_cursor("[]")?;
+        self.note(id, |e| {
+            e.folder = folder.map(Into::into);
+            e.from = from;
+            e.last = None;
+        })
+    }
+
     fn note(&mut self, id: &str, change: impl FnOnce(&mut Added)) -> Result<()> {
         if let Some(e) = self.desk.extensions.iter_mut().find(|e| e.id == id) {
             change(e);
@@ -362,12 +438,38 @@ impl Workspace {
     /// What a fetch needs.
     pub fn fetch_job(&self, id: &str) -> Result<FetchJob> {
         let (manifest, script) = offered(id)?;
-        let Some(mailbox) = self.added(id).and_then(|a| a.mailbox.clone()) else {
-            return Err(Error::Refused("Die Zugangsdaten fehlen noch.".into()));
+        let Some(added) = self.added(id).filter(|a| a.ready()) else {
+            return Err(Error::Refused(
+                if manifest.folders.is_empty() {
+                    "Die Zugangsdaten fehlen noch."
+                } else {
+                    "Der Ordner fehlt noch."
+                }
+                .into(),
+            ));
         };
         Ok(FetchJob {
             folder: self.dir.clone(),
-            mailbox,
+            mailbox: added.mailbox.clone(),
+            files: added.folder.clone(),
+            from: added.from,
+            once: None,
+            manifest,
+            script,
+        })
+    }
+
+    /// What it takes to let an extension read these files once, whether it
+    /// has a folder or not. The files stay where they are.
+    pub fn file_job(&mut self, id: &str, files: &[PathBuf]) -> Result<FetchJob> {
+        let (manifest, script) = offered(id)?;
+        self.add_extension(id)?;
+        Ok(FetchJob {
+            folder: self.dir.clone(),
+            mailbox: None,
+            files: None,
+            from: None,
+            once: Some(Arc::new(Once::copy(files)?)),
             manifest,
             script,
         })
@@ -380,7 +482,7 @@ impl Workspace {
             let Some(minutes) = offered(&e.id).ok().and_then(|(m, _)| every(&m)) else {
                 return false;
             };
-            e.mailbox.is_some()
+            e.ready()
                 && e.last.as_ref().is_none_or(|l| {
                     let stopped = l.problem.as_ref().is_some_and(|p| p.permanent);
                     !stopped && now - l.at >= TimeDelta::minutes(minutes.into())
@@ -394,8 +496,9 @@ impl Workspace {
     /// account that was changed meanwhile.
     pub fn fetched(&mut self, job: &FetchJob, report: &Fetched) -> Result<()> {
         let added = self.added(&job.manifest.id);
-        if self.dir != job.folder || added.is_none_or(|a| a.mailbox.as_ref() != Some(&job.mailbox))
-        {
+        let same =
+            |a: &Added| a.mailbox == job.mailbox && a.folder == job.files && a.from == job.from;
+        if self.dir != job.folder || job.once.is_some() || !added.is_some_and(same) {
             return Ok(());
         }
         self.note(&job.manifest.id, |e| e.last = Some(report.clone()))
@@ -419,15 +522,83 @@ pub struct FetchJob {
     /// The data folder it belongs to. A restored backup is other data, even
     /// with the same ids.
     folder: PathBuf,
-    mailbox: MailboxGrant,
+    mailbox: Option<MailboxGrant>,
+    /// The folder the owner picked for it.
+    files: Option<PathBuf>,
+    from: Option<NaiveDate>,
+    once: Option<Arc<Once>>,
     manifest: Manifest,
     script: &'static str,
+}
+
+/// Files the owner picked themselves, in a folder of their own: the extension
+/// sees nothing next to them.
+#[derive(Debug)]
+struct Once {
+    dir: PathBuf,
+    /// Names of files that are no ZIP.
+    others: Vec<String>,
+}
+
+impl Once {
+    fn copy(files: &[PathBuf]) -> Result<Self> {
+        let dir = std::env::temp_dir().join(format!("easy-bizz-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&dir)?;
+        let mut once = Once {
+            dir,
+            others: Vec::new(),
+        };
+        for (i, file) in files.iter().enumerate() {
+            let name = file.file_name().unwrap_or_default().to_string_lossy();
+            if !name.to_lowercase().ends_with(".zip") {
+                once.others.push(name.into_owned());
+                continue;
+            }
+            let mut to = once.dir.join(name.trim_start_matches('.'));
+            if to.exists() {
+                to = once.dir.join(format!("{} {name}", i + 1));
+            }
+            std::fs::copy(file, to)?;
+        }
+        Ok(once)
+    }
+}
+
+/// Whether a file is an export of a till: files are dropped where statements
+/// of the bank go, too.
+#[must_use]
+pub fn is_till_export(file: &Path) -> bool {
+    let zip = std::fs::File::open(file).ok().map(zip::ZipArchive::new);
+    let Some(Ok(zip)) = zip else { return false };
+    let table = |name: &str| name.to_lowercase().ends_with("cashpointclosing.csv");
+    zip.file_names().any(|n| n.is_ok_and(|n| table(&n)))
+}
+
+impl Drop for Once {
+    fn drop(&mut self) {
+        // Left behind it is only a copy; the system clears the folder.
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
 }
 
 impl FetchJob {
     /// Runs the extension in `runner`. `mail` is the only thing it reaches
     /// outside the workspace.
     pub fn run(&self, runner: &Runner, mail: &mut dyn MailTransport, access: Access) -> Fetched {
+        if let Some(dir) = self.files.as_ref().filter(|dir| !dir.is_dir()) {
+            return Fetched {
+                extension: self.manifest.id.clone(),
+                at: Utc::now(),
+                new: 0,
+                known: 0,
+                remarks: Vec::new(),
+                problem: Some(FetchProblem {
+                    text: "Der Ordner ist nicht erreichbar.".into(),
+                    original: dir.display().to_string(),
+                    permanent: false,
+                }),
+            };
+        }
         let limits = Limits {
             timeout_ms: TIMEOUT_MS,
             ..Limits::default()
@@ -442,6 +613,7 @@ impl FetchJob {
             context: json!({
                 "extension": self.manifest.id,
                 "trigger": "schedule",
+                "from": self.from,
                 "now": Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true),
             }),
             limits,
@@ -450,15 +622,26 @@ impl FetchJob {
         let trace = host.trace;
         let count = |what: &str| trace.puts.iter().filter(|p| p.outcome == what).count();
         Fetched {
+            extension: self.manifest.id.clone(),
             at: Utc::now(),
             new: count("filed") + count("inbox"),
-            remarks: trace
-                .logs
-                .into_iter()
-                // The extension's own words for the owner; the host's
-                // warnings are English.
-                .filter(|l| l.level == "warn" && l.message.starts_with("Nicht übernommen"))
-                .map(|l| l.message)
+            known: count("existing"),
+            remarks: self
+                .once
+                .iter()
+                .flat_map(|o| &o.others)
+                .map(|name| {
+                    format!("Nicht übernommen: {name}: Das ist kein DSFinV-K-Export einer Kasse.")
+                })
+                .chain(
+                    trace
+                        .logs
+                        .into_iter()
+                        // The extension's own words for the owner; the host's
+                        // warnings are English.
+                        .filter(|l| l.level == "warn" && l.message.starts_with("Nicht übernommen"))
+                        .map(|l| l.message),
+                )
                 .collect(),
             problem: outcome.err().map(|f| problem(&f)),
         }
@@ -504,7 +687,13 @@ impl IntakeHost for Lent<'_> {
             if let Some(d) = ws.vault().documents().find(|d| d.sha256 == sha) {
                 return Ok(PutOutcome::Existing { guid: d.guid });
             }
+            if let Some(outcome) = ws.known_closing(id, &put)? {
+                return Ok(outcome);
+            }
             let outcome = ws.intake.put(id, put)?;
+            if let Some(guid) = outcome.guid() {
+                ws.file_empty_closing(guid)?;
+            }
             ws.save()
                 .map_err(|e| intake::Error::Io(std::io::Error::other(e.to_string())))?;
             Ok(outcome)
@@ -512,15 +701,30 @@ impl IntakeHost for Lent<'_> {
     }
 
     fn cursor(&self) -> intake::Result<Option<String>> {
+        if self.job.once.is_some() {
+            return Ok(None);
+        }
         self.step(|ws, id| ws.intake.run(id)?.cursor())
     }
 
     fn set_cursor(&mut self, cursor: &str) -> intake::Result<()> {
+        if self.job.once.is_some() {
+            return Ok(());
+        }
         self.step(|ws, id| ws.intake.run(id)?.set_cursor(cursor))
     }
 
     fn credential(&self, slot: &str) -> intake::Result<Option<Vec<u8>>> {
         self.step(|ws, id| ws.intake.run(id)?.credential(slot))
+    }
+
+    fn folder(&self, slot: &str) -> intake::Result<Option<PathBuf>> {
+        let granted = self.step(|ws, id| ws.intake.run(id)?.folder(slot))?;
+        Ok(match &self.job.once {
+            Some(once) => Some(once.dir.clone()),
+            // Never another one than the owner sees in the settings.
+            None => granted.filter(|dir| self.job.files.as_ref() == Some(dir)),
+        })
     }
 
     fn mailbox(&self, slot: &str) -> intake::Result<Option<MailboxGrant>> {
@@ -536,6 +740,7 @@ fn problem(f: &Failure) -> FetchProblem {
         Some(ErrorKind::MissingMailbox | ErrorKind::MissingCredential) => {
             (true, "Die Zugangsdaten fehlen noch.")
         }
+        Some(ErrorKind::MissingFolder) => (true, "Der Ordner fehlt noch."),
         Some(ErrorKind::Imap) if says(&["refused the login"]) => (
             true,
             "Die Anmeldung wurde abgelehnt. Bitte Benutzername und Passwort prüfen. Viele Anbieter verlangen ein App-Passwort.",
@@ -594,12 +799,14 @@ mod tests {
             let m = manifest(package).unwrap();
             assert!(offered(&m.id).is_ok());
             assert!(!m.bundled && m.network.is_none());
-            assert_eq!(m.mailboxes.len(), 1);
-            assert!(slot(&m, CredentialKind::Username).is_ok());
-            assert!(slot(&m, CredentialKind::Password).is_ok());
+            assert_eq!(m.mailboxes.len() + m.folders.len(), 1);
+            let mail = !m.mailboxes.is_empty();
+            assert_eq!(slot(&m, CredentialKind::Username).is_ok(), mail);
+            assert_eq!(slot(&m, CredentialKind::Password).is_ok(), mail);
             assert!(every(&m).is_some());
-            assert_eq!(access(&m).len(), 4);
+            assert_eq!(access(&m).len(), if mail { 4 } else { 3 });
         }
+        assert!(offered(MAILBOX).is_ok() && offered(TILL).is_ok());
         assert!(offered("example.intake.other").is_err());
     }
 }

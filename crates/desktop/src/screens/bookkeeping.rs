@@ -4,16 +4,16 @@
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json, to_value};
+use serde_json::{Map, Value, json, to_value};
 
-use super::{Screen, date, day, money, percent};
+use super::{Screen, closing, date, day, money, percent, till};
 use crate::backend::{
     Backend, Booking, BookingLine, InvoiceId, InvoiceRow, Month, Period, PostingRow, Result, Side,
     Status, UserError,
 };
 use crate::format::GermanFormatter;
 use crate::lang::{said, t};
-use crate::router::{Ask, CHANGE, Go, OPEN, Request, Route, Tone, Update};
+use crate::router::{Action, Ask, CHANGE, Go, OPEN, Request, Route, Tone, Update};
 use crate::tr;
 
 pub const ROUTES: &[Route] = &[
@@ -24,6 +24,10 @@ pub const ROUTES: &[Route] = &[
     Route::new("buchen", book),
     Route::new("ablegen", set_aside),
     Route::new("ansehen", look),
+    Route::new("kasse-tage", toggle_days),
+    Route::new("kasse-offen", show_waiting),
+    Route::new("kasse-filter", filter_days),
+    Route::new("abschluss", look_at_closing),
     Route::new("export-pruefen", check_export),
     Route::asking("ordner", Ask::Folder, choose_folder),
     Route::new("exportieren", export),
@@ -52,7 +56,7 @@ fn open(backend: &dyn Backend, request: &Request) -> Result<Update> {
         .iter()
         .map(|m| json!({"value": id(m.month), "label": name(m.month)}))
         .collect();
-    let mut update = show(backend, month)?
+    let mut update = show(backend, month, request)?
         .set("/months", options)
         .set("/month", id(month.month))
         .set("/wanted", "")
@@ -75,7 +79,7 @@ fn month_of(row: &InvoiceRow) -> Period {
 fn choose(backend: &dyn Backend, request: &Request) -> Result<Update> {
     let wanted = current(request)?;
     match backend.months()?.iter().find(|m| m.month == wanted) {
-        Some(month) => show(backend, month),
+        Some(month) => show(backend, month, request),
         None => open(backend, request),
     }
 }
@@ -86,7 +90,7 @@ fn current(request: &Request) -> Result<Period> {
 }
 
 /// `2027-01`
-fn id(month: Period) -> String {
+pub(super) fn id(month: Period) -> String {
     month.first_day().format("%Y-%m").to_string()
 }
 
@@ -104,24 +108,62 @@ fn name(month: Period) -> String {
     eui_core::format::format_date_value(&GermanFormatter, &first, &options)
 }
 
-fn show(backend: &dyn Backend, month: &Month) -> Result<Update> {
+fn show(backend: &dyn Backend, month: &Month, request: &Request) -> Result<Update> {
     let mut open = Vec::new();
     // Nothing waits for a month that is closed.
     for row in month.open.iter().filter(|_| month.locked_at.is_none()) {
         open.push(waiting(backend, row)?);
     }
-    let rows: Vec<Value> = backend.postings(month.month)?.iter().map(posting).collect();
+    let part = till::of_month(backend, month.month)?;
+    // A closing's entries are behind its own row.
+    let of_till = |p: &&PostingRow| part.closings.iter().any(|c| c.id == p.document);
+    let postings = backend.postings(month.month)?;
+    let rows: Vec<Value> = postings
+        .iter()
+        .filter(|p| !of_till(p))
+        .map(posting)
+        .collect();
     let closed = month
         .locked_at
         .map(|at| tr!("Abgeschlossen am {}", date(at.date())));
-    let nothing = rows.is_empty() && open.is_empty();
-    Ok(Update::new()
+    let nothing = rows.is_empty() && open.is_empty() && part.closings.is_empty();
+    let days = request.at("/till_open") == true;
+    let shown = request.at("/till_shown").as_str().unwrap_or("alle");
+    let update = till::show_month(backend, &part, days, shown, Update::new())?;
+    Ok(update
         .set("/month_name", name(month.month))
         .set("/open", open)
         .set("/rows", rows)
         .set("/booked", !month.postings.eq(&0))
         .set("/nothing", nothing)
         .set("/closed", closed.unwrap_or_default()))
+}
+
+/// The days of the till, open or not.
+fn days(backend: &dyn Backend, request: &Request, open: bool, shown: &str) -> Result<Update> {
+    let part = till::of_month(backend, current(request)?)?;
+    till::show_month(backend, &part, open, shown, Update::new())
+}
+
+fn toggle_days(backend: &dyn Backend, request: &Request) -> Result<Update> {
+    days(backend, request, request.at("/till_open") != true, "alle")
+}
+
+fn show_waiting(backend: &dyn Backend, request: &Request) -> Result<Update> {
+    days(backend, request, true, "offen")
+}
+
+fn filter_days(backend: &dyn Backend, request: &Request) -> Result<Update> {
+    let shown = request.at("/till_shown").as_str().unwrap_or("alle");
+    days(backend, request, true, shown)
+}
+
+fn look_at_closing(_: &dyn Backend, request: &Request) -> Result<Update> {
+    Ok(match request.text("id") {
+        // A day without one.
+        gap if gap.starts_with("gap-") => Update::new(),
+        _ => Update::new().go(closing::at(request.value("id")?)),
+    })
 }
 
 /// The supplier is already named above the reason in all three views.
@@ -225,6 +267,9 @@ struct Line {
 
 fn ask(backend: &dyn Backend, request: &Request) -> Result<Update> {
     let id: InvoiceId = request.value("id")?;
+    if backend.closing(id).is_ok() {
+        return Ok(Update::new().go(closing::at(id)));
+    }
     let detail = backend.invoice(id)?;
     // A plain PDF: first what it says, then its booking.
     if detail.content.is_none() && detail.row.gross.is_none() {
@@ -456,6 +501,15 @@ fn check_export(backend: &dyn Backend, request: &Request) -> Result<Update> {
     // The one thing that is fixed elsewhere: go there.
     if blockers.len() == 1 && (settings.consultant.is_none() || settings.client.is_none()) {
         return Ok(update.go(Go::to(Screen::Settings).with("/tab", "steuerberatung")));
+    }
+    let waiting = till::of_month(backend, month)?.waiting;
+    if waiting > 0 && blockers.len() == 1 {
+        return Ok(update.offer(Action {
+            label: t("Prüfen"),
+            screen: Screen::Bookkeeping,
+            event: "kasse-offen",
+            values: Map::new(),
+        }));
     }
     Ok(update)
 }

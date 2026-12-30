@@ -10,6 +10,7 @@ authors.workspace = true
 
 [dependencies]
 accounting = { path = "../accounting", features = ["intake"] }
+bank = { path = "../bank" }
 chrono = { version = "0.4.45", default-features = false, features = ["std", "clock", "serde"] }
 datev = { path = "../datev" }
 docread = { path = "../docread" }

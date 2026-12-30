@@ -16,6 +16,7 @@ use crate::drafts::{Counters, Customer, Draft};
 use crate::error::{Error, Result};
 use crate::export::ExportRecord;
 use crate::extensions::Added;
+use crate::payments::Bank;
 use crate::readings::Readings;
 use crate::sending::{Sent, SmtpAccount};
 use crate::settings::Settings;
@@ -24,6 +25,10 @@ use crate::view::InvoiceId;
 /// What a workspace remembers besides its documents.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct State {
+    /// The version of easy-bizz that wrote this; `None` before 0.1.5. An
+    /// older version drops it, so the next update makes a copy again.
+    #[serde(default)]
+    pub app: Option<String>,
     pub settings: Settings,
     pub books: BooksSnapshot,
     #[serde(default)]
@@ -80,6 +85,8 @@ pub(crate) struct StateFile {
     logo_aad: Vec<u8>,
     readings: PathBuf,
     readings_aad: Vec<u8>,
+    bank: PathBuf,
+    bank_aad: Vec<u8>,
 }
 
 impl StateFile {
@@ -92,6 +99,8 @@ impl StateFile {
             logo_aad: format!("easybizz.logo.v1:{workspace}").into_bytes(),
             readings: dir.join("readings.bin"),
             readings_aad: format!("easybizz.readings.v1:{workspace}").into_bytes(),
+            bank: dir.join("bank.bin"),
+            bank_aad: format!("easybizz.bank.v1:{workspace}").into_bytes(),
         }
     }
 
@@ -122,6 +131,27 @@ impl StateFile {
         let json = serde_json::to_vec(readings).map_err(|e| Error::Damaged(e.to_string()))?;
         let sealed = self.key.seal(&json, &self.readings_aad);
         Ok(write_atomic(&self.readings, &sealed)?)
+    }
+
+    /// Accounts and transactions. Unlike what the reader found they cannot be
+    /// made again: a damaged file is an error.
+    pub fn bank(&self) -> Result<Bank> {
+        let sealed = match fs::read(&self.bank) {
+            Ok(sealed) => sealed,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Bank::default()),
+            Err(e) => return Err(e.into()),
+        };
+        let json = self.key.open(&sealed, &self.bank_aad);
+        let json = json.map_err(|e| Error::Damaged(format!("bank: {e}")))?;
+        serde_json::from_slice(&json).map_err(|e| Error::Damaged(format!("bank: {e}")))
+    }
+
+    pub fn save_bank(&self, bank: &Bank) -> Result<()> {
+        let json = serde_json::to_vec(bank).map_err(|e| Error::Damaged(e.to_string()))?;
+        Ok(write_atomic(
+            &self.bank,
+            &self.key.seal(&json, &self.bank_aad),
+        )?)
     }
 
     /// The logo has a file of its own: the state is written with every

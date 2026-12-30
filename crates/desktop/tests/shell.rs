@@ -12,7 +12,9 @@ use std::time::Duration;
 use easy_bizz_app::mail::NetMail;
 use easy_bizz_app::{FixedKeyStore, KeyStore, MasterKey, Reader, Runner};
 use easy_bizz_desktop::app::{App, Places};
-use easy_bizz_desktop::backend::{Backend, Filter, InvoiceId, MailAccount, Status};
+use easy_bizz_desktop::backend::{
+    Backend, ClosingState, Filter, InvoiceId, MailAccount, Status, TILL,
+};
 use easy_bizz_desktop::init;
 use easy_bizz_desktop::router::Request;
 use easy_bizz_desktop::screens::Screen;
@@ -1868,4 +1870,287 @@ fn a_small_window_shows_the_document_or_the_form(cx: &mut TestAppContext) {
     app.put(review, "/form/number", "".into());
     app.click(review.id(), "confirm");
     assert!(app.has_focus(review.id(), "number.field"));
+}
+
+/// With the statement of December dropped on the settings.
+fn start_with_bank<'a>(cx: &'a mut TestAppContext, demo: &Demo) -> Window<'a> {
+    let mut app = start(cx, demo);
+    app.go(Screen::Settings);
+    let shell = app.shell.clone();
+    app.cx.update(|_, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.put("einstellungen", "/tab", "erweiterungen".into(), cx)
+        })
+    });
+    app.settle();
+    app.drop_files(&[demo.december()]);
+    app
+}
+
+#[gpui::test]
+fn clear_payments_are_confirmed_together_and_taken_back(cx: &mut TestAppContext) {
+    let demo = Demo::new();
+    let mut app = start_with_bank(cx, &demo);
+    // Whose account it is comes first; nothing is taken in before.
+    assert_eq!(app.screen(), Screen::Settings);
+    assert_eq!(
+        app.data(Screen::Settings, "/newcomer/name"),
+        "Blumen Beispiel"
+    );
+    assert_eq!(app.data(Screen::Settings, "/asking"), true);
+    assert!(demo.app.payments().unwrap().is_empty());
+    app.click_dialog("einstellungen", "new_yes");
+    let bank = Screen::Payments;
+    assert_eq!(app.screen(), bank);
+    assert_eq!(app.notice().as_deref(), Some("6 neue Zahlungen."));
+    assert_eq!(app.data(bank, "/counts/suggested"), 3);
+
+    // Once more: all of it is known.
+    app.drop_files(&[demo.december()]);
+    let known = "Keine neuen Zahlungen. Alle waren schon da.";
+    assert_eq!(app.notice().as_deref(), Some(known));
+
+    app.click("zahlungen", "all");
+    assert_eq!(app.data(bank, "/clear/1/number"), "2026-004812");
+    app.click_dialog("zahlungen", "all_yes");
+    assert_eq!(app.data(bank, "/confirming"), false);
+    assert_eq!(app.notice().as_deref(), Some("2 Zahlungen zugeordnet"));
+    assert_eq!(app.data(bank, "/counts/done"), 2);
+    let power = demo.find("2026-004812");
+    let row = |demo: &Demo| demo.app.invoice(power).unwrap().row;
+    assert_eq!(row(&demo).paid, "2026-12-11".parse().ok());
+
+    app.click("hinweis", "action");
+    assert_eq!(app.data(bank, "/counts/done"), 0);
+    assert_eq!(row(&demo).paid, None);
+
+    // It has a place in the bar now.
+    app.click("leiste", "bank_bar.links.link.0");
+    assert_eq!(app.screen(), Screen::Invoices);
+    app.click("leiste", "bank_bar.links.link.3");
+    assert_eq!(app.screen(), bank);
+}
+
+#[gpui::test]
+fn closings_of_the_till_are_taken_in_and_asked_about(cx: &mut TestAppContext) {
+    let demo = Demo::new();
+    let mut app = start(cx, &demo);
+    // Dropped anywhere, an export of the till is known as one.
+    app.drop_files(&[demo.till_export()]);
+    let (books, closing) = (Screen::Bookkeeping, Screen::Closing);
+    assert_eq!(app.screen(), books);
+    let told = app.notice();
+    assert_eq!(told.as_deref(), Some("16 neue Tagesabschlüsse."));
+    assert_eq!(app.data(books, "/till/waiting"), 3);
+    assert_eq!(app.data(books, "/till/count"), 16);
+    let states = |app: &mut Window, n: usize| app.data(books, &format!("/closings/{n}/state"));
+    assert_eq!(states(&mut app, 0), "5,00\u{a0}€ Unterschied");
+    assert_eq!(states(&mut app, 1), "Auszahlung prüfen");
+    assert_eq!(states(&mut app, 2), "Konto fehlt");
+    // Its entries are not among the invoices.
+    let rows = app.data(books, "/rows");
+    assert!(
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["number"] != "412")
+    );
+
+    // Nothing is chosen for the owner, and nothing booked without it.
+    let taken_out = demo.closing("427");
+    app.click("buchhaltung", &format!("till_number.{taken_out}"));
+    assert_eq!(app.screen(), closing);
+    app.click("tagesabschluss", "book");
+    assert_eq!(app.screen(), closing);
+    let missing = app.data(closing, "/form/questions/0/problems/account");
+    assert_eq!(missing, "Bitte ein Konto wählen.");
+    app.put(closing, "/form/questions/0/way", "0".into());
+    app.click("tagesabschluss", "book");
+    assert_eq!(app.screen(), books);
+    assert_eq!(app.notice().as_deref(), Some("Tagesabschluss gebucht"));
+    assert_eq!(app.data(books, "/till/waiting"), 2);
+    assert_eq!(app.data(books, "/till_shown"), "offen");
+
+    // And back, set aside and taken up again.
+    app.click("buchhaltung", "till_toggle");
+    app.click("buchhaltung", "till_toggle");
+    app.click("buchhaltung", &format!("till_number.{taken_out}"));
+    assert_eq!(app.data(closing, "/closing/state"), "gebucht");
+    app.click("tagesabschluss", "undo");
+    assert_eq!(app.data(closing, "/closing/state"), "offen");
+    app.click("tagesabschluss", "aside");
+    assert_eq!(app.data(books, "/till/waiting"), 2);
+    let state = |demo: &Demo| demo.app.closing(taken_out).unwrap().state;
+    assert_eq!(state(&demo), ClosingState::SetAside);
+
+    // Once more: all of it is known.
+    app.drop_files(&[demo.till_export()]);
+    let known = "Keine neuen Tagesabschlüsse. Alle waren schon da.";
+    assert_eq!(app.notice().as_deref(), Some(known));
+    assert_eq!(
+        app.data(Screen::Settings, "/till/registers/0/name"),
+        "Kasse 1"
+    );
+}
+
+#[gpui::test]
+fn a_folder_of_the_till_is_read_and_forgotten(cx: &mut TestAppContext) {
+    let demo = Demo::new();
+    let folder = demo.folder.path().join("Kasse");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::copy(demo.till_export(), folder.join("dezember.zip")).unwrap();
+    demo.app
+        .set_till_folder(Some(&folder), "2026-12-15".parse().ok())
+        .unwrap();
+    demo.app.fetch(TILL).unwrap();
+    // Only from that day on.
+    assert_eq!(demo.app.closings(None).unwrap().len(), 4);
+    let mut app = start(cx, &demo);
+    app.go(Screen::Settings);
+    let settings = Screen::Settings;
+    assert_eq!(app.data(settings, "/till/from"), "2026-12-15");
+    let send = |app: &mut Window, event: &str| {
+        let shell = app.shell.clone();
+        app.cx.update(|_, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.submit(Request::new(Screen::Settings, event), cx)
+            })
+        });
+        app.settle();
+    };
+    // An earlier day brings in what lies before.
+    app.put(settings, "/till/from", "2026-12-01".into());
+    send(&mut app, "kasse-ab");
+    assert_eq!(app.notice().as_deref(), Some("12 neue Tagesabschlüsse."));
+    app.go(settings);
+    send(&mut app, "kasse-vergessen");
+    assert_eq!(app.data(settings, "/till/folder"), "");
+    assert_eq!(demo.app.closings(None).unwrap().len(), 16);
+}
+
+#[gpui::test]
+fn a_payment_is_put_to_an_invoice_by_hand(cx: &mut TestAppContext) {
+    let demo = Demo::new();
+    demo.add_bank();
+    let mut app = start(cx, &demo);
+    let (bank, assign) = (Screen::Payments, Screen::Assign);
+    app.click("leiste", "bank_bar.links.link.3");
+    let paid = demo.payment("Skonto").id;
+    app.click("zahlungen", &format!("look.{paid}"));
+    assert_eq!(app.screen(), assign);
+    assert!(app.has_focus("zuordnen", "search.field"));
+    assert_eq!(app.data(assign, "/form/reason"), "skonto");
+    assert_eq!(app.data(assign, "/sum/rate"), "Skonto (2\u{a0}%)");
+    assert_eq!(app.data(assign, "/can"), true);
+
+    // The search leaves what is chosen; a press on the row takes it off.
+    app.cx.simulate_input("Stadtwerke");
+    app.settle();
+    let rows = app.data(assign, "/rows");
+    let numbers: Vec<_> = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| &r["number"])
+        .collect();
+    assert_eq!(numbers, ["R-2026-017", "2026-004812"]);
+    let painter = demo.find("R-2026-017");
+    app.click("zuordnen", &format!("number.{painter}"));
+    assert_eq!(app.data(assign, "/can"), false);
+    // The payment is higher than this one.
+    let power = demo.find("2026-004812");
+    app.click("zuordnen", &format!("number.{power}"));
+    assert_eq!(
+        app.data(assign, "/sum/note"),
+        "Die Zahlung ist höher. Fehlt noch eine Rechnung?"
+    );
+
+    // A look at the invoice, and back to the same choice.
+    app.click("zuordnen", &format!("look.{power}"));
+    assert_eq!(app.screen(), Screen::Invoice);
+    app.click("rechnung", "back");
+    assert_eq!(app.screen(), assign);
+    assert_eq!(app.data(assign, "/rows/0/number"), "2026-004812");
+    assert_eq!(app.data(assign, "/search"), "Stadtwerke");
+    app.click("zuordnen", "confirm");
+    assert_eq!(app.screen(), bank);
+    assert!(!demo.app.invoice(power).unwrap().row.open);
+
+    // The invoice shows it and takes it back.
+    app.click("leiste", "bank_bar.links.link.0");
+    app.show(power);
+    assert_eq!(
+        app.data(Screen::Invoice, "/payments/rows/0/id"),
+        paid.to_string()
+    );
+    app.click("rechnung", "came_undo.0");
+    app.click_dialog("rechnung", "undo_yes");
+    assert_eq!(app.notice().as_deref(), Some("Zuordnung aufgehoben"));
+    assert!(demo.app.invoice(power).unwrap().row.open);
+}
+
+#[gpui::test]
+fn rent_belongs_to_no_invoice(cx: &mut TestAppContext) {
+    let demo = Demo::new();
+    demo.add_bank();
+    let mut app = start(cx, &demo);
+    app.click("leiste", "bank_bar.links.link.3");
+    app.click("zahlungen", &format!("look.{}", demo.payment("Skonto").id));
+    app.click("zuordnen", "back");
+    let rent = demo.payment("Miete").id;
+    let shell = app.shell.clone();
+    app.cx.update(|_, cx| {
+        shell.update(cx, |shell, cx| {
+            let mut request = Request::new(Screen::Payments, "oeffnen");
+            request.values.insert("id".into(), rent.to_string().into());
+            shell.submit(request, cx);
+        })
+    });
+    app.settle();
+    // Another payment: nothing of the last one is left.
+    assert_eq!(app.data(Screen::Assign, "/payment/name"), "Hofhaus KG");
+    assert_eq!(app.data(Screen::Assign, "/can"), false);
+    app.click("zuordnen", "foot_none");
+    app.click("zuordnen", "none_always");
+    app.click("zuordnen", "mark");
+    assert_eq!(app.screen(), Screen::Payments);
+    assert_eq!(app.notice().as_deref(), Some("Als erledigt markiert"));
+    let january = [("2026-12-30", "-950.00", "Hofhaus KG", "", "Miete Januar")];
+    app.drop_files(&[demo.statement("Januar.xml", &january)]);
+    assert_eq!(app.data(Screen::Payments, "/counts/done"), 2);
+}
+
+#[gpui::test]
+fn a_folder_with_statements_is_read_at_the_start(cx: &mut TestAppContext) {
+    let demo = Demo::new();
+    let folder = demo.folder.path().join("Kontoauszüge");
+    std::fs::create_dir(&folder).unwrap();
+    demo.app.set_statement_folder(Some(&folder)).unwrap();
+    std::fs::copy(demo.december(), folder.join("dezember.xml")).unwrap();
+    let mut app = start(cx, &demo);
+    let ask = "Im Ordner liegt ein Kontoauszug von einem neuen Konto.";
+    assert_eq!(app.notice().as_deref(), Some(ask));
+    app.click("hinweis", "action");
+    assert_eq!(app.screen(), Screen::Settings);
+    app.click_dialog("einstellungen", "new_no");
+    assert_eq!(app.data(Screen::Settings, "/asking"), false);
+    assert!(!demo.app.has_bank().unwrap());
+    app.close();
+
+    // The answer is remembered.
+    let demo = demo.reopened();
+    let mut app = start(cx, &demo);
+    assert_eq!(app.notice(), None);
+    app.close();
+
+    // A known account needs no question.
+    demo.add_bank();
+    let more = demo.statement(
+        "mehr.xml",
+        &[("2026-12-29", "-12.00", "Kiosk", "", "Zeitung")],
+    );
+    std::fs::copy(more, folder.join("mehr.xml")).unwrap();
+    let demo = demo.reopened();
+    let mut app = start(cx, &demo);
+    assert_eq!(app.notice().as_deref(), Some("1 neue Zahlung."));
 }

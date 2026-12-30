@@ -164,15 +164,49 @@ pub fn payment_account(
     }
 }
 
+/// The BU key for output VAT on `account`: none without a rate.
+fn output_key(
+    chart: &Chart,
+    account: AccountNumber,
+    rate: Option<Decimal>,
+) -> Result<Option<u16>, ReviewReason> {
+    chart
+        .bu_key_for(account, TaxDirection::Output, rate.unwrap_or_default())
+        .map_err(|e| ReviewReason::Tax(e.to_string()))
+}
+
 /// Proposes the postings of a closing.
 pub fn propose(chart: &Chart, rules: &PostingRules, closing: &CashClosing) -> Outcome {
+    propose_with(chart, rules, closing, None)
+}
+
+/// [`propose`], with the account the owner chose for a difference between
+/// sales and payments: it moves out of the Kasse, which then holds what the
+/// register counted.
+pub fn propose_with(
+    chart: &Chart,
+    rules: &PostingRules,
+    closing: &CashClosing,
+    difference_to: Option<AccountNumber>,
+) -> Outcome {
     let cash = chart.roles.cash;
     let mut reasons = Vec::new();
     let mut lines: Vec<(AccountNumber, AccountNumber, Decimal, Option<u16>)> = Vec::new();
 
     // Sales: Kasse an Erlöse.
     for s in &closing.sales_by_vat_rate {
-        let Some(rate) = dsfinvk_vat_rate(s.vat_key, closing.date) else {
+        let rate = dsfinvk_vat_rate(s.vat_key, closing.date);
+        if let Some(account) = rules.sales.get(&s.vat_key) {
+            match output_key(chart, *account, rate) {
+                Ok(bu) => lines.push((cash, *account, s.gross, bu)),
+                Err(e) => reasons.push(e),
+            }
+            continue;
+        }
+        let Some(rate) = rate else {
+            if s.gross.is_zero() {
+                continue;
+            }
             reasons.push(ReviewReason::CashVatKey { key: s.vat_key });
             continue;
         };
@@ -180,18 +214,26 @@ pub fn propose(chart: &Chart, rules: &PostingRules, closing: &CashClosing) -> Ou
             reasons.push(ReviewReason::VatRate { rate });
             continue;
         };
-        let bu = match chart.bu_key_for(revenue, TaxDirection::Output, rate) {
-            Ok(k) => k,
-            Err(e) => {
-                reasons.push(ReviewReason::Tax(e.to_string()));
-                None
-            }
-        };
+        let bu = output_key(chart, revenue, Some(rate)).unwrap_or_else(|e| {
+            reasons.push(e);
+            None
+        });
         lines.push((cash, revenue, s.gross, bu));
     }
 
     // Other business cases: Kasse against the case's account.
     for case in &closing.other_business_cases {
+        if case.gross.is_zero() {
+            continue;
+        }
+        if let Some(account) = rules.business_cases.get(&case.kind) {
+            let rate = case.vat_key.and_then(|k| dsfinvk_vat_rate(k, closing.date));
+            match output_key(chart, *account, rate) {
+                Ok(bu) => lines.push((cash, *account, case.gross, bu)),
+                Err(e) => reasons.push(e),
+            }
+            continue;
+        }
         let contra = match case.kind.as_str() {
             "Privatentnahme" => Some(chart.roles.private_withdrawal),
             "Privateinlage" => Some(chart.roles.private_deposit),
@@ -234,11 +276,17 @@ pub fn propose(chart: &Chart, rules: &PostingRules, closing: &CashClosing) -> Ou
             .sum::<Decimal>();
     let payments: Decimal = closing.payments_by_type.iter().map(|p| p.amount).sum();
     if sales != payments {
-        reasons.push(ReviewReason::CashDifference {
-            sales,
-            payments,
-            difference: sales - payments,
-        });
+        match difference_to {
+            Some(account) => match output_key(chart, account, None) {
+                Ok(bu) => lines.push((cash, account, payments - sales, bu)),
+                Err(e) => reasons.push(e),
+            },
+            None => reasons.push(ReviewReason::CashDifference {
+                sales,
+                payments,
+                difference: sales - payments,
+            }),
+        }
     }
 
     let document_field_1: String = format!("Z{}", closing.z_number)

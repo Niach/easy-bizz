@@ -11,6 +11,7 @@ use datev::{DocumentFile, PackageSettings};
 use serde::{Deserialize, Serialize};
 use vault::Guid;
 
+use crate::closings::{ClosingRow, ClosingState, is_closing, text};
 use crate::error::{Error, Result};
 use crate::reading::Reading;
 use crate::state::write_atomic;
@@ -44,6 +45,8 @@ pub struct Month {
     /// The invoices of the month that still wait for the owner; they must be
     /// booked or set aside before the export.
     pub open: Vec<InvoiceRow>,
+    /// The same for the daily closings of a till.
+    pub open_closings: Vec<ClosingRow>,
     /// When it was locked, in local time.
     pub locked_at: Option<NaiveDateTime>,
     /// The last export.
@@ -78,6 +81,8 @@ impl Workspace {
             status: Some(Status::Review),
             ..Default::default()
         });
+        let mut closings = self.closings(None);
+        closings.retain(|c| c.state == ClosingState::Waiting);
         let day = |r: &InvoiceRow| r.date.unwrap_or_else(|| r.received_at.date_naive());
         let books = self.accounting.books();
         let months: BTreeSet<Period> = books
@@ -85,6 +90,7 @@ impl Workspace {
             .batches()
             .map(|b| b.period())
             .chain(waiting.iter().map(|r| Period::of(day(r))))
+            .chain(closings.iter().map(|c| Period::of(c.date)))
             .collect();
         months
             .into_iter()
@@ -97,6 +103,11 @@ impl Workspace {
                     open: waiting
                         .iter()
                         .filter(|r| month.contains(day(r)))
+                        .cloned()
+                        .collect(),
+                    open_closings: closings
+                        .iter()
+                        .filter(|c| month.contains(c.date))
                         .cloned()
                         .collect(),
                     locked_at: batch.and_then(|b| b.locked_at()),
@@ -125,10 +136,16 @@ impl Workspace {
             out.push(NO_POSTINGS.into());
         }
         // Nothing waits for a month that is locked already.
-        match m
-            .filter(|m| m.locked_at.is_none())
-            .map_or(0, |m| m.open.len())
-        {
+        let m = m.filter(|m| m.locked_at.is_none());
+        let count = |open: fn(&Month) -> usize| m.as_ref().map_or(0, open);
+        match count(|m| m.open_closings.len()) {
+            0 => {}
+            1 => out.push("Ein Tagesabschluss dieses Monats wartet noch auf Ihre Prüfung.".into()),
+            n => out.push(format!(
+                "{n} Tagesabschlüsse dieses Monats warten noch auf Ihre Prüfung."
+            )),
+        }
+        match count(|m| m.open.len()) {
             0 => {}
             1 => out.push("Eine Rechnung dieses Monats wartet noch auf Ihre Prüfung.".into()),
             n => out.push(format!(
@@ -179,7 +196,14 @@ impl Workspace {
                 .map_err(|_| Error::Damaged(format!("document {source}")))?;
             let doc = self.vault().document(id).ok_or(Error::NoInvoice)?;
             let direction = direction(doc);
-            let bytes = self.vault().original(id)?;
+            let mut bytes = self.vault().original(id)?;
+            let mut filename = crate::workspace::file_name(doc);
+            if is_closing(doc)
+                && let Some(closing) = self.closing_data(doc)
+            {
+                bytes = text(&closing).into_bytes();
+                filename = filename.replace(".json", ".txt");
+            }
             if let (Some(direction), Some(invoice)) = (
                 direction,
                 Reading::of(&bytes, self.zugferd.as_ref())
@@ -200,7 +224,7 @@ impl Workspace {
             }
             documents.push(DocumentFile {
                 guid: source,
-                filename: crate::workspace::file_name(doc),
+                filename,
                 bytes,
                 direction,
             });

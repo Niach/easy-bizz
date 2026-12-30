@@ -152,6 +152,8 @@ pub struct Update {
     pub show: Option<PathBuf>,
     /// The app speaks another language now.
     pub language: bool,
+    /// Whether there is a bank account to show, once the data is open.
+    pub bank: Option<bool>,
     /// Other data is open now: forget what every screen showed.
     pub restart: bool,
 }
@@ -309,8 +311,10 @@ pub fn run(backend: &dyn Backend, request: &Request) -> Result<Update> {
         return Err(UserError::new("Diese Aktion gibt es noch nicht."));
     };
     let run = std::panic::AssertUnwindSafe(|| (route.run)(backend, request));
-    std::panic::catch_unwind(run).unwrap_or_else(|_| {
+    let answer = std::panic::catch_unwind(run).unwrap_or_else(|_| {
         Err(UserError::new("Das hat leider nicht geklappt.")
             .detail("Ein unerwarteter Fehler ist aufgetreten. Bitte versuchen Sie es noch einmal."))
-    })
+    });
+    let bank = backend.has_bank().ok();
+    answer.map(|update| Update { bank, ..update })
 }

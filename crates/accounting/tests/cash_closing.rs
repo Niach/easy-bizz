@@ -209,3 +209,58 @@ fn an_alphanumeric_z_number_is_kept_and_a_numeric_one_read_as_text() {
     let read: CashClosing = serde_json::from_value(json).unwrap();
     assert_eq!(read.z_number, "413");
 }
+
+#[test]
+fn the_owner_names_the_accounts_the_chart_does_not_know() {
+    let chart = Chart::skr03();
+    let mut c = closing(
+        &[(1, "119.00"), (6, "20.00")],
+        &[
+            (PaymentType::Bar, "134.00"),
+            (PaymentType::Guthabenkarte, "10.00"),
+        ],
+    );
+    for (kind, vat_key, gross) in [
+        ("MehrzweckgutscheinKauf", None, "25.00"),
+        ("Pfand", Some(1), "1.19"),
+        ("TrinkgeldAN", None, "0.00"),
+    ] {
+        c.other_business_cases.push(accounting::BusinessCaseTotal {
+            kind: kind.into(),
+            vat_key,
+            gross: dec(gross),
+        });
+    }
+    let asked = cash::propose(chart, &PostingRules::default(), &c);
+    assert_eq!(asked.reasons().len(), 5, "{:?}", asked.reasons());
+
+    let mut rules = PostingRules::default();
+    rules.sales.insert(6, 8100);
+    rules.payments.insert(PaymentType::Guthabenkarte, 1796);
+    rules
+        .business_cases
+        .insert("MehrzweckgutscheinKauf".into(), 1796);
+    rules.business_cases.insert("Pfand".into(), 8200);
+    let one = cash::propose(chart, &rules, &c);
+    assert!(matches!(
+        one.reasons(),
+        [ReviewReason::CashDifference { .. }]
+    ));
+
+    let done = cash::propose_with(chart, &rules, &c, Some(4900));
+    assert!(done.is_proposal(), "{:?}", done.reasons());
+    let last = done.postings().last().unwrap();
+    // 21.19 less in the drawer than sold.
+    assert_eq!((last.side, last.amount), (Side::Haben, dec("21.19")));
+    // What stays in the Kasse is what the register counted.
+    let cash_now: Decimal = done.postings().iter().map(|p| p.effect_on(1000)).sum();
+    assert_eq!(cash_now, dec("134.00"));
+    // VAT follows the case: 19 % on an account without a rate needs a key.
+    let deposit = done.postings().iter().find(|p| p.amount == dec("1.19"));
+    assert_eq!(deposit.unwrap().bu_key, Some(3));
+
+    // An account with another VAT rate is refused.
+    rules.business_cases.insert("Pfand".into(), 8300);
+    let refused = cash::propose_with(chart, &rules, &c, Some(4900));
+    assert!(matches!(refused.reasons(), [ReviewReason::Tax(_)]));
+}

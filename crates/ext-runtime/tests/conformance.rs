@@ -51,6 +51,14 @@ fn the_dsfinvk_reference_extension_passes() {
 }
 
 #[test]
+fn the_till_extension_passes() {
+    let r = run_test(&root().join("examples/extensions/till-closings"));
+    for c in &r.checks {
+        assert_eq!(c.status, Status::Pass, "{}", r.summary());
+    }
+}
+
+#[test]
 fn the_imap_extension_passes() {
     let r = run_test(&root().join("examples/extensions/imap-intake"));
     for c in &r.checks {

@@ -86,7 +86,7 @@ fn create(dir: &tempfile::TempDir) -> Workspace {
 
 fn imap(ws: &Workspace) -> Extension {
     let mut all = ws.extensions().unwrap();
-    assert_eq!(all.len(), 1);
+    all.retain(|e| e.id == IMAP);
     all.remove(0)
 }
 

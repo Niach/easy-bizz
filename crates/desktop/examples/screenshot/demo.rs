@@ -12,7 +12,7 @@ use easy_bizz_app::{Error, FixedKeyStore, Outbox, Reader, Runner};
 use easy_bizz_desktop::app::{App, Places};
 use easy_bizz_desktop::backend::{
     Backend, Booking, ChartId, Company, Customer, Draft, DraftLine, Filter, InvoiceId, MailAccount,
-    SmtpAccount,
+    PaymentRow, SmtpAccount,
 };
 use rust_decimal::{Decimal, RoundingStrategy};
 use tempfile::TempDir;
@@ -323,6 +323,159 @@ impl Demo {
             .set_mail_account(id, &account, password)
             .expect("set it up");
         self.app.fetch(id).expect("fetch");
+    }
+
+    /// A bank statement as a file: day, amount, name, account, reference.
+    pub fn statement(&self, name: &str, entries: &[(&str, &str, &str, &str, &str)]) -> PathBuf {
+        let entry = |(day, amount, name, iban, text): &(&str, &str, &str, &str, &str)| {
+            let (side, role) = match amount.starts_with('-') {
+                true => ("DBIT", "Cdtr"),
+                false => ("CRDT", "Dbtr"),
+            };
+            let amount = amount.trim_start_matches('-');
+            let account = match *iban {
+                "" => String::new(),
+                iban => format!("<{role}Acct><Id><IBAN>{iban}</IBAN></Id></{role}Acct>"),
+            };
+            format!(
+                "<Ntry><Amt Ccy=\"EUR\">{amount}</Amt><CdtDbtInd>{side}</CdtDbtInd>\
+                 <Sts>BOOK</Sts><BookgDt><Dt>{day}</Dt></BookgDt><NtryDtls><TxDtls><RltdPties>\
+                 <{role}><Nm>{name}</Nm></{role}>{account}</RltdPties>\
+                 <RmtInf><Ustrd>{text}</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>"
+            )
+        };
+        let entries: String = entries.iter().map(entry).collect();
+        let own = company();
+        let xml = format!(
+            "<Document><BkToCstmrStmt><Stmt><Acct><Id><IBAN>{}</IBAN></Id>\
+             <Ownr><Nm>{}</Nm></Ownr></Acct><Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp>\
+             <Amt Ccy=\"EUR\">4218.39</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2026-12-18</Dt></Dt>\
+             </Bal>{entries}</Stmt></BkToCstmrStmt></Document>",
+            own.iban, own.name
+        );
+        self.file(name, xml)
+    }
+
+    /// The statement of December, on file: two clear payments, one less a
+    /// cash discount, and what belongs to no invoice.
+    pub fn december(&self) -> PathBuf {
+        const POWER: &str = "DE75512108001245126199";
+        self.statement(
+            "Auszug Dezember.xml",
+            &[
+                (
+                    "2026-12-18",
+                    "739.80",
+                    "Kartenwerk",
+                    "",
+                    "Terminal 04 / 17.12.",
+                ),
+                (
+                    "2026-12-15",
+                    "938.56",
+                    "Hotel am Park GmbH",
+                    "",
+                    "RE-2026-0004",
+                ),
+                (
+                    "2026-12-11",
+                    "-269.18",
+                    "Stadtwerke Musterstadt",
+                    POWER,
+                    "2026-004812 Kunde 10842",
+                ),
+                (
+                    "2026-12-04",
+                    "-2107.00",
+                    "Malerbetrieb Muster",
+                    "",
+                    "R-2026-017 abzgl. 2 % Skonto",
+                ),
+                ("2026-12-01", "-950.00", "Hofhaus KG", "", "Miete Dezember"),
+                (
+                    "2026-12-01",
+                    "-8.50",
+                    "Sparkasse Musterhafen",
+                    "",
+                    "Kontoführung",
+                ),
+            ],
+        )
+    }
+
+    /// The own account, with the statement of December.
+    #[allow(dead_code)]
+    pub fn add_bank(&self) {
+        let accept = [company().iban];
+        let done = self.app.import_statements(&[self.december()], &accept);
+        assert_eq!(done.expect("the statement").new, 6);
+    }
+
+    /// The till's December as an export: three closings with a question, days
+    /// it was shut, and a closing that is missing.
+    pub fn till_export(&self) -> PathBuf {
+        const KEY: &str = "Z_KASSE_ID;Z_ERSTELLUNG;Z_NR";
+        let mut head = format!("{KEY};Z_BUCHUNGSTAG\r\n");
+        let mut cases = format!("{KEY};GV_TYP;UST_SCHLUESSEL;Z_UMS_BRUTTO\r\n");
+        let mut paid = format!("{KEY};ZAHLART_TYP;ZAHLART_NAME;Z_ZAHLART_BETRAG\r\n");
+        let mut number = 411;
+        for day in (1..=18).filter(|d| ![6, 13].contains(d)) {
+            number += if day == 9 { 2 } else { 1 };
+            let key = format!("1;2026-12-{day:02}T18:40:00+01:00;{number}");
+            head += &format!("{key};2026-12-{day:02}\r\n");
+            let more = day * 37 % 11 * 10;
+            cases += &format!("{key};Umsatz;1;{}.00\r\n", 420 + more);
+            cases += &format!("{key};Umsatz;2;160.50\r\n");
+            let (mut cash, card) = (280 + more, "ECKarte;girocard");
+            match day {
+                16 => paid += &format!("{key};ElZahlungsdienstleister;FlexPay;60.00\r\n"),
+                17 => {
+                    cash -= 50;
+                    cases += &format!("{key};Auszahlung;5;-50.00\r\n");
+                }
+                18 => cash -= 5,
+                _ => {}
+            }
+            let card_total = if day == 16 { "240.50" } else { "300.50" };
+            paid += &format!("{key};Bar;Bar;{cash}.00\r\n{key};{card};{card_total}\r\n");
+        }
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (name, text) in [
+            ("cashpointclosing.csv", head),
+            ("businesscases.csv", cases),
+            ("payment.csv", paid),
+        ] {
+            let options = zip::write::SimpleFileOptions::default();
+            zip.start_file(name, options).expect("a table");
+            std::io::Write::write_all(&mut zip, text.as_bytes()).expect("write it");
+        }
+        let zip = zip.finish().expect("the export");
+        self.file("Kasse Dezember.zip", zip.into_inner())
+    }
+
+    /// The till's December, taken in.
+    #[allow(dead_code)]
+    pub fn add_till(&self) {
+        let read = self.app.read_closings(&[self.till_export()]);
+        assert_eq!(read.expect("the closings").new, 16);
+    }
+
+    /// The closing of this number.
+    #[allow(dead_code)]
+    pub fn closing(&self, number: &str) -> InvoiceId {
+        let all = self.app.closings(None).expect("the closings");
+        let found = all.iter().find(|c| c.number == number);
+        found.unwrap_or_else(|| panic!("no {number}")).id
+    }
+
+    /// The payment with this reference.
+    #[allow(dead_code)]
+    pub fn payment(&self, reference: &str) -> PaymentRow {
+        let all = self.app.payments().expect("the payments");
+        let found = all
+            .into_iter()
+            .find(|p| p.transaction.reference.contains(reference));
+        found.unwrap_or_else(|| panic!("no {reference}"))
     }
 
     /// Lets invoices go out through [`Post`].

@@ -5,11 +5,12 @@ use rust_decimal::Decimal;
 use serde_json::{Value, json};
 
 use super::extensions::moment;
+use super::payments::signed;
 use super::{Screen, date, money, number, percent, unit, unit_price};
 use crate::backend::view::{Content, PartyView};
 use crate::backend::{
     Backend, CheckResult, Direction, FindingLevel, InvoiceDetail, InvoiceId, InvoiceKind,
-    InvoiceRow, Letter, Result, Status, UserError, Verdict,
+    InvoiceRow, Letter, PaymentId, PaymentState, Result, Status, UserError, Verdict,
 };
 use crate::lang::{said, t};
 use crate::router::{Ask, Go, OPEN, Request, Route, Tone, Update, problems};
@@ -29,6 +30,8 @@ pub const ROUTES: &[Route] = &[
     Route::new("gegenstueck", counterpart),
     Route::new("buchen", book),
     Route::new("ablegen", set_aside),
+    Route::new("zuordnung-fragen", ask_undo),
+    Route::new("zuordnung-aufheben", undo),
 ];
 
 /// The way to an invoice, and back to the screen it came from.
@@ -55,8 +58,80 @@ fn open(backend: &dyn Backend, request: &Request) -> Result<Update> {
     };
     Ok(Update::new()
         .set("/invoice", shown(&detail, &related))
+        .set("/payments", payments(backend, row)?)
+        .set("/undoing", false)
         .set("/sent", sent(backend, row.id)?)
         .set("/state", "da"))
+}
+
+/// What came over the bank account for it.
+fn payments(backend: &dyn Backend, row: &InvoiceRow) -> Result<Value> {
+    let currency = row.currency.as_deref().unwrap_or("EUR");
+    let mut rows = Vec::new();
+    for p in backend.paid_by(row.id)? {
+        let t = &p.transaction;
+        let mut line = vec![super::payments::account_label(backend, &p.account)?];
+        line.extend(Some(super::payments::reference(t)).filter(|r| !r.is_empty()));
+        let whole = signed(t.amount, &t.currency);
+        rows.push(json!({
+            "id": p.payment,
+            "title": format!("{} · {}", date(t.date), super::payments::name(t)),
+            "line": line.join(" · "),
+            "amount": whole,
+            // One transfer for several invoices.
+            "here": if p.amount == t.amount.abs() {
+                String::new()
+            } else {
+                tr!("Davon für diese Rechnung: {}", money(p.amount, currency))
+            },
+            "discount": if p.discount.is_zero() {
+                String::new()
+            } else {
+                tr!("Skonto: {}", money(p.discount, currency))
+            },
+        }));
+    }
+    let rest = row.rest.filter(|_| row.partly_paid());
+    Ok(json!({
+        "rows": rows,
+        "rest": rest.map_or(String::new(), |r| tr!("Noch offen · {}", money(r, currency))),
+    }))
+}
+
+/// Names what will be open again: a transfer may have paid several.
+fn ask_undo(backend: &dyn Backend, request: &Request) -> Result<Update> {
+    let payment: PaymentId = request.value("id")?;
+    let all = backend.payments()?;
+    let state = all.into_iter().find(|p| p.id == payment).map(|p| p.state);
+    let Some(PaymentState::Invoices(parts)) = state else {
+        return Err(UserError::new("Die Zahlung wurde nicht gefunden."));
+    };
+    let mut numbers = Vec::new();
+    for part in &parts {
+        let row = backend.invoice(part.id)?.row;
+        numbers.push(
+            row.number
+                .clone()
+                .unwrap_or_else(|| super::invoices::name(&row).into()),
+        );
+    }
+    let open = match &numbers[..] {
+        [one] => tr!("{} ist danach wieder offen.", one),
+        many => tr!("{} sind danach wieder offen.", many.join(", ")),
+    };
+    Ok(Update::new()
+        .set("/undo", json!({"id": payment, "text": open}))
+        .set("/undoing", true))
+}
+
+fn undo(backend: &dyn Backend, request: &Request) -> Result<Update> {
+    let id = request
+        .at("/undo/id")
+        .as_str()
+        .and_then(|id| id.parse().ok());
+    let id: PaymentId = id.ok_or_else(|| UserError::new("Die Zahlung wurde nicht gefunden."))?;
+    backend.unsettle(id)?;
+    Ok(open(backend, request)?.done(t("Zuordnung aufgehoben")))
 }
 
 /// `Gesendet am 28.01.2027 um 14:05 an laden@example.org`
@@ -107,10 +182,17 @@ fn shown(detail: &InvoiceDetail, related: &str) -> Value {
         }
     };
     let gross = row.gross.map(|g| money(g, currency));
-    match content.filter(|c| !cancelled && row.gross.is_some_and(|g| g != c.amount_due)) {
+    // Less what came over the bank account.
+    let partly = row.rest.filter(|_| row.partly_paid());
+    let left = |due: Decimal| partly.unwrap_or(due);
+    match content.filter(|c| !cancelled && row.gross.is_some_and(|g| g != left(c.amount_due))) {
         // Only one amount may look like the one to pay.
         Some(c) => {
-            fact(to_pay(row), Some(money(c.amount_due, currency)), true);
+            fact(to_pay(row), Some(money(left(c.amount_due), currency)), true);
+            fact(t("Rechnungsbetrag"), gross, false);
+        }
+        None if partly.is_some() && !cancelled => {
+            fact(to_pay(row), partly.map(|r| money(r, currency)), true);
             fact(t("Rechnungsbetrag"), gross, false);
         }
         None if cancelled => fact(t("Ursprünglicher Betrag"), gross, true),
@@ -231,7 +313,7 @@ fn to_settle(row: &InvoiceRow) -> Value {
         },
         "party": super::invoices::name(row),
         "line": line.join("  ·  "),
-        "amount": row.amount_due.map(|a| money(a, currency)),
+        "amount": row.rest.map(|a| money(a, currency)),
         "total": row.gross.map(|g| money(g, currency)),
     })
 }
@@ -630,6 +712,7 @@ mod tests {
             vat: None,
             gross: Some(Decimal::new(gross, 2)),
             amount_due: None,
+            rest: None,
             currency: Some("EUR".into()),
             e_invoice: true,
             format: None,

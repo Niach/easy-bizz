@@ -7,16 +7,16 @@ use serde_json::{Value, json};
 
 use super::date;
 use crate::backend::{
-    Backend, Extension, Fetched, MailAccount, Result, Settings, SmtpAccount, UserError,
+    Backend, Extension, Fetched, MAILBOX, MailAccount, Result, Settings, SmtpAccount, UserError,
 };
 use crate::lang::{said, t};
 use crate::router::{Request, Tone, Update};
 use crate::tr;
 
-/// The extension on show: the app offers one.
+/// The mailbox; the till has a card of its own ([`super::till`]).
 fn offered(backend: &dyn Backend) -> Result<Extension> {
     let mut all = backend.extensions()?.into_iter();
-    all.next()
+    all.find(|e| e.id == MAILBOX)
         .ok_or_else(|| UserError::new("Es gibt keine Erweiterungen."))
 }
 

@@ -2,13 +2,14 @@
 //! open, and the core's commands one at a time.
 
 use std::fs;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use easy_bizz_app::mail::{MailTransport, NetMail};
 use easy_bizz_app::{
-    KeyStore, NetOutbox, Outbox, ReadError, Reader, Runner, Workspace, ZugferdPort,
+    FetchJob, KeyStore, NetOutbox, Outbox, ReadError, Reader, Runner, Workspace, ZugferdPort,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -131,6 +132,9 @@ pub struct App {
 /// Sharp in half a window of a fine screen, and good on a whole one.
 const PAGE_WIDTH: u32 = 1800;
 
+/// No bank writes a larger statement.
+const MAX_STATEMENT: u64 = 64 << 20;
+
 fn io(e: std::io::Error) -> UserError {
     Error::Io(e).into()
 }
@@ -183,6 +187,24 @@ impl App {
             Some(ws) => Ok(f(ws)?),
             None => Err(UserError::new("Es sind keine Daten geöffnet.")),
         }
+    }
+
+    /// Runs an extension.
+    fn run(
+        &self,
+        job: impl FnOnce(&mut Workspace) -> easy_bizz_app::Result<FetchJob>,
+    ) -> Result<Fetched> {
+        let mut outside = self.outside.lock().unwrap_or_else(PoisonError::into_inner);
+        let Outside { runner, mail } = &mut *outside;
+        let job = self.with(job)?;
+        // The workspace is free while the mail server takes its time.
+        let fetched = job.run(runner, mail.as_mut(), &|step| {
+            if let Some(ws) = &mut self.state().workspace {
+                step(ws);
+            }
+        });
+        self.with(|ws| ws.fetched(&job, &fetched))?;
+        Ok(fetched)
     }
 
     /// Takes what opening gave; a missing key becomes a question.
@@ -574,6 +596,85 @@ impl Backend for App {
         self.with(|ws| ws.datev_export(month, folder))
     }
 
+    fn has_bank(&self) -> Result<bool> {
+        self.with(|ws| Ok(ws.has_bank()))
+    }
+
+    fn bank_accounts(&self) -> Result<Vec<BankAccount>> {
+        self.with(|ws| Ok(ws.bank_accounts().to_vec()))
+    }
+
+    fn import_statements(&self, files: &[PathBuf], accept: &[String]) -> Result<StatementImport> {
+        let mut read = Vec::new();
+        let mut problems = Vec::new();
+        for file in files {
+            let name = file.file_name().unwrap_or(file.as_os_str());
+            let name = name.to_string_lossy().into_owned();
+            // One byte more than is allowed: enough to say that it is too
+            // large.
+            let bytes = fs::File::open(file).and_then(|f| {
+                let mut bytes = Vec::new();
+                f.take(MAX_STATEMENT + 1).read_to_end(&mut bytes)?;
+                Ok(bytes)
+            });
+            match bytes {
+                Ok(bytes) => read.push((name, bytes)),
+                Err(e) => problems.push((name, io_text(&e))),
+            }
+        }
+        let mut done = self.with(|ws| ws.import_statements(&read, accept))?;
+        done.problems.extend(problems);
+        Ok(done)
+    }
+
+    fn statement_folder(&self) -> Result<Option<PathBuf>> {
+        self.with(|ws| Ok(ws.statement_folder().map(Path::to_owned)))
+    }
+
+    fn set_statement_folder(&self, folder: Option<&Path>) -> Result<()> {
+        self.with(|ws| ws.set_statement_folder(folder.map(Path::to_owned)))
+    }
+
+    fn read_statement_folder(&self, accept: &[String]) -> Result<StatementImport> {
+        self.with(|ws| ws.read_statement_folder(accept))
+    }
+
+    fn decline_account(&self, iban: &str) -> Result<()> {
+        self.with(|ws| ws.decline_account(iban))
+    }
+
+    fn remove_account(&self, iban: &str) -> Result<()> {
+        self.with(|ws| ws.remove_account(iban))
+    }
+
+    fn payments(&self) -> Result<Vec<PaymentRow>> {
+        self.with(|ws| Ok(ws.payments()))
+    }
+
+    fn to_settle_with(&self, payment: PaymentId) -> Result<Vec<OpenInvoice<InvoiceId>>> {
+        self.with(|ws| ws.to_settle_with(payment))
+    }
+
+    fn settle(&self, payment: PaymentId, parts: Vec<Part<InvoiceId>>) -> Result<()> {
+        self.with(|ws| ws.settle(payment, parts))
+    }
+
+    fn settle_as_suggested(&self, shown: &[(PaymentId, Vec<Part<InvoiceId>>)]) -> Result<()> {
+        self.with(|ws| ws.settle_as_suggested(shown))
+    }
+
+    fn settle_as_other(&self, payment: PaymentId, always: bool) -> Result<usize> {
+        self.with(|ws| ws.settle_as_other(payment, always))
+    }
+
+    fn unsettle(&self, payment: PaymentId) -> Result<()> {
+        self.with(|ws| ws.unsettle(payment))
+    }
+
+    fn paid_by(&self, invoice: InvoiceId) -> Result<Vec<PaidBy>> {
+        self.with(|ws| Ok(ws.paid_by(invoice)))
+    }
+
     fn extensions(&self) -> Result<Vec<Extension>> {
         self.with(|ws| ws.extensions())
     }
@@ -590,18 +691,52 @@ impl Backend for App {
         self.with(|ws| ws.set_mail_account(id, account, password))
     }
 
+    fn closings(&self, month: Option<Period>) -> Result<Vec<ClosingRow>> {
+        self.with(|ws| Ok(ws.closings(month)))
+    }
+
+    fn closing(&self, id: InvoiceId) -> Result<ClosingRow> {
+        self.with(|ws| ws.closing(id))
+    }
+
+    fn closing_gaps(&self) -> Result<Vec<ClosingGap>> {
+        self.with(|ws| Ok(ws.closing_gaps()))
+    }
+
+    fn closing_accounts(&self) -> Result<Vec<AccountInfo>> {
+        self.with(|ws| Ok(ws.closing_accounts()))
+    }
+
+    fn confirm_closing(
+        &self,
+        id: InvoiceId,
+        answers: &[(Ask, u32)],
+        remember: bool,
+    ) -> Result<usize> {
+        self.with(|ws| ws.confirm_closing(id, answers, remember))
+    }
+
+    fn set_closing_aside(&self, id: InvoiceId) -> Result<()> {
+        self.with(|ws| ws.set_closing_aside(id))
+    }
+
+    fn reopen_closing(&self, id: InvoiceId) -> Result<()> {
+        self.with(|ws| ws.reopen_closing(id))
+    }
+
+    fn read_closings(&self, files: &[PathBuf]) -> Result<Fetched> {
+        self.run(|ws| ws.file_job(TILL, files))
+    }
+
+    fn set_till_folder(&self, folder: Option<&Path>, from: Option<NaiveDate>) -> Result<()> {
+        self.with(|ws| {
+            ws.add_extension(TILL)?;
+            ws.set_extension_folder(TILL, folder, from)
+        })
+    }
+
     fn fetch(&self, id: &str) -> Result<Fetched> {
-        let mut outside = self.outside.lock().unwrap_or_else(PoisonError::into_inner);
-        let Outside { runner, mail } = &mut *outside;
-        let job = self.with(|ws| ws.fetch_job(id))?;
-        // The workspace is free while the mail server takes its time.
-        let fetched = job.run(runner, mail.as_mut(), &|step| {
-            if let Some(ws) = &mut self.state().workspace {
-                step(ws);
-            }
-        });
-        self.with(|ws| ws.fetched(&job, &fetched))?;
-        Ok(fetched)
+        self.run(|ws| ws.fetch_job(id))
     }
 
     fn fetch_due(&self) -> Result<Vec<Fetched>> {

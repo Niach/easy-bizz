@@ -1,0 +1,21 @@
+[package]
+name = "bank"
+description = "Transactions of a bank account: statement files (CAMT.053, also zipped), no transaction twice, and which payment belongs to which invoice."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["std", "serde"] }
+# Selects the Rust backend for `zip`.
+flate2 = "1.1.11"
+roxmltree = "0.21.2"
+rust_decimal = { version = "1.43.0", default-features = false, features = ["std", "serde-with-str"] }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2.0.21"
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+
+[lints]
+workspace = true

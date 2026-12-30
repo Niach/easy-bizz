@@ -7,7 +7,9 @@
 //! | `state.bin` | settings, books, drafts and counters, sealed |
 //! | `logo.bin` | the logo on invoices, if there is one, sealed |
 //! | `readings.bin` | what the reader found in plain PDFs: suggestions, until the owner confirms them, sealed |
+//! | `bank.bin` | bank accounts, their transactions and what they pay, sealed |
 //! | `cursors.json` | where intake extensions stopped |
+//! | `vor-update/` | copies from before an update, each a whole backup |
 //! | `lock` | held while the workspace is open |
 //!
 //! The vault is written first, then the state. After a crash in between,
@@ -31,9 +33,11 @@ use vault::{
     Document, FieldValue, Fields, Money, Ports, Sha256, SpaceId, SpaceKind, TypeRegistry, Vault,
 };
 
+use crate::backup::{APP, copy_before_update};
 use crate::check::{self, CheckResult};
 use crate::error::{Error, FieldProblem, Result};
 use crate::keys::{KeyStore, MasterKey};
+use crate::payments::Bank;
 use crate::reading::{Container, Reading, format_label, stored_profile};
 use crate::readings::Readings;
 use crate::reasons;
@@ -101,11 +105,14 @@ pub struct Workspace {
     pub(crate) desk: Desk,
     pub(crate) state: StateFile,
     pub(crate) readings: Readings,
+    pub(crate) bank: Bank,
     pub(crate) zugferd: Arc<dyn ZugferdPort>,
     /// Check results by SHA-256: an original never changes.
     checks: Mutex<BTreeMap<Sha256, CheckResult>>,
     /// The amounts due read from files, for documents stored without one.
     dues: Mutex<BTreeMap<Sha256, Option<Decimal>>>,
+    /// The daily closings read from their originals.
+    pub(crate) closings: Mutex<BTreeMap<vault::Guid, accounting::CashClosing>>,
     _lock: File,
 }
 
@@ -281,7 +288,7 @@ impl Workspace {
         let key = keys
             .load(&header.id.to_string())?
             .ok_or(Error::KeyMissing)?;
-        Self::open_header(dir, &header, key, zugferd)
+        Self::open_header(dir, &header, key, zugferd, true)
     }
 
     /// Opens the workspace with a recovery key and keeps the key in `keys`.
@@ -293,7 +300,7 @@ impl Workspace {
     ) -> Result<Self> {
         let header = Self::header(dir)?;
         let key = MasterKey::from_recovery(recovery_key)?;
-        let ws = Self::open_header(dir, &header, key, zugferd)?;
+        let ws = Self::open_header(dir, &header, key, zugferd, true)?;
         keys.save(&header.id.to_string(), &ws.key)?;
         Ok(ws)
     }
@@ -322,16 +329,27 @@ impl Workspace {
         serde_json::from_slice(bytes).map_err(damaged)
     }
 
+    /// `copy`: keep one of the folder if another version wrote it last.
     pub(crate) fn open_header(
         dir: &Path,
         header: &Header,
         key: MasterKey,
         zugferd: Arc<dyn ZugferdPort>,
+        copy: bool,
     ) -> Result<Self> {
         let lock = lock(dir)?;
         let state_key = header.state_key(&key)?;
         let file = StateFile::new(dir, &header.id.to_string(), state_key);
-        let state = file.load()?;
+        let mut state = file.load()?;
+        if state.app.as_deref() != Some(APP) {
+            if copy {
+                copy_before_update(dir)?;
+            }
+            // At once: if opening fails after this, the next try must not
+            // push the good copy out.
+            state.app = Some(APP.into());
+            file.save(&state)?;
+        }
         let vault = Vault::open(
             TypeRegistry::builtin(),
             Ports::fs(&dir.join(VAULT))?,
@@ -385,6 +403,7 @@ impl Workspace {
         let issue = intake::Manifest::parse(ISSUE_MANIFEST, intake.vault().types())?;
         intake.install(issue, space)?;
         let readings = state.readings();
+        let bank = state.bank()?;
         Ok(Self {
             dir: dir.into(),
             key,
@@ -395,9 +414,11 @@ impl Workspace {
             desk,
             state,
             readings,
+            bank,
             zugferd,
             checks: Mutex::default(),
             dues: Mutex::default(),
+            closings: Mutex::default(),
             _lock: lock,
         })
     }
@@ -418,7 +439,8 @@ impl Workspace {
         for id in &open {
             self.hand_over(*id)?;
         }
-        if !open.is_empty() {
+        let closings = self.book_lost_closings()?;
+        if closings || !open.is_empty() {
             self.save()?;
         }
         Ok(())
@@ -426,6 +448,7 @@ impl Workspace {
 
     pub(crate) fn save(&self) -> Result<()> {
         self.state.save(&State {
+            app: Some(APP.into()),
             settings: self.settings.clone(),
             books: self.accounting.books().snapshot(),
             desk: self.desk.clone(),
@@ -624,7 +647,18 @@ impl Workspace {
         } else {
             Status::Booked
         };
-        let paid = self.desk.paid.get(&d.guid).copied();
+        let amount_due = self.amount_due(d);
+        let mut rest = amount_due.map(|a| a.abs());
+        let mut paid = self.desk.paid.get(&d.guid).copied();
+        if let (Some(rest), Some((settled, day))) = (&mut rest, self.settled(d.guid)) {
+            *rest = (*rest - settled).max(Decimal::ZERO);
+            if rest.is_zero() {
+                paid = paid.or(Some(day));
+            }
+        }
+        if paid.is_some() {
+            rest = rest.map(|_| Decimal::ZERO);
+        }
         let mut row = InvoiceRow {
             id: d.guid,
             direction,
@@ -642,7 +676,7 @@ impl Workspace {
             net: amount(f, "net_total"),
             vat: amount(f, "vat_total"),
             gross: amount(f, "gross_total"),
-            amount_due: self.amount_due(d),
+            amount_due,
             currency: money(f, "gross_total").map(|m| m.currency.clone()),
             e_invoice: is_e_invoice(d),
             format: stored_profile(f).map(|p| format_label(&p, container(d))),
@@ -657,6 +691,7 @@ impl Workspace {
             duplicate_of: self.first_copy(d),
             paid,
             open: false,
+            rest,
             suggested: self.suggested(d).map(Box::new),
             file_name: d.provenance.original_name.clone(),
             received_at: d.provenance.received_at,
@@ -770,6 +805,12 @@ impl Workspace {
     pub fn set_paid(&mut self, id: InvoiceId, day: Option<NaiveDate>) -> Result<()> {
         let row = self.row(self.document(id)?, &self.accounting.books());
         let Some(day) = day else {
+            if self.settled(id).is_some() {
+                return Err(Error::Refused(
+                    "Die Rechnung ist über Ihr Bankkonto bezahlt. Bitte die Zuordnung der Zahlung aufheben."
+                        .into(),
+                ));
+            }
             self.desk.paid.remove(&id);
             return self.save();
         };

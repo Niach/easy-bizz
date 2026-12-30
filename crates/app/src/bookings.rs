@@ -197,7 +197,7 @@ fn rate_of(chart: &Chart, p: &Posting) -> Decimal {
 
 /// The postings of a document that still count: neither reversals nor
 /// reversed.
-fn active(ledger: &Ledger, id: InvoiceId) -> Vec<Posting> {
+pub(crate) fn active(ledger: &Ledger, id: InvoiceId) -> Vec<Posting> {
     let all: Vec<&Posting> = ledger
         .postings()
         .filter(|p| p.source_document == id.uuid())
@@ -209,7 +209,7 @@ fn active(ledger: &Ledger, id: InvoiceId) -> Vec<Posting> {
 }
 
 /// The first open day on or after `date`.
-fn open_date(ledger: &Ledger, date: NaiveDate) -> NaiveDate {
+pub(crate) fn open_date(ledger: &Ledger, date: NaiveDate) -> NaiveDate {
     let mut period = Period::of(date);
     if !ledger.is_locked(period) {
         return date;

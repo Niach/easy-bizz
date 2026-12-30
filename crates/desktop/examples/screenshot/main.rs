@@ -19,10 +19,10 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
-use easy_bizz_desktop::backend::Backend;
+use easy_bizz_desktop::backend::{Backend, Part, PaymentState};
 use easy_bizz_desktop::lang::{self, Language};
 use easy_bizz_desktop::router::{OPEN, Request};
-use easy_bizz_desktop::screens::{IMPORT, Screen};
+use easy_bizz_desktop::screens::{IMPORT, STATEMENTS, Screen};
 use easy_bizz_desktop::shell::Shell;
 use easy_bizz_desktop::theme::Appearance;
 use easy_bizz_desktop::{icons, init, root};
@@ -112,7 +112,250 @@ fn review(demo: &Demo, shell: &mut Shell, name: &str, cx: &mut Context<Shell>) {
     );
 }
 
+/// With a bank account, on the payment with this reference.
+fn assign(demo: &Demo, shell: &mut Shell, reference: &str, cx: &mut Context<Shell>) {
+    let id = demo.payment(reference).id;
+    press(shell, "oeffnen", json!({"id": id}), cx);
+}
+
+/// Opens Zahlungen once there is an account.
+fn bank(demo: &Demo, shell: &mut Shell, cx: &mut Context<Shell>) {
+    demo.add_bank();
+    shell.open(Screen::Payments, cx);
+}
+
+/// Buchhaltung with the till's December.
+fn till(demo: &Demo, shell: &mut Shell, cx: &mut Context<Shell>) {
+    demo.add_till();
+    shell.open(Screen::Bookkeeping, cx);
+}
+
+fn closing(demo: &Demo, shell: &mut Shell, number: &str, cx: &mut Context<Shell>) {
+    let id = demo.closing(number).to_string();
+    press(shell, "abschluss", json!({ "id": id }), cx);
+}
+
+/// Everything is said about the payments.
+fn bank_done(demo: &Demo, shell: &mut Shell, cx: &mut Context<Shell>) {
+    demo.add_bank();
+    let all = demo.app.payments().expect("the payments");
+    for p in all {
+        let done = match p.state {
+            PaymentState::Open(Some(m)) => demo.app.settle(p.id, m.parts),
+            _ => demo.app.settle_as_other(p.id, false).map(|_| ()),
+        };
+        done.expect("settle it");
+    }
+    shell.open(Screen::Payments, cx);
+}
+
+/// Pays a part of the power bill.
+fn bank_part(demo: &Demo, shell: &mut Shell, cx: &mut Context<Shell>) {
+    demo.add_bank();
+    let part = [(
+        "2026-12-20",
+        "-100.00",
+        "Stadtwerke Musterstadt",
+        "",
+        "2026-004812 Rate 1",
+    )];
+    let file = demo.statement("Teil.xml", &part);
+    demo.app
+        .import_statements(&[file], &[])
+        .expect("the statement");
+    let payment = demo.payment("Rate 1");
+    let part = Part {
+        id: demo.find("2026-004812"),
+        amount: payment.transaction.amount,
+        discount: Default::default(),
+    };
+    demo.app.settle(payment.id, vec![part]).expect("settle it");
+    look_at(demo, shell, "2026-004812", cx);
+}
+
 const VIEWS: &[View] = &[
+    view("kasse", Data::Filled, Screen::Invoices, &[till]),
+    view(
+        "kasse-tage",
+        Data::Filled,
+        Screen::Invoices,
+        &[till, |_, s, cx| press(s, "kasse-tage", json!({}), cx)],
+    ),
+    view(
+        "kasse-offen",
+        Data::Filled,
+        Screen::Invoices,
+        &[till, |_, s, cx| press(s, "kasse-offen", json!({}), cx)],
+    ),
+    view(
+        "kasse-abschluss",
+        Data::Filled,
+        Screen::Invoices,
+        &[till, |d, s, cx| closing(d, s, "420", cx)],
+    ),
+    view(
+        "kasse-konto",
+        Data::Filled,
+        Screen::Invoices,
+        &[till, |d, s, cx| closing(d, s, "426", cx)],
+    ),
+    view(
+        "kasse-entnahme",
+        Data::Filled,
+        Screen::Invoices,
+        &[
+            till,
+            |d, s, cx| closing(d, s, "427", cx),
+            |_, s, cx| s.put("tagesabschluss", "/form/questions/0/way", "0".into(), cx),
+        ],
+    ),
+    view(
+        "kasse-unterschied",
+        Data::Filled,
+        Screen::Invoices,
+        &[
+            till,
+            |d, s, cx| closing(d, s, "428", cx),
+            |_, s, cx| press(s, "buchen", json!({}), cx),
+        ],
+    ),
+    view(
+        "kasse-datev",
+        Data::Filled,
+        Screen::Invoices,
+        &[till, |_, s, cx| press(s, "export-pruefen", json!({}), cx)],
+    ),
+    view(
+        "kasse-geladen",
+        Data::Filled,
+        Screen::Settings,
+        &[|d, s, cx| {
+            let mut request = Request::new(Screen::Settings, "kasse-laden");
+            request.paths = vec![d.till_export()];
+            s.submit(request, cx)
+        }],
+    ),
+    view(
+        "kasse-falsch",
+        Data::Filled,
+        Screen::Settings,
+        &[
+            |_, s, cx| s.put("einstellungen", "/tab", "erweiterungen".into(), cx),
+            |d, s, cx| {
+                let mut request = Request::new(Screen::Settings, "kasse-laden");
+                request.paths = vec![d.file("Bilder.zip", "kein Export")];
+                s.submit(request, cx)
+            },
+        ],
+    ),
+    view(
+        "kasse-ordner",
+        Data::Filled,
+        Screen::Settings,
+        &[|d, s, cx| {
+            let file = d.till_export();
+            let from = chrono::NaiveDate::from_ymd_opt(2026, 12, 1);
+            d.app
+                .set_till_folder(file.parent(), from)
+                .expect("the folder");
+            d.app.fetch(easy_bizz_desktop::backend::TILL).expect("read");
+            let go = easy_bizz_desktop::router::Go::to(Screen::Settings);
+            s.go(go.with("/tab", "erweiterungen"), cx)
+        }],
+    ),
+    view("zahlungen", Data::Filled, Screen::Invoices, &[bank]),
+    view(
+        "zahlungen-ohne",
+        Data::Filled,
+        Screen::Invoices,
+        &[bank, |_, s, cx| {
+            s.put("zahlungen", "/shown", "ohne".into(), cx);
+            s.open(Screen::Payments, cx)
+        }],
+    ),
+    view(
+        "zahlungen-erledigt",
+        Data::Filled,
+        Screen::Invoices,
+        &[bank_done, |_, s, cx| press(s, "erledigte", json!({}), cx)],
+    ),
+    view(
+        "zahlungen-fertig",
+        Data::Filled,
+        Screen::Invoices,
+        &[bank_done],
+    ),
+    view(
+        "zahlungen-alle",
+        Data::Filled,
+        Screen::Invoices,
+        &[bank, |_, s, cx| {
+            s.put("zahlungen", "/confirming", true.into(), cx)
+        }],
+    ),
+    view(
+        "zahlungen-konto",
+        Data::Filled,
+        Screen::Payments,
+        &[|d, s, cx| {
+            let mut request = Request::new(Screen::Payments, STATEMENTS);
+            request.paths = vec![d.december()];
+            s.submit(request, cx)
+        }],
+    ),
+    view("zahlungen-leer", Data::Filled, Screen::Payments, &[]),
+    view(
+        "zuordnen",
+        Data::Filled,
+        Screen::Invoices,
+        &[bank, |d, s, cx| assign(d, s, "Skonto", cx)],
+    ),
+    view(
+        "zuordnen-offen",
+        Data::Filled,
+        Screen::Invoices,
+        &[bank, |d, s, cx| assign(d, s, "Terminal", cx)],
+    ),
+    view(
+        "zuordnen-keine",
+        Data::Filled,
+        Screen::Invoices,
+        &[
+            bank,
+            |d, s, cx| assign(d, s, "Miete", cx),
+            |_, s, cx| s.put("zuordnen", "/none", true.into(), cx),
+        ],
+    ),
+    view(
+        "rechnung-teilbezahlt",
+        Data::Filled,
+        Screen::Invoices,
+        &[bank_part],
+    ),
+    view(
+        "rechnung-zuordnung",
+        Data::Filled,
+        Screen::Invoices,
+        &[bank_part, |d, s, cx| {
+            let id = d.payment("Rate 1").id;
+            press(s, "zuordnung-fragen", json!({"id": id}), cx)
+        }],
+    ),
+    view(
+        "erweiterung-bank",
+        Data::Filled,
+        Screen::Settings,
+        &[
+            |d, s, cx| {
+                d.add_bank();
+                let folder = d.folder.path().join("Kontoauszüge");
+                std::fs::create_dir_all(&folder).expect("the folder");
+                d.app.set_statement_folder(Some(&folder)).expect("use it");
+                s.open(Screen::Settings, cx)
+            },
+            |_, s, cx| s.put("einstellungen", "/tab", "erweiterungen".into(), cx),
+        ],
+    ),
     view(
         "belege",
         Data::Filled,

@@ -44,6 +44,9 @@ impl Window<'_> {
     fn submit(&mut self, screen: Screen, event: &str, values: Value) {
         let mut request = Request::new(screen, event);
         request.values = values.as_object().unwrap().clone();
+        if let Some(paths) = request.values.remove("paths") {
+            request.paths = serde_json::from_value(paths).unwrap();
+        }
         self.shell.update(self.cx, |s, cx| s.submit(request, cx));
         self.settle();
     }
@@ -165,6 +168,32 @@ fn every_screen_speaks_english_and_german_again(cx: &mut TestAppContext) {
         german(&app.data(review), &texts, "pruefen", &mut left);
         app.submit(review, "ueberspringen", json!({}));
     }
+    // The bank account: a new one, suggestions, one payment, its invoice.
+    let bank = Screen::Payments;
+    app.open(bank);
+    let statement = demo.december();
+    app.submit(bank, "auszug-laden", json!({"paths": [statement]}));
+    assert_eq!(app.data(bank)["asking"], true);
+    german(&app.data(bank), &texts, "zahlungen", &mut left);
+    app.submit(bank, "konto-hinzufuegen", json!({}));
+    for shown in ["vorschlaege", "ohne"] {
+        app.put(bank, "/shown", shown.into());
+        app.open(bank);
+        german(&app.data(bank), &texts, "zahlungen", &mut left);
+        let first = app.data(bank)["rows"].as_array().unwrap().last().unwrap()["id"].clone();
+        app.submit(bank, "oeffnen", json!({"id": first}));
+        german(&app.data(Screen::Assign), &texts, "zuordnen", &mut left);
+        app.submit(Screen::Assign, "zurueck", json!({}));
+    }
+    app.put(bank, "/shown", "vorschlaege".into());
+    app.open(bank);
+    app.submit(bank, "alle-bestaetigen", json!({}));
+    app.submit(bank, "erledigte", json!({}));
+    german(&app.data(bank), &texts, "zahlungen", &mut left);
+    app.show(demo.find("2026-004812"));
+    german(&app.data(Screen::Invoice), &texts, "rechnung", &mut left);
+    app.open(settings);
+    german(&app.data(settings), &texts, "einstellungen", &mut left);
     assert_eq!(left, Vec::<String>::new());
 
     // The customer's mail stays German.

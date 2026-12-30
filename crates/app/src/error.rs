@@ -48,6 +48,11 @@ pub enum Error {
     /// A newer version wrote the folder.
     #[error("Die Daten stammen aus einer neueren Version von easy-bizz. Bitte aktualisieren.")]
     NewerFormat,
+    /// There is no room for the copy before an update, so nothing changed.
+    #[error(
+        "Vor dem Update konnte easy-bizz Ihre Daten nicht sichern. Es wurde nichts verändert. Bitte freien Speicherplatz prüfen und easy-bizz erneut öffnen."
+    )]
+    NoCopy(Box<Error>),
     /// Another process has the workspace open.
     #[error("Die Daten sind schon geöffnet. Bitte das andere Fenster von easy-bizz schließen.")]
     InUse,

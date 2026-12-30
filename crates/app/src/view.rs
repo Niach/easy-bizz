@@ -133,10 +133,13 @@ pub struct InvoiceRow {
     /// While this one waits: the invoice that seems to be the same, from the
     /// same file or with the same supplier and number.
     pub duplicate_of: Option<InvoiceId>,
-    /// The day it was paid, as the owner noted.
+    /// The day it was paid, as the owner noted or a payment shows.
     pub paid: Option<NaiveDate>,
     /// Still to be paid.
     pub open: bool,
+    /// What is still to be paid, or credited, after the payments so far.
+    #[serde(with = "rust_decimal::serde::float_option")]
+    pub rest: Option<Decimal>,
     /// What the reader found in a plain PDF that waits. Nothing counts it
     /// until the owner confirms it.
     pub suggested: Option<Box<Suggested>>,
@@ -147,6 +150,13 @@ pub struct InvoiceRow {
 }
 
 impl InvoiceRow {
+    /// Some of it came or went over the bank account, not all.
+    #[must_use]
+    pub fn partly_paid(&self) -> bool {
+        let less = |due: Decimal| self.rest.is_some_and(|rest| rest < due.abs());
+        self.paid.is_none() && self.amount_due.is_some_and(less)
+    }
+
     /// The day it belongs to in a list.
     pub(crate) fn day(&self) -> NaiveDate {
         let suggested = self.suggested.as_ref().and_then(|s| s.date);

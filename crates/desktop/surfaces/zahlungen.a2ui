@@ -1,0 +1,86 @@
+$/busy = false
+$/state = ""
+$/shown = "vorschlaege"
+$/search = ""
+$/account = ""
+$/account_name = ""
+$/several = false
+$/choices = []
+$/counts = {suggested: 0, without: 0, done: 0}
+$/rows = []
+$/clear = []
+$/clear_label = ""
+$/nothing = ""
+$/older = ""
+$/confirming = false
+$/pending = {}
+$/newcomer = {id: "", name: "", iban: ""}
+$/asking = false
+title = Heading(text="Zahlungen", level="h2")
+account_name = Text(text=$/account_name, variant="muted", truncate="end", visible=required(value=$/account_name), style={paddingBottom: 3})
+account = Select(name="account", value=$/account, options=$/choices, popupMinWidth=240, visible=$/several)
+names = Stack(direction="horizontal", gap="md", align="end", children=[title, account_name, account], style={flexGrow: 1, flexShrink: 1, minWidth: 0})
+load = Button(label=cond(if=$/busy, then="Wird geladen …", else="Auszug laden"), variant="outline", icon="arrow-down", disabled=$/busy, visible=not(value=eq(a=$/state, b="leer")), on={press: Event("auszug-laden")})
+head = Stack(direction="horizontal", justify="between", align="center", gap="lg", style={minHeight: 40}, children=[names, load])
+shown = Segmented(items=[{label: concat(values=["Vorschläge (", $/counts/suggested, ")"]), value: "vorschlaege"}, {label: concat(values=["Ohne Vorschlag (", $/counts/without, ")"]), value: "ohne"}, {label: concat(values=["Erledigt (", $/counts/done, ")"]), value: "erledigt"}], value=$/shown)
+all = Button(label=$/clear_label, disabled=$/busy, visible=and(values=[eq(a=$/shown, b="vorschlaege"), lt(a=1, b=len(value=$/clear))]), on={press: set(path="/confirming", value=true)})
+search = Input(name="search", label="Suchen", placeholder="Name oder Text suchen", variant="box", type="search", value=$/search)
+search_clear = Button(icon="ui-close", variant="ghost", size="sm", visible=required(value=$/search), style={position: "absolute", right: 4, top: 4}, on={press: Event("suche-loeschen")})
+search_box = Stack(style={width: 280, position: "relative"}, children=[search, search_clear], visible=not(value=eq(a=$/shown, b="vorschlaege")))
+tools = Stack(direction="horizontal", justify="between", align="center", gap="md", style={minHeight: 40}, children=[shown, all, search_box])
+date = Text(text=$date, variant="muted", style={fontVariantNumeric: "tabular-nums"})
+name = Text(text=$name, variant="label", truncate="end")
+reference = Text(text=$reference, variant="muted", truncate="end", visible=required(value=$reference))
+who = Stack(gap="none", children=[name, reference], style={minWidth: 0, paddingVertical: 4})
+amount = Text(text=$amount, variant="label", align="end", style={fontVariantNumeric: "tabular-nums"})
+match_title = Text(text=$title, variant="label", tone="primary", truncate="end", visible=required(value=$title))
+match_small = Text(text=$small, variant="muted", truncate="end", visible=required(value=$small))
+match = Stack(gap="none", children=[match_title, match_small], style={minWidth: 0})
+confirm = Button(label="Bestätigen", variant="outline", size="sm", disabled=$/busy, visible=$certain, on={press: Event("bestaetigen", {id: $id})})
+look = Button(label=$action, variant="outline", size="sm", disabled=$/busy, visible=not(value=$certain), on={press: Event("oeffnen", {id: $id})})
+go = Stack(direction="horizontal", justify="end", children=[confirm, look])
+list = Table(columns=[{key: "date", label: "Tag", type: "slot", slot: "date", width: 112}, {key: "name", label: "Name und Verwendungszweck", type: "slot", slot: "who"}, {key: "amount", label: "Betrag", type: "slot", slot: "amount", align: "end", width: 136}, {key: "match", label: "Rechnung", type: "slot", slot: "match", width: 288}, {key: "go", label: "", type: "slot", slot: "go", align: "end", width: 128}], rows=$/rows, rowKey="id", slots={date: date, who: who, amount: amount, match: match, go: go}, on={rowPress: Event("oeffnen", {id: $id})})
+list_card = Card(padded=false, children=[list], visible=lt(a=0, b=len(value=$/rows)))
+nothing_text = Text(text=$/nothing, align="center")
+nothing_stack = Stack(align="center", style={paddingVertical: 24}, children=[nothing_text])
+nothing = Card(children=[nothing_stack], visible=eq(a=len(value=$/rows), b=0))
+older = Text(text=$/older, variant="muted", align="center", visible=required(value=$/older))
+filled = Stack(gap="lg", children=[tools, list_card, nothing, older], visible=eq(a=$/state, b="liste"))
+done_title = Heading(text="Alles erledigt", level="h4", style={textAlign: "center"})
+done_text = Text(text="Alle Zahlungen sind geprüft.", variant="muted", align="center")
+done_show = Button(label="Erledigte anzeigen", variant="outline", disabled=$/busy, on={press: Event("erledigte")})
+done_go = Stack(direction="horizontal", justify="center", style={paddingTop: 8}, children=[done_show])
+done_stack = Stack(gap="sm", align="center", style={paddingVertical: 24}, children=[done_title, done_text, done_go])
+done = Card(children=[done_stack], visible=eq(a=$/state, b="fertig"))
+empty_icon = Icon(name="arrow-down", tone="primary")
+empty_disc = Box(style={display: "flex", alignItems: "center", justifyContent: "center", width: 56, height: 56, borderRadius: "$radius.full", backgroundColor: "$color.accent"}, children=[empty_icon])
+empty_title = Heading(text="Kontoauszug hier ablegen", level="h4", style={textAlign: "center"})
+empty_text = Text(text="CAMT.053 von Ihrer Bank, auch als ZIP.", variant="muted", align="center")
+empty_words = Stack(gap="xs", align="center", children=[empty_title, empty_text])
+empty_folder = Button(label="Ordner wählen", variant="outline", disabled=$/busy, on={press: Event("ordner-waehlen")})
+empty_load = Button(label=cond(if=$/busy, then="Wird geladen …", else="Datei wählen"), disabled=$/busy, on={press: Event("auszug-laden")})
+empty_go = Stack(direction="horizontal", gap="md", justify="center", children=[empty_folder, empty_load])
+empty_stack = Stack(gap="lg", align="center", style={paddingVertical: 56}, children=[empty_disc, empty_words, empty_go])
+empty = Card(children=[empty_stack], visible=eq(a=$/state, b="leer"))
+all_text = Text(text="Diese Rechnungen gelten danach als bezahlt.", variant="muted")
+all_name = Text(text=$name, variant="label", truncate="end")
+all_number = Text(text=$number, variant="muted", truncate="end")
+all_words = Stack(gap="none", children=[all_name, all_number], style={flexGrow: 1, flexShrink: 1, minWidth: 0})
+all_amount = Text(text=$amount, variant="label", align="end", style={flexShrink: 0, fontVariantNumeric: "tabular-nums"})
+all_one = Stack(direction="horizontal", gap="lg", align="center", children=[all_words, all_amount])
+all_list = Stack(gap="md", children=_template($/clear, all_one), style={maxHeight: 320, overflowY: "auto"})
+all_body = Stack(gap="lg", children=[all_text, all_list])
+all_no = Button(label="Abbrechen", variant="outline", on={press: set(path="/confirming", value=false)})
+all_yes = Button(label="Alle bestätigen", disabled=$/busy, on={press: Event("alle-bestaetigen")})
+all_actions = Stack(direction="horizontal", gap="sm", justify="end", children=[all_no, all_yes])
+all_ask = Dialog(title="Diese Zuordnungen bestätigen?", open=$/confirming, children=[all_body], slots={footer: all_actions})
+new_name = Text(text=$/newcomer/name, variant="label")
+new_iban = Text(text=$/newcomer/iban, variant="muted", style={fontVariantNumeric: "tabular-nums"})
+new_who = Stack(gap="xs", children=[new_name, new_iban])
+new_text = Text(text="Nehmen Sie nur Konten Ihres Betriebs auf, keine privaten.")
+new_body = Stack(gap="md", children=[new_who, new_text])
+new_no = Button(label="Nicht hinzufügen", variant="outline", disabled=$/busy, on={press: Event("konto-ablehnen")})
+new_yes = Button(label="Konto hinzufügen", disabled=$/busy, on={press: Event("konto-hinzufuegen")})
+new_actions = Stack(direction="horizontal", gap="sm", justify="end", children=[new_no, new_yes])
+new_ask = Dialog(title="Konto aus diesem Auszug hinzufügen?", open=$/asking, children=[new_body], slots={footer: new_actions})
+root = Stack(gap="lg", children=[head, filled, done, empty, all_ask, new_ask])

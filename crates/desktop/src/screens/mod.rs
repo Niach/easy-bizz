@@ -5,16 +5,21 @@
 //! there gets its message from `/problems` painted under it
 //! ([`with_problems`]), so a surface never spells that out.
 
+mod assign;
+mod bank;
 mod bookkeeping;
+mod closing;
 mod document;
 mod extensions;
 mod invoice;
 mod invoices;
 mod new_invoice;
+mod payments;
 mod review;
 mod settings;
 mod setup;
 mod sort_out;
+mod till;
 
 use chrono::NaiveDate;
 use eui_core::express::{ExpressError, compile};
@@ -28,9 +33,12 @@ use crate::format::GermanFormatter;
 use crate::lang::t;
 use crate::router::{Paper, Request, Route, Update, Zoom};
 
+pub use bank::STATEMENTS;
+pub(crate) use bank::{READ_FOLDER, summary as statement_summary};
 pub(crate) use document::BACK;
 pub(crate) use extensions::summary as fetch_summary;
 pub use invoices::IMPORT;
+pub(crate) use till::{EXPORTS, summary as closing_summary};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Screen {
@@ -42,7 +50,13 @@ pub enum Screen {
     Invoice,
     NewInvoice,
     Bookkeeping,
+    /// One daily closing of the till.
+    Closing,
+    /// What the bank account says; there once there is one.
+    Payments,
     Settings,
+    /// One payment beside the open invoices.
+    Assign,
     /// A plain PDF beside what it seems to say.
     Review,
     /// The PDFs that are probably no invoices.
@@ -52,13 +66,16 @@ pub enum Screen {
 }
 
 impl Screen {
-    pub const ALL: [Screen; 9] = [
+    pub const ALL: [Screen; 12] = [
         Screen::Setup,
         Screen::Invoices,
         Screen::Invoice,
         Screen::NewInvoice,
         Screen::Bookkeeping,
+        Screen::Closing,
+        Screen::Payments,
         Screen::Settings,
+        Screen::Assign,
         Screen::Review,
         Screen::SortOut,
         Screen::Document,
@@ -67,13 +84,16 @@ impl Screen {
     /// It has the whole window, without the navigation bar, and scrolls
     /// inside.
     pub fn full(self) -> bool {
-        matches!(self, Screen::Review | Screen::SortOut | Screen::Document)
+        matches!(
+            self,
+            Screen::Review | Screen::SortOut | Screen::Document | Screen::Assign
+        )
     }
 
     /// The fields of [`Screen::Review`].
     pub(crate) const REVIEWED: [&str; 11] = review::FIELDS;
 
-    /// The ones the navigation bar leads to, in its order.
+    /// The ones the navigation bar always leads to, in its order.
     pub const TABS: [Screen; 4] = [
         Screen::Invoices,
         Screen::NewInvoice,
@@ -90,7 +110,10 @@ impl Screen {
             Screen::Invoice => "rechnung",
             Screen::NewInvoice => "neue-rechnung",
             Screen::Bookkeeping => "buchhaltung",
+            Screen::Closing => "tagesabschluss",
+            Screen::Payments => "zahlungen",
             Screen::Settings => "einstellungen",
+            Screen::Assign => "zuordnen",
             Screen::Review => "pruefen",
             Screen::SortOut => "aussortieren",
             Screen::Document => "dokument",
@@ -108,6 +131,9 @@ impl Screen {
             Screen::Invoice => include_str!("../../surfaces/rechnung.a2ui"),
             Screen::NewInvoice => include_str!("../../surfaces/neue-rechnung.a2ui"),
             Screen::Bookkeeping => include_str!("../../surfaces/buchhaltung.a2ui"),
+            Screen::Closing => include_str!("../../surfaces/tagesabschluss.a2ui"),
+            Screen::Payments => include_str!("../../surfaces/zahlungen.a2ui"),
+            Screen::Assign => include_str!("../../surfaces/zuordnen.a2ui"),
             Screen::Settings => include_str!("../../surfaces/einstellungen.a2ui"),
             Screen::Review => include_str!("../../surfaces/pruefen.a2ui"),
             Screen::SortOut => include_str!("../../surfaces/aussortieren.a2ui"),
@@ -129,6 +155,9 @@ impl Screen {
             Screen::Invoice => invoice::ROUTES,
             Screen::NewInvoice => new_invoice::ROUTES,
             Screen::Bookkeeping => bookkeeping::ROUTES,
+            Screen::Closing => closing::ROUTES,
+            Screen::Payments => payments::ROUTES,
+            Screen::Assign => assign::ROUTES,
             Screen::Settings => settings::ROUTES,
             Screen::Review => review::ROUTES,
             Screen::SortOut => sort_out::ROUTES,
@@ -347,7 +376,10 @@ mod tests {
                 .routes()
                 .iter()
                 .map(|r| r.event.to_string())
-                .filter(|e| ![OPEN, CHANGE, FIELD, invoices::TAKE_BACK].contains(&e.as_str()))
+                .filter(|e| {
+                    let ours = [OPEN, CHANGE, FIELD, invoices::TAKE_BACK, payments::UNDO];
+                    !ours.contains(&e.as_str()) && e != READ_FOLDER
+                })
                 .collect();
             assert_eq!(fired, routed, "{}", screen.id());
             assert!(screen.route(OPEN).is_some());

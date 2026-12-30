@@ -26,6 +26,14 @@ pub struct PostingRules {
     /// Payment type → account, overriding the chart's defaults
     /// ([`crate::cash`] lists them).
     pub payments: BTreeMap<PaymentType, AccountNumber>,
+    /// Business case of a closing (GV_TYP) → account, before the defaults of
+    /// [`crate::cash`].
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub business_cases: BTreeMap<String, AccountNumber>,
+    /// VAT key of a closing's sales (UST_SCHLUESSEL) → revenue account, for
+    /// the keys without one in the chart.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub sales: BTreeMap<u16, AccountNumber>,
     /// The revenue account of a Kleinunternehmer (§ 19 UStG): outgoing
     /// invoices of VAT category `E` are booked there. `None`: a tax-free
     /// outgoing invoice goes to review.
@@ -76,6 +84,8 @@ impl PostingRules {
         });
         let accounts = fixed
             .chain(self.payments.values_mut())
+            .chain(self.business_cases.values_mut())
+            .chain(self.sales.values_mut())
             .chain(&mut self.small_business_revenue);
         for n in accounts {
             *n = renumber(*n).ok_or(PostingError::NoCounterpart(*n))?;

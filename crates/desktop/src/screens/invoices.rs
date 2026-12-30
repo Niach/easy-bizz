@@ -222,13 +222,13 @@ fn owed(open: &[InvoiceRow], direction: Direction, today: NaiveDate) -> Value {
     let mut sums: BTreeMap<&str, Decimal> = BTreeMap::new();
     for r in &rows {
         let currency = r.currency.as_deref().unwrap_or("EUR");
-        *sums.entry(currency).or_default() += r.amount_due.unwrap_or_default();
+        *sums.entry(currency).or_default() += r.rest.unwrap_or_default();
     }
     let sums: Vec<String> = sums.iter().map(|(c, sum)| money(*sum, c)).collect();
     let rows: Vec<Value> = rows
         .iter()
         .map(|r| {
-            let mut row = row(r, r.amount_due, today);
+            let mut row = row(r, r.rest, today);
             row["due"] = r
                 .due_date
                 .map_or_else(String::new, |d| tr!("Fällig am {}", shown_date(d)))
@@ -301,6 +301,8 @@ fn row(invoice: &InvoiceRow, amount: Option<Decimal>, today: NaiveDate) -> Value
         (t("Überfällig"), "outline")
     } else if invoice.status == Status::Review {
         (t("Zu klären"), "outline")
+    } else if invoice.partly_paid() {
+        (t("Teilweise bezahlt"), "outline")
     } else if !invoice.e_invoice {
         (t("Keine E-Rechnung"), "ghost")
     } else if invoice.kind == InvoiceKind::CreditNote {
@@ -483,8 +485,9 @@ mod tests {
             net: None,
             vat: None,
             // Part of it is paid: what is left counts.
-            gross: Some(Decimal::new(99_999, 2)),
+            gross: Some(Decimal::new(amount, 2)),
             amount_due: Some(Decimal::new(amount, 2)),
+            rest: Some(Decimal::new(amount, 2)),
             currency: Some(currency.into()),
             e_invoice: true,
             format: None,
@@ -500,8 +503,13 @@ mod tests {
         };
         let (from_us, to_us) = (Direction::Outgoing, Direction::Incoming);
         let today = "2026-12-10".parse().unwrap();
+        // Half of it came over the bank account.
+        let half = InvoiceRow {
+            amount_due: Some(Decimal::new(2100, 2)),
+            ..row(to_us, "EUR", 1050, "")
+        };
         let open = [
-            row(to_us, "EUR", 1050, ""),
+            half,
             row(to_us, "EUR", 50, "2026-12-12"),
             row(from_us, "USD", 700, "2026-12-01"),
             row(to_us, "EUR", 200, "2026-12-07"),
@@ -526,7 +534,7 @@ mod tests {
             [
                 said("Fällig am 07.12.2026", "2,00 €", "Überfällig"),
                 said("Fällig am 12.12.2026", "0,50 €", ""),
-                said("", "10,50 €", ""),
+                said("", "10,50 €", "Teilweise bezahlt"),
             ]
         );
         // Currencies are never added up.

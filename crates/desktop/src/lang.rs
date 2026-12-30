@@ -542,6 +542,15 @@ mod tests {
             "Der Name des Kunden fehlt.\nEtwas Fremdes",
             "The customer's name is missing.\nEtwas Fremdes",
         );
+        // What the till extension leaves out.
+        says(
+            "Nicht übernommen: Abschluss 7 vom 02.11.2026: Er ist schon mit anderen Zahlen vorhanden. Der vorhandene bleibt unverändert.",
+            "Not imported: Closing 7 of 02.11.2026: It is already here with other figures. The one that is here stays as it is.",
+        );
+        says(
+            "Nicht übernommen: Abschluss 9 aus b.zip: Die Angaben sind unvollständig oder nicht lesbar.",
+            "Not imported: Closing 9 from b.zip: The details are incomplete or cannot be read.",
+        );
         says("Rechnungen & Söhne GmbH", "Rechnungen & Söhne GmbH");
     }
 

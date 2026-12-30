@@ -9,6 +9,10 @@ $/rows = []
 $/booked = false
 $/nothing = false
 $/closed = ""
+$/till_open = false
+$/till_shown = "alle"
+$/till = {count: 0, waiting: 0, days: "", total: "", to_check: ""}
+$/closings = []
 $/returning = false
 $/asking = false
 $/exporting = false
@@ -41,7 +45,30 @@ open_row = Stack(direction="horizontal", gap="lg", align="center", children=[ope
 open_list = List(divided=true, gap="none", children=_template($/open, open_row, key="id"))
 open_card = Card(padded=false, children=[open_list])
 open = Stack(gap="md", children=[open_head, open_card], visible=lt(a=0, b=len(value=$/open)))
-booked_head = Heading(text="Gebucht", level="h4", visible=lt(a=0, b=len(value=$/open)))
+till_title = Heading(text="Kasse", level="h4")
+till_days = Text(text=$/till/days, variant="muted", truncate="end")
+till_words = Stack(direction="horizontal", gap="md", align="center", children=[till_title, till_days], style={flexGrow: 1, flexShrink: 1, minWidth: 0})
+till_total = Text(text=$/till/total, variant="label", style={flexShrink: 0, fontVariantNumeric: "tabular-nums"})
+till_check = Button(label=$/till/to_check, variant="link", size="sm", visible=lt(a=0, b=$/till/waiting), on={press: Event("kasse-offen")})
+till_fine = Text(text="Alles geklärt", variant="muted", visible=eq(a=$/till/waiting, b=0))
+till_toggle = Button(label=cond(if=$/till_open, then="Ausblenden", else="Tage anzeigen"), variant="outline", size="sm", on={press: Event("kasse-tage")})
+till_head = Stack(direction="horizontal", gap="md", align="center", children=[till_words, till_total, till_check, till_fine, till_toggle], style={paddingVertical: "$spacing.md", paddingHorizontal: "$spacing.lg"})
+till_filter = Segmented(items=[{label: "Alle", value: "alle"}, {label: "Zu klären", value: "offen"}], value=$/till_shown, on={change: Event("kasse-filter")})
+till_filter_row = Stack(direction="horizontal", children=[till_filter], visible=lt(a=0, b=$/till/waiting), style={paddingHorizontal: "$spacing.lg", paddingBottom: "$spacing.md"})
+till_day = Text(text=$day, variant="muted", style={fontVariantNumeric: "tabular-nums"})
+till_register = Text(text=$register, variant="label", truncate="end", visible=eq(a=$gap, b=""))
+till_gap = Text(text=$gap, variant="muted", truncate="end", visible=required(value=$gap))
+till_where = Stack(gap="none", children=[till_register, till_gap], style={minWidth: 0})
+till_number = Text(text=$number, variant="muted", style={fontVariantNumeric: "tabular-nums"})
+till_state = Text(text=$state, truncate="end", visible=not(value=$waits))
+till_waits = Badge(text=$state, variant="outline", visible=$waits)
+till_word = Stack(direction="horizontal", children=[till_state, till_waits], style={minWidth: 0})
+till_sum = Text(text=$total, variant="label", align="end", style={fontVariantNumeric: "tabular-nums"})
+till_list = Table(columns=[{key: "day", label: "Datum", type: "slot", slot: "day", width: 136}, {key: "register", label: "Kasse", type: "slot", slot: "where"}, {key: "number", label: "Abschluss", type: "slot", slot: "number", width: 120}, {key: "state", label: "Status", type: "slot", slot: "word", width: 220}, {key: "total", label: "Umsatz", type: "slot", slot: "sum", align: "end", width: 132}], rows=$/closings, rowKey="id", slots={day: till_day, where: till_where, number: till_number, word: till_word, sum: till_sum}, on={rowPress: Event("abschluss", {id: $id})})
+till_body = Stack(gap="none", children=[till_filter_row, till_list], visible=$/till_open)
+till_group = Stack(gap="none", children=[till_head, till_body])
+till = Card(padded=false, children=[till_group], visible=lt(a=0, b=$/till/count))
+booked_head = Heading(text="Gebucht", level="h4", visible=or(values=[lt(a=0, b=len(value=$/open)), lt(a=0, b=$/till/count)]))
 booked_day = Text(text=formatDate(value=$date, format="dd.MM.yyyy"), variant="muted", visible=required(value=$date), style={fontVariantNumeric: "tabular-nums"})
 booked_party = Text(text=$party, variant="label", truncate="end")
 booked_number = Text(text=$number, variant="muted", truncate="end", style={fontVariantNumeric: "tabular-nums"})
@@ -51,8 +78,8 @@ posting_state = Text(text=$state, variant="caption", visible=required(value=$sta
 posting = Stack(gap="none", style={minWidth: 0, paddingVertical: 6}, children=[account_name, posting_state])
 list = Table(columns=[{key: "date", label: "Datum", type: "slot", slot: "day", width: 108}, {key: "party", label: "Name", type: "slot", slot: "party"}, {key: "number", label: "Rechnung", type: "slot", slot: "number", width: 156}, {key: "account", label: "Konto", type: "slot", slot: "posting"}, {key: "total", label: "Betrag", type: "slot", slot: "total", align: "end", width: 144}], rows=$/rows, rowKey="id", slots={day: booked_day, party: booked_party, number: booked_number, posting: posting, total: booked_total}, emptyText="Noch nichts gebucht", on={rowPress: Event("klaeren", {id: $document})})
 list_card = Card(padded=false, children=[list])
-booked = Stack(gap="md", children=[booked_head, list_card])
-filled = Stack(gap="xl", children=[closed, open, booked], visible=eq(a=$/state, b="liste"))
+booked = Stack(gap="md", children=[booked_head, list_card], visible=or(values=[lt(a=0, b=len(value=$/rows)), eq(a=$/till/count, b=0)]))
+filled = Stack(gap="xl", children=[closed, open, till, booked], visible=eq(a=$/state, b="liste"))
 empty_icon = Icon(name="book-open", tone="primary")
 empty_disc = Box(style={display: "flex", alignItems: "center", justifyContent: "center", width: 56, height: 56, borderRadius: "$radius.full", backgroundColor: "$color.accent"}, children=[empty_icon])
 empty_text = Text(text="Importieren Sie unter „Rechnungen“ eine Rechnung oder stellen Sie eine neue aus.", align="center")

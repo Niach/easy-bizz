@@ -11,12 +11,20 @@ $/chart_note = ""
 $/key = {first: "", second: ""}
 $/restoring = false
 $/problems = {}
+$/till = {registers: [], folder: "", gone: false, from: "", remarks: ""}
 $/extension = {state: "", access: [], remarks: []}
 $/editing = false
 $/removing = false
 $/smtp = {state: ""}
 $/smtp_editing = false
 $/smtp_removing = false
+$/accounts = []
+$/statements = {folder: "", gone: false}
+$/pending = {}
+$/newcomer = {id: "", name: "", iban: ""}
+$/asking = false
+$/leaver = {id: "", name: "", iban: ""}
+$/leaving = false
 $/form = {company: {}, datev: {}, next_number: "", mail: {server: "", folder: "", username: "", password: ""}, smtp: {server: "", username: "", password: ""}}
 title = Heading(text="Einstellungen", level="h2")
 language = Segmented(size="sm", style={marginTop: 4}, items=[{label: "Deutsch", value: "de"}, {label: "English", value: "en"}], value=$/language, on={change: Event("sprache")})
@@ -179,5 +187,72 @@ smtp_no = Button(label="Abbrechen", variant="outline", on={press: set(path="/smt
 smtp_yes = Button(label="Entfernen", variant="destructive", disabled=$/busy, on={press: Event("versand-entfernen")})
 smtp_ask_actions = Stack(direction="horizontal", gap="sm", justify="end", children=[smtp_no, smtp_yes])
 smtp_ask = Dialog(title="E-Mail-Versand entfernen?", open=$/smtp_removing, children=[smtp_ask_text], slots={footer: smtp_ask_actions})
-body = Stack(gap="lg", children=[tabs_row, logo_card, company_card, advisor_card, safety, smtp, mail], visible=eq(a=$/state, b="da"))
-root = Stack(gap="xl", children=[head, body, restore_ask, mail_ask, smtp_ask], style={maxWidth: 680})
+till_name = Heading(text="Kasse", level="h4")
+till_about = Text(text="easy-bizz liest Tagesabschlüsse aus Ihrer Kasse und bereitet die Buchungen vor. An der Kasse ändert sich nichts.", variant="muted")
+till_words = Stack(gap="xs", children=[till_name, till_about])
+till_register = Text(text=$name, variant="label", truncate="end")
+till_last = Text(text=$last, variant="muted", style={fontVariantNumeric: "tabular-nums"})
+till_row = Stack(gap="xs", children=[till_register, till_last])
+till_registers = Stack(gap="md", children=_template($/till/registers, till_row), visible=lt(a=0, b=len(value=$/till/registers)))
+till_line = Separator(visible=and(values=[lt(a=0, b=len(value=$/till/registers)), required(value=$/till/folder)]))
+till_folder_label = Text(text="Ordner", variant="label")
+till_folder_path = Text(text=$/till/folder, variant="muted", truncate="middle")
+till_folder_hint = Text(text="Neue Kassenexporte in diesem Ordner liest easy-bizz von selbst. Die Dateien bleiben dort.", variant="muted", visible=not(value=$/till/gone))
+till_folder_gone = Text(text="Ordner nicht gefunden. Bitte neu auswählen.", tone="danger", visible=$/till/gone)
+till_folder_words = Stack(gap="xs", children=[till_folder_label, till_folder_path, till_folder_hint, till_folder_gone], style={flexGrow: 1, flexShrink: 1, minWidth: 0})
+till_folder_stop = Button(label="Nicht mehr lesen", variant="ghost", size="sm", disabled=$/busy, on={press: Event("kasse-vergessen")}, style={flexShrink: 0})
+till_folder = Stack(direction="horizontal", gap="md", align="center", children=[till_folder_words, till_folder_stop], visible=required(value=$/till/folder))
+till_from = DatePicker(name="till_from", label="Tagesabschlüsse lesen ab", value=$/till/from, on={change: Event("kasse-ab")})
+till_from_box = Stack(children=[till_from], visible=required(value=$/till/folder), style={width: 240})
+till_remarks = Text(text=$/till/remarks, live="polite", visible=required(value=$/till/remarks))
+till_format = Text(text="Exportieren Sie die Tagesabschlüsse an der Kasse als DSFinV-K (ZIP-Datei).", variant="muted", visible=eq(a=len(value=$/till/registers), b=0))
+till_choose = Button(label=cond(if=eq(a=$/till/folder, b=""), then="Ordner wählen", else="Ordner ändern"), variant="outline", disabled=$/busy, on={press: Event("kasse-ordner")})
+till_load = Button(label=cond(if=$/busy, then="Wird geladen …", else="Datei laden"), disabled=$/busy, on={press: Event("kasse-laden")})
+till_actions = Stack(direction="horizontal", gap="sm", justify="end", children=[till_choose, till_load])
+till_group = Stack(gap="lg", children=[till_words, till_registers, till_line, till_folder, till_from_box, till_remarks, till_format, till_actions])
+till = Card(children=[till_group], visible=eq(a=$/tab, b="erweiterungen"))
+bank_name = Heading(text="Bank", level="h4")
+bank_about = Text(text="easy-bizz liest Ihre Kontoauszüge und findet die bezahlten Rechnungen. Es kann nie Geld überweisen.", variant="muted")
+bank_words = Stack(gap="xs", children=[bank_name, bank_about])
+bank_owner = Text(text=$name, variant="label", truncate="end")
+bank_iban = Text(text=$iban, variant="muted", style={fontVariantNumeric: "tabular-nums"})
+bank_day = Text(text=$day, variant="muted", visible=required(value=$day))
+bank_who = Stack(gap="xs", children=[bank_owner, bank_iban, bank_day], style={flexGrow: 1, flexShrink: 1, minWidth: 0})
+bank_balance = Text(text=$balance, variant="label", align="end", visible=required(value=$balance), style={flexShrink: 0, fontVariantNumeric: "tabular-nums"})
+bank_drop = Button(label="Entfernen", variant="ghost", size="sm", disabled=$/busy, on={press: Event("konto-fragen", {id: $id})}, style={flexShrink: 0})
+bank_account = Stack(direction="horizontal", gap="md", align="center", children=[bank_who, bank_balance, bank_drop])
+bank_accounts = Stack(gap="lg", children=_template($/accounts, bank_account), visible=lt(a=0, b=len(value=$/accounts)))
+bank_line = Separator(visible=and(values=[lt(a=0, b=len(value=$/accounts)), required(value=$/statements/folder)]))
+bank_folder_label = Text(text="Ordner", variant="label")
+bank_folder_path = Text(text=$/statements/folder, variant="muted", truncate="middle")
+bank_folder_hint = Text(text="Neue Auszüge in diesem Ordner liest easy-bizz von selbst. Die Dateien bleiben dort.", variant="muted", visible=not(value=$/statements/gone))
+bank_folder_gone = Text(text="Ordner nicht gefunden. Bitte neu auswählen.", tone="danger", visible=$/statements/gone)
+bank_folder_words = Stack(gap="xs", children=[bank_folder_label, bank_folder_path, bank_folder_hint, bank_folder_gone], style={flexGrow: 1, flexShrink: 1, minWidth: 0})
+bank_folder_stop = Button(label="Nicht mehr lesen", variant="ghost", size="sm", disabled=$/busy, on={press: Event("ordner-vergessen")}, style={flexShrink: 0})
+bank_folder = Stack(direction="horizontal", gap="md", align="center", children=[bank_folder_words, bank_folder_stop], visible=required(value=$/statements/folder))
+bank_format = Text(text="Laden Sie den Auszug bei Ihrer Bank im Format CAMT.053 herunter, auch als ZIP.", variant="muted", visible=eq(a=len(value=$/accounts), b=0))
+bank_choose = Button(label=cond(if=eq(a=$/statements/folder, b=""), then="Ordner wählen", else="Ordner ändern"), variant="outline", disabled=$/busy, on={press: Event("ordner-waehlen")})
+bank_load = Button(label=cond(if=$/busy, then="Wird geladen …", else="Auszug laden"), disabled=$/busy, on={press: Event("auszug-laden")})
+bank_actions = Stack(direction="horizontal", gap="sm", justify="end", children=[bank_choose, bank_load])
+bank_group = Stack(gap="lg", children=[bank_words, bank_accounts, bank_line, bank_folder, bank_format, bank_actions])
+bank = Card(children=[bank_group], visible=eq(a=$/tab, b="erweiterungen"))
+new_name = Text(text=$/newcomer/name, variant="label")
+new_iban = Text(text=$/newcomer/iban, variant="muted", style={fontVariantNumeric: "tabular-nums"})
+new_who = Stack(gap="xs", children=[new_name, new_iban])
+new_text = Text(text="Nehmen Sie nur Konten Ihres Betriebs auf, keine privaten.")
+new_body = Stack(gap="md", children=[new_who, new_text])
+new_no = Button(label="Nicht hinzufügen", variant="outline", disabled=$/busy, on={press: Event("konto-ablehnen")})
+new_yes = Button(label="Konto hinzufügen", disabled=$/busy, on={press: Event("konto-hinzufuegen")})
+new_actions = Stack(direction="horizontal", gap="sm", justify="end", children=[new_no, new_yes])
+new_ask = Dialog(title="Konto aus diesem Auszug hinzufügen?", open=$/asking, children=[new_body], slots={footer: new_actions})
+leave_name = Text(text=$/leaver/name, variant="label")
+leave_iban = Text(text=$/leaver/iban, variant="muted", style={fontVariantNumeric: "tabular-nums"})
+leave_who = Stack(gap="xs", children=[leave_name, leave_iban])
+leave_text = Text(text="Bezahlte Rechnungen bleiben bezahlt. Zahlungen, die noch keiner Rechnung zugeordnet sind, verschwinden aus der Liste.")
+leave_body = Stack(gap="md", children=[leave_who, leave_text])
+leave_no = Button(label="Abbrechen", variant="outline", on={press: set(path="/leaving", value=false)})
+leave_yes = Button(label="Entfernen", variant="destructive", disabled=$/busy, on={press: Event("konto-entfernen")})
+leave_actions = Stack(direction="horizontal", gap="sm", justify="end", children=[leave_no, leave_yes])
+leave_ask = Dialog(title="Konto entfernen?", open=$/leaving, children=[leave_body], slots={footer: leave_actions})
+body = Stack(gap="lg", children=[tabs_row, logo_card, company_card, advisor_card, safety, bank, till, smtp, mail], visible=eq(a=$/state, b="da"))
+root = Stack(gap="xl", children=[head, body, restore_ask, mail_ask, smtp_ask, new_ask, leave_ask], style={maxWidth: 680})

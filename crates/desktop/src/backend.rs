@@ -23,6 +23,13 @@ pub use easy_bizz_app::{
 pub use easy_bizz_app::{
     Area, Kind, Other, Queue, Suggested, Suggestion, Value, iban_is_valid, parse_date,
 };
+pub use easy_bizz_app::{
+    Ask, ClosingGap, ClosingRow, ClosingState, MAILBOX, Movement, Question, TILL, is_till_export,
+};
+pub use easy_bizz_app::{
+    BankAccount, Certainty, OpenInvoice, PaidBy, Part, PaymentId, PaymentRow, PaymentState,
+    StatementImport, Transaction, Why, same_name, usual_discount,
+};
 
 /// Something went wrong, said in the user's words: what happened, and if it
 /// helps, what to do about it.
@@ -70,6 +77,10 @@ impl From<Error> for UserError {
             }
             Error::Io(e) => UserError::new("Eine Datei lässt sich nicht lesen oder schreiben.")
                 .detail(io_text(&e)),
+            Error::NoCopy(ref why) => UserError::new(e.to_string()).detail(match &**why {
+                Error::Io(e) => io_text(e),
+                other => other.to_string(),
+            }),
             Error::Mail { text, original } => UserError::new(text).detail(original),
             e => UserError::new(e.to_string()),
         }
@@ -210,6 +221,62 @@ pub trait Backend: Send + Sync + 'static {
     fn take_back(&self, ids: &[InvoiceId]) -> Result<()>;
     fn export_blockers(&self, month: Period) -> Result<Vec<String>>;
     fn export_datev(&self, month: Period, folder: &Path) -> Result<ExportRecord>;
+
+    /// There is something to show of a bank account.
+    fn has_bank(&self) -> Result<bool>;
+    fn bank_accounts(&self) -> Result<Vec<BankAccount>>;
+    /// Takes in statement files. An account that is not known is only
+    /// reported, unless it is in `accept`.
+    fn import_statements(&self, files: &[PathBuf], accept: &[String]) -> Result<StatementImport>;
+    fn statement_folder(&self) -> Result<Option<PathBuf>>;
+    /// Takes statement files from this folder from now on.
+    fn set_statement_folder(&self, folder: Option<&Path>) -> Result<()>;
+    /// Takes in what is new in the folder.
+    fn read_statement_folder(&self, accept: &[String]) -> Result<StatementImport>;
+    /// The folder's files of this account are not wanted.
+    fn decline_account(&self, iban: &str) -> Result<()>;
+    /// Takes an account off, with its open payments; what was settled stays.
+    fn remove_account(&self, iban: &str) -> Result<()>;
+    /// All payments, the newest first, with suggestions.
+    fn payments(&self) -> Result<Vec<PaymentRow>>;
+    /// What a payment can be put to.
+    fn to_settle_with(&self, payment: PaymentId) -> Result<Vec<OpenInvoice<InvoiceId>>>;
+    /// The payment pays these invoices.
+    fn settle(&self, payment: PaymentId, parts: Vec<Part<InvoiceId>>) -> Result<()>;
+    /// Confirms suggestions as they were on show, all or none.
+    fn settle_as_suggested(&self, shown: &[(PaymentId, Vec<Part<InvoiceId>>)]) -> Result<()>;
+    /// The payment belongs to no invoice; with `always` none of this partner
+    /// does. How many payments it was.
+    fn settle_as_other(&self, payment: PaymentId, always: bool) -> Result<usize>;
+    /// Takes back what was said about a payment.
+    fn unsettle(&self, payment: PaymentId) -> Result<()>;
+    /// The payments of an invoice, the oldest first.
+    fn paid_by(&self, invoice: InvoiceId) -> Result<Vec<PaidBy>>;
+
+    /// The daily closings of the till, newest first.
+    fn closings(&self, month: Option<Period>) -> Result<Vec<ClosingRow>>;
+    fn closing(&self, id: InvoiceId) -> Result<ClosingRow>;
+    /// Closing numbers that are missing between two others.
+    fn closing_gaps(&self) -> Result<Vec<ClosingGap>>;
+    /// The accounts the parts of a closing can go to.
+    fn closing_accounts(&self) -> Result<Vec<AccountInfo>>;
+    /// Books a waiting closing with these answers, and with `remember` the
+    /// others that ask the same. How many it was.
+    fn confirm_closing(
+        &self,
+        id: InvoiceId,
+        answers: &[(Ask, u32)],
+        remember: bool,
+    ) -> Result<usize>;
+    /// The closing is not booked here.
+    fn set_closing_aside(&self, id: InvoiceId) -> Result<()>;
+    /// Takes the booking back; the closing waits again.
+    fn reopen_closing(&self, id: InvoiceId) -> Result<()>;
+    /// Reads these exports of a till once.
+    fn read_closings(&self, files: &[PathBuf]) -> Result<Fetched>;
+    /// Reads the exports in this folder from now on, closings from the day
+    /// `from` on; without a folder it stops.
+    fn set_till_folder(&self, folder: Option<&Path>, from: Option<NaiveDate>) -> Result<()>;
 
     /// The optional extensions, added or not.
     fn extensions(&self) -> Result<Vec<Extension>>;

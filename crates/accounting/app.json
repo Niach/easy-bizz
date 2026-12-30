@@ -1,7 +1,7 @@
 {
   "id": "easybizz.accounting",
   "name": "Buchhaltung",
-  "version": "0.1.3",
+  "version": "0.1.5",
   "formatVersion": 6,
   "description": "Bookkeeping for a German shop on top of the vault: SKR03, posting proposals from e-invoices and Z-Bons, Debitoren/Kreditoren, period lock (GoBD), monthly close checklist.",
   "icon": {

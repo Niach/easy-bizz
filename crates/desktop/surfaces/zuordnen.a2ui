@@ -1,0 +1,87 @@
+$/busy = false
+$/state = ""
+$/id = ""
+$/narrow = false
+$/payment = {name: "", line: "", account: "", amount: "", known: false, always: ""}
+$/search = ""
+$/rows = []
+$/more = ""
+$/nothing = false
+$/which = []
+$/form = {reason: "", short: ""}
+$/sum = {payment: "", invoices: "", difference: "", lower: false, which: false, discount: "", rate: "", rest: "", note: ""}
+$/can = false
+$/none = false
+$/always = false
+$/settled = false
+$/problems = {}
+back = Button(label="Zahlungen", icon="ui-back", variant="ghost", disabled=$/busy, on={press: Event("zurueck")})
+back_box = Stack(direction="horizontal", style={marginLeft: -12}, children=[back])
+head = Stack(direction="horizontal", align="center", children=[back_box], style={flexShrink: 0, height: 64, paddingHorizontal: 32, backgroundColor: "$color.card", borderBottomWidth: 1, borderColor: "$color.border"})
+title = Heading(text="Zahlung zuordnen", level="h2")
+name = Text(text=$/payment/name, variant="title", truncate="end")
+line = Text(text=$/payment/line, variant="muted")
+words = Stack(gap="xs", children=[name, line], style={flexGrow: 1, flexShrink: 1, minWidth: 0})
+amount = Text(text=$/payment/amount, align="end", style={fontSize: 24, lineHeight: 32, fontWeight: 600, fontVariantNumeric: "tabular-nums"})
+account = Text(text=$/payment/account, variant="muted", align="end")
+money = Stack(gap="none", align="end", children=[amount, account], style={flexShrink: 0})
+payment = Stack(direction="horizontal", gap="lg", align="center", children=[words, money], style={paddingVertical: 16, paddingHorizontal: 20})
+payment_card = Card(padded=false, children=[payment])
+open_title = Heading(text="Offene Rechnungen", level="h4")
+search = Input(name="search", label="Suchen", placeholder="Name oder Nummer suchen", variant="box", type="search", value=$/search)
+open_head = Stack(gap="md", children=[open_title, search], style={paddingTop: 20, paddingHorizontal: 20, paddingBottom: 12})
+pick = Checkbox(name="pick", label="", checked=$chosen)
+number = Text(text=$number, variant="label", truncate="end")
+from = Text(text=$name, variant="muted", truncate="end")
+who = Stack(gap="none", children=[number, from], style={minWidth: 0, paddingVertical: 4})
+rest = Text(text=$amount, variant="label", align="end", style={fontVariantNumeric: "tabular-nums"})
+look = Button(label="Ansehen", variant="link", size="sm", on={press: Event("ansehen", {id: $id})})
+list = Table(header=false, columns=[{key: "pick", label: "", type: "slot", slot: "pick", width: 52}, {key: "number", label: "Nummer", type: "slot", slot: "who"}, {key: "rest", label: "Betrag", type: "slot", slot: "rest", align: "end", width: 124}, {key: "look", label: "", type: "slot", slot: "look", align: "end", width: 100}], rows=$/rows, rowKey="id", slots={pick: pick, who: who, rest: rest, look: look}, on={rowPress: Event("waehlen", {id: $id})})
+list_box = Stack(gap="none", children=[list], visible=not(value=$/nothing))
+missing = Text(text="Keine offene Rechnung gefunden. Prüfen Sie den Namen oder die Nummer.", variant="muted", visible=$/nothing, style={paddingHorizontal: 20, paddingBottom: 20})
+more = Text(text=$/more, variant="muted", visible=required(value=$/more), style={paddingVertical: 12, paddingHorizontal: 20})
+open_group = Stack(gap="none", children=[open_head, list_box, missing, more])
+open_card = Card(padded=false, children=[open_group], visible=not(value=$/none))
+none_title = Heading(text="Gehört zu keiner Rechnung", level="h4")
+none_text = Text(text="Die Zahlung steht danach unter „Erledigt“. Sie können sie dort wieder öffnen.", variant="muted")
+none_always = Checkbox(name="always", label=$/payment/always, checked=$/always, visible=$/payment/known)
+none_back = Button(label="Doch eine Rechnung suchen", variant="link", on={press: set(path="/none", value=false)})
+none_back_row = Stack(direction="horizontal", children=[none_back], style={marginLeft: -12})
+none_group = Stack(gap="md", children=[none_title, none_text, none_always, none_back_row])
+none_card = Card(children=[none_group], visible=$/none)
+left = Stack(gap="none", children=[open_card, none_card], style={flexGrow: 3, flexShrink: 1, flexBasis: 0, minWidth: 0})
+sum_title = Heading(text="Zuordnung", level="h4")
+sum_payment_label = Text(text="Zahlung")
+sum_payment_value = Text(text=$/sum/payment, style={fontVariantNumeric: "tabular-nums"})
+sum_payment = Stack(direction="horizontal", justify="between", gap="md", children=[sum_payment_label, sum_payment_value])
+sum_invoices_label = Text(text="Rechnungen")
+sum_invoices_value = Text(text=$/sum/invoices, style={fontVariantNumeric: "tabular-nums"})
+sum_invoices = Stack(direction="horizontal", justify="between", gap="md", children=[sum_invoices_label, sum_invoices_value])
+sum_line = Separator()
+sum_difference_label = Text(text="Differenz", variant="label")
+sum_difference_value = Text(text=$/sum/difference, variant="title", style={fontVariantNumeric: "tabular-nums"})
+sum_difference = Stack(direction="horizontal", justify="between", align="center", gap="md", children=[sum_difference_label, sum_difference_value])
+reason = Select(name="reason", label="Warum ist die Zahlung niedriger?", value=$/form/reason, placeholder="Bitte wählen", options=[{value: "teilzahlung", label: "Teilzahlung"}, {value: "skonto", label: "Skonto"}], visible=$/sum/lower)
+short = Select(name="short", label="Bei welcher Rechnung fehlt etwas?", value=$/form/short, placeholder="Bitte wählen", options=$/which, visible=$/sum/which)
+sum_discount_label = Text(text=$/sum/rate)
+sum_discount_value = Text(text=$/sum/discount, style={fontVariantNumeric: "tabular-nums"})
+sum_discount = Stack(direction="horizontal", justify="between", gap="md", children=[sum_discount_label, sum_discount_value], visible=required(value=$/sum/discount))
+sum_rest_label = Text(text="Bleibt offen")
+sum_rest_value = Text(text=$/sum/rest, style={fontVariantNumeric: "tabular-nums"})
+sum_rest = Stack(direction="horizontal", justify="between", gap="md", children=[sum_rest_label, sum_rest_value], visible=and(values=[$/sum/lower, $/can]))
+sum_note = Text(text=$/sum/note, variant="muted", live="polite")
+sum_group = Stack(gap="md", children=[sum_title, sum_payment, sum_invoices, sum_line, sum_difference, reason, short, sum_discount, sum_rest, sum_note])
+sum_card = Card(children=[sum_group])
+right = Stack(gap="none", children=[sum_card], visible=not(value=$/none), style={flexGrow: 2, flexShrink: 1, flexBasis: 0, minWidth: 0})
+both = Stack(direction="horizontal", gap="lg", align="start", children=[left, right])
+column = Stack(gap="lg", children=[title, payment_card, both], visible=eq(a=$/state, b="da"), style={width: "100%", maxWidth: 1088, marginHorizontal: "auto"})
+body = Stack(gap="none", children=[column], style={flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 0, overflowY: "auto", paddingVertical: 32, paddingHorizontal: 32})
+foot_none = Button(label="Gehört zu keiner Rechnung", variant="ghost", disabled=$/busy, visible=not(value=$/none), on={press: set(path="/none", value=true)})
+foot_undo = Button(label="Zuordnung aufheben", variant="ghost", disabled=$/busy, visible=$/settled, on={press: Event("aufheben")})
+foot_left = Stack(direction="horizontal", gap="sm", style={marginLeft: -12}, children=[foot_none, foot_undo])
+cancel = Button(label="Abbrechen", variant="outline", disabled=$/busy, on={press: Event("zurueck")})
+confirm = Button(label="Bestätigen", disabled=or(values=[$/busy, not(value=$/can)]), visible=not(value=$/none), on={press: Event("bestaetigen")})
+mark = Button(label="Als erledigt markieren", disabled=$/busy, visible=$/none, on={press: Event("keine")})
+goes = Stack(direction="horizontal", gap="md", children=[cancel, confirm, mark])
+foot = Stack(direction="horizontal", justify="between", align="center", children=[foot_left, goes], style={flexShrink: 0, height: 72, paddingHorizontal: 32, backgroundColor: "$color.card", borderTopWidth: 1, borderColor: "$color.border"})
+root = Stack(gap="none", children=[head, body, foot], style={height: "100%"})

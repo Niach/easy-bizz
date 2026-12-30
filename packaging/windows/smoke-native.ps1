@@ -1,11 +1,42 @@
-# Installs the setup .exe silently, starts the app, saves a screenshot and
-# uninstalls it again. Usage: smoke-native.ps1 <setup.exe> <screenshot.png>
+# Installs a published version and the setup .exe over it, starts the app,
+# saves a screenshot and uninstalls it again.
+# Usage: smoke-native.ps1 <setup.exe> <screenshot.png>
 param([Parameter(Mandatory)][string]$Setup, [Parameter(Mandatory)][string]$Screenshot)
 $ErrorActionPreference = 'Stop'
-
-$p = Start-Process $Setup -ArgumentList '/S' -Wait -PassThru
-if ($p.ExitCode -ne 0) { throw "setup exited with $($p.ExitCode)" }
 $dir = "$env:LOCALAPPDATA\Programs\easy-bizz"
+$exe = "$dir\easy-bizz.exe"
+
+# -Wait would also wait for what the setup leaves running.
+function Install([string]$File) {
+  $p = Start-Process $File -ArgumentList '/S' -PassThru
+  $null = $p.Handle # else there is no exit code
+  $p.WaitForExit()
+  $p.ExitCode
+}
+
+# The update from the first version that shops have.
+$old = Join-Path ([IO.Path]::GetTempPath()) 'easy-bizz-0.1.1-setup.exe'
+Invoke-WebRequest 'https://github.com/Niach/easy-bizz/releases/download/v0.1.1/easy-bizz-0.1.1-x86_64-setup.exe' -OutFile $old
+$sum = (Get-FileHash $old -Algorithm SHA256).Hash
+if ($sum -ne '78326a32f393045123c939d05a2ef9533bcb71b13d2d2784195d165016855611') { throw "0.1.1 is not what was published: $sum" }
+$code = Install $old
+if ($code -ne 0) { throw "0.1.1: setup exited with $code" }
+$before = (Get-FileHash $exe).Hash
+
+# While the app is open, nothing is replaced.
+$app = Start-Process $exe -PassThru
+Start-Sleep -Seconds 5
+if ($app.HasExited) { throw "0.1.1 exited with $($app.ExitCode)" }
+$code = Install $Setup
+if ($code -eq 0) { throw 'the setup ran over an open app' }
+if ((Get-FileHash $exe).Hash -ne $before) { throw 'the setup changed an open app' }
+$app.Kill(); $app.WaitForExit()
+
+$code = Install $Setup
+if ($code -ne 0) { throw "setup exited with $code" }
+if ((Get-FileHash $exe).Hash -eq $before) { throw 'the setup left the old app' }
+$shown = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\io.github.niach.easybizz').DisplayVersion
+Write-Host "0.1.1 -> $shown"
 
 # It reads a scanned invoice, in the process of its own it uses for that.
 $job = New-TemporaryFile; $answer = New-TemporaryFile

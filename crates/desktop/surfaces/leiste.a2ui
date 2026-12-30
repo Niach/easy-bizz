@@ -1,4 +1,7 @@
 $/screen = "rechnungen"
+$/bank = false
 settings = NavBar(items=[{label: "Einstellungen", value: "einstellungen"}], value=$/screen, on={select: Event("wechseln")}, style={borderBottomWidth: 0, paddingHorizontal: 0, gap: 0})
-bar = NavBar(title="easy-bizz", items=[{label: "Rechnungen", value: "rechnungen"}, {label: "Neue Rechnung", value: "neue-rechnung"}, {label: "Buchhaltung", value: "buchhaltung"}], value=$/screen, slots={trailing: settings}, on={select: Event("wechseln")}, style={borderBottomWidth: 0, paddingHorizontal: 0, gap: 56})
-root = Stack(gap="none", children=[bar])
+bar = NavBar(title="easy-bizz", items=[{label: "Rechnungen", value: "rechnungen"}, {label: "Neue Rechnung", value: "neue-rechnung"}, {label: "Buchhaltung", value: "buchhaltung"}], value=$/screen, visible=not(value=$/bank), slots={trailing: settings}, on={select: Event("wechseln")}, style={borderBottomWidth: 0, paddingHorizontal: 0, gap: 56})
+bank_settings = NavBar(items=[{label: "Einstellungen", value: "einstellungen"}], value=$/screen, on={select: Event("wechseln")}, style={borderBottomWidth: 0, paddingHorizontal: 0, gap: 0})
+bank_bar = NavBar(title="easy-bizz", items=[{label: "Rechnungen", value: "rechnungen"}, {label: "Neue Rechnung", value: "neue-rechnung"}, {label: "Buchhaltung", value: "buchhaltung"}, {label: "Zahlungen", value: "zahlungen"}], value=$/screen, visible=$/bank, slots={trailing: bank_settings}, on={select: Event("wechseln")}, style={borderBottomWidth: 0, paddingHorizontal: 0, gap: 56})
+root = Stack(gap="none", children=[bar, bank_bar])

@@ -32,12 +32,14 @@
 mod backup;
 mod bookings;
 mod check;
+mod closings;
 mod drafts;
 mod error;
 mod export;
 mod extensions;
 mod issue;
 mod keys;
+mod payments;
 mod reading;
 mod readings;
 mod reasons;
@@ -55,6 +57,7 @@ pub use bookings::{
     AccountInfo, Booking, BookingLine, Details, PostingRow, PostingState, Proposal,
 };
 pub use check::{CheckResult, FindingLevel, FormatProblem, RuleFinding, Verdict};
+pub use closings::{Ask, ClosingGap, ClosingRow, ClosingState, Movement, Question, Takings};
 pub use docread::worker::{self as reader, Reader};
 pub use docread::{
     Area, Error as ReadError, Kind, Known, Other, Suggestion, Value, iban_is_valid, parse_date,
@@ -63,10 +66,15 @@ pub use drafts::{Customer, Draft, DraftLine, IssueFormat, TaxFree};
 pub use error::{Error, FieldProblem, Result};
 pub use export::{ExportRecord, Month};
 pub use extensions::{
-    Access, Extension, FetchJob, FetchProblem, Fetched, MailAccount, Runner, mail, worker_main,
+    Access, Extension, FetchJob, FetchProblem, Fetched, MAILBOX, MailAccount, Runner, TILL,
+    is_till_export, mail, worker_main,
 };
 pub use issue::Preview;
 pub use keys::{FixedKeyStore, KeyStore, MasterKey, OsKeyStore};
+pub use payments::{
+    Account as BankAccount, Certainty, Match, OpenInvoice, PaidBy, Part, PaymentId, PaymentRow,
+    PaymentState, StatementImport, Transaction, Why, same_name, usual_discount,
+};
 pub use readings::{Queue, ReadJob, Suggested};
 pub use sending::{Letter, NetOutbox, Outbox, SendJob, Sent, SmtpAccount};
 pub use settings::{Company, Datev, Settings};

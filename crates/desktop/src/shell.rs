@@ -23,12 +23,15 @@ use gpui::{
 };
 use serde_json::{Map, Value, json};
 
-use crate::backend::{Backend, Fetched, Result, UserError};
+use crate::backend::{Backend, Fetched, Result, StatementImport, TILL, UserError, is_till_export};
 use crate::format::GermanFormatter;
 use crate::lang::{self, said, t};
 use crate::paper::{self, Paper};
 use crate::router::{self, Action, Ask, CHANGE, FIELD, Go, Notice, OPEN, Request, Tone, Update};
-use crate::screens::{BACK, IMPORT, Screen, fetch_summary};
+use crate::screens::{
+    BACK, EXPORTS, IMPORT, READ_FOLDER, STATEMENTS, Screen, closing_summary, fetch_summary,
+    statement_summary,
+};
 use crate::theme::{self, Appearance};
 use crate::{icons, strings};
 
@@ -192,6 +195,8 @@ pub struct Shell {
     /// Counts the notices, so a timer closes only its own.
     notices: usize,
     queues: HashMap<Screen, Queue>,
+    /// It was said that the folder has statements of a new account.
+    asked_account: bool,
 }
 
 /// A surface as A2UI messages, in the app's language.
@@ -267,6 +272,7 @@ impl Shell {
             offer: None,
             notices: 0,
             queues: HashMap::new(),
+            asked_account: false,
         };
         for id in [BAR, NOTICE] {
             shell.create(id, messages(id), cx);
@@ -328,12 +334,87 @@ impl Shell {
                 if told.is_err() {
                     return;
                 }
+                let _ = this.update(cx, |this, cx| this.read_statements(cx));
             }
         })
         .detach();
     }
 
+    /// Takes in what is new in the folder with the bank's statements.
+    fn read_statements(&self, cx: &mut Context<Self>) {
+        let backend = self.backend.clone();
+        let read = cx.background_spawn(async move { backend.read_statement_folder(&[]) });
+        cx.spawn(async move |this, cx| {
+            let read = read.await;
+            let _ = this.update(cx, |this, cx| match read {
+                Ok(read) => this.tell_statements(&read, cx),
+                // The settings say so.
+                Err(e) => eprintln!("statements: {} {}", e.title, e.detail),
+            });
+        })
+        .detach();
+    }
+
+    fn tell_statements(&mut self, read: &StatementImport, cx: &mut Context<Self>) {
+        let ask = !read.accounts.is_empty() && !self.asked_account;
+        let offer = |label| Action {
+            label,
+            screen: Screen::Settings,
+            event: READ_FOLDER,
+            values: Map::new(),
+        };
+        let notice = if ask {
+            self.asked_account = true;
+            Notice {
+                tone: Tone::Warning,
+                title: "Im Ordner liegt ein Kontoauszug von einem neuen Konto.".into(),
+                detail: String::new(),
+                action: Some(offer(t("Ansehen"))),
+            }
+        } else if let Some((file, why)) = read.problems.first() {
+            Notice {
+                tone: Tone::Warning,
+                title: "Ein Kontoauszug im Ordner konnte nicht gelesen werden.".into(),
+                detail: format!("{file}: {}", said(why)),
+                action: None,
+            }
+        } else if read.new > 0 {
+            Notice {
+                tone: Tone::Done,
+                title: statement_summary(read.new, 0),
+                detail: t("Aus Ihrem Ordner mit Kontoauszügen").into(),
+                action: None,
+            }
+        } else {
+            return;
+        };
+        if read.new > 0 && self.screen == Screen::Payments {
+            self.enqueue(Request::new(Screen::Payments, OPEN), cx);
+        }
+        self.notify(notice, cx);
+    }
+
+    fn tell_closings(&mut self, fetched: &Fetched, cx: &mut Context<Self>) {
+        // What did not work is in the settings, under the folder.
+        if fetched.new == 0 {
+            return;
+        }
+        if self.screen == Screen::Bookkeeping {
+            self.enqueue(Request::new(Screen::Bookkeeping, OPEN), cx);
+        }
+        let notice = Notice {
+            tone: Tone::Done,
+            title: closing_summary(fetched.new, 0),
+            detail: t("Aus Ihrem Ordner mit Kassenexporten").into(),
+            action: None,
+        };
+        self.notify(notice, cx);
+    }
+
     fn tell_fetched(&mut self, fetched: &Fetched, cx: &mut Context<Self>) {
+        if fetched.extension == TILL {
+            return self.tell_closings(fetched, cx);
+        }
         if fetched.new > 0 {
             if self.screen == Screen::Invoices {
                 self.enqueue(Request::new(Screen::Invoices, OPEN), cx);
@@ -375,8 +456,17 @@ impl Shell {
         let tab = match screen {
             Screen::Invoice => self.data(screen.id(), cx).and_then(|d| {
                 let from = d.get("back")?.as_str()?;
-                Screen::from_id(from)
+                let from = Screen::from_id(from);
+                Some(from?).map(|s| {
+                    if s == Screen::Assign {
+                        Screen::Payments
+                    } else {
+                        s
+                    }
+                })
             }),
+            Screen::Assign => Some(Screen::Payments),
+            Screen::Closing => Some(Screen::Bookkeeping),
             // No tab of its own, and no bar either.
             screen if screen.full() => Some(Screen::Invoices),
             _ => None,
@@ -389,6 +479,9 @@ impl Shell {
     /// Opens a screen with data of its own, from the top.
     pub fn go(&mut self, go: Go, cx: &mut Context<Self>) {
         let leaving_setup = self.screen == Screen::Setup;
+        if leaving_setup {
+            self.read_statements(cx);
+        }
         let screen = if leaving_setup { self.home } else { go.screen };
         if !go.data.is_empty() {
             if screen == Screen::Invoice {
@@ -511,6 +604,10 @@ impl Shell {
                 let offer = self.offer.take().filter(|_| event.name == "aktion");
                 self.close_notice(cx);
                 if let Some(offer) = offer {
+                    // It asks something there.
+                    if offer.event == READ_FOLDER && self.screen != offer.screen {
+                        self.go(Go::to(offer.screen).with("/tab", "erweiterungen"), cx);
+                    }
                     let request = Request::new(offer.screen, offer.event);
                     let values = offer.values;
                     self.submit(Request { values, ..request }, cx);
@@ -573,6 +670,9 @@ impl Shell {
         }
         match answer {
             Ok(update) => {
+                if let Some(bank) = update.bank {
+                    self.set(BAR, "/bank", bank.into(), cx);
+                }
                 for (path, value) in update.data {
                     if action {
                         self.assign(screen.id(), &path, value, cx);
@@ -766,9 +866,27 @@ impl Shell {
         cx.notify();
     }
 
-    /// Files dropped anywhere are invoices to import.
+    /// Files dropped anywhere are invoices to import, but statements where
+    /// the bank account is, and exports of a till are never anything else.
     fn drop_files(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
         if self.screen == Screen::Setup || paths.is_empty() {
+            return;
+        }
+        if paths.iter().all(|p| is_till_export(p)) {
+            if self.screen != Screen::Settings {
+                self.go(Go::to(Screen::Settings).with("/tab", "erweiterungen"), cx);
+            }
+            let request = Request::new(Screen::Settings, EXPORTS);
+            self.submit(Request { paths, ..request }, cx);
+            return;
+        }
+        let extensions = self.screen == Screen::Settings
+            && self
+                .data(Screen::Settings.id(), cx)
+                .is_some_and(|d| d["tab"] == "erweiterungen");
+        if self.screen == Screen::Payments || extensions {
+            let request = Request::new(self.screen, STATEMENTS);
+            self.submit(Request { paths, ..request }, cx);
             return;
         }
         if self.screen != Screen::Invoices {

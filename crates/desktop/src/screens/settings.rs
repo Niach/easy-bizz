@@ -6,8 +6,8 @@ use eui_gpui::paint::natives::base64_encode;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, to_value};
 
-use super::extensions;
 use super::setup::{key_lines, write_key};
+use super::{bank, extensions, till};
 use crate::backend::{Backend, ChartId, Company, FieldProblem, Result, UserError};
 use crate::lang::{self, Language, t};
 use crate::router::{Ask, OPEN, Request, Route, Tone, Update};
@@ -23,6 +23,18 @@ pub const ROUTES: &[Route] = &[
     Route::asking("wiederherstellen", Ask::File, restore),
     Route::new("schluessel-zeigen", show_key),
     Route::asking("schluessel-speichern", Ask::Save, save_key),
+    Route::asking(bank::STATEMENTS, Ask::Files, bank::load),
+    Route::asking("ordner-waehlen", Ask::Folder, bank::choose_folder),
+    Route::new(bank::READ_FOLDER, bank::read_folder),
+    Route::new("ordner-vergessen", bank::forget_folder),
+    Route::new("konto-hinzufuegen", bank::accept),
+    Route::new("konto-ablehnen", bank::refuse),
+    Route::new("konto-fragen", bank::ask_to_remove),
+    Route::new("konto-entfernen", bank::remove),
+    Route::asking(till::EXPORTS, Ask::Files, till::load),
+    Route::asking("kasse-ordner", Ask::Folder, till::choose_folder),
+    Route::new("kasse-ab", till::choose_day),
+    Route::new("kasse-vergessen", till::forget_folder),
     Route::new("erweiterung-hinzufuegen", extensions::add),
     Route::new("erweiterung-entfernen", extensions::remove),
     Route::new("postfach-verbinden", extensions::connect),
@@ -97,7 +109,8 @@ fn open(backend: &dyn Backend, request: &Request) -> Result<Update> {
             e.detail,
         ),
     };
-    extensions::show(backend, update)
+    let update = till::show(backend, extensions::show(backend, update)?)?;
+    bank::show(backend, update)
 }
 
 /// The app's language, at once and from now on.
@@ -112,7 +125,14 @@ pub(super) fn speak(backend: &dyn Backend, request: &Request) -> Result<Update> 
 fn choose_language(backend: &dyn Backend, request: &Request) -> Result<Update> {
     let mut update = speak(backend, request)?;
     // What the app wrote is written again; what was typed stays.
-    let ours = ["/chart_note", "/backup_name", "/backed_up", "/extension"];
+    let ours: [&str; 6] = [
+        "/chart_note",
+        "/backup_name",
+        "/backed_up",
+        "/extension",
+        "/accounts",
+        "/till",
+    ];
     let again = open(backend, request)?.data;
     let again = again
         .into_iter()
