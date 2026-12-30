@@ -27,7 +27,7 @@ use gpui::{
 };
 use serde_json::{Value, json};
 
-use demo::{Demo, Mailbox, Received, plain_pdf};
+use demo::{BANK, Demo, DemoBank, Mailbox, PIN, Received, TanMethod, plain_pdf, releases};
 
 struct Window<'a> {
     shell: Entity<Shell>,
@@ -143,11 +143,21 @@ impl Window<'_> {
     }
 
     fn go(&mut self, screen: Screen) {
-        let index = Screen::TABS.iter().position(|s| *s == screen).unwrap();
+        let index = Screen::TABS.iter().position(|s| *s == screen);
+        let index = index.unwrap_or(3); // Zahlungen, before the settings
+        // With a bank account there is another bar.
+        let has = |shell: &Shell, cx: &gpui::App, id: &str| {
+            let bar = shell.surface("leiste", cx).expect("the bar");
+            bar.read(cx).index_of(id).is_some()
+        };
+        let bank = self
+            .shell
+            .read_with(self.cx, |shell, cx| has(shell, cx, "bank_bar.links.link.0"));
+        let bank = if bank { "bank_" } else { "" };
         // The settings stand apart, at the end of the bar.
         let link = match screen {
-            Screen::Settings => "settings.links.link.0".into(),
-            _ => format!("bar.links.link.{index}"),
+            Screen::Settings => format!("{bank}settings.links.link.0"),
+            _ => format!("{bank}bar.links.link.{index}"),
         };
         self.click("leiste", &link);
         assert_eq!(self.screen(), screen);
@@ -2028,6 +2038,111 @@ fn a_folder_of_the_till_is_read_and_forgotten(cx: &mut TestAppContext) {
     assert_eq!(demo.app.closings(None).unwrap().len(), 16);
 }
 
+/// Einstellungen > Erweiterungen, signing in at the bank.
+fn sign_in(app: &mut Window, pin: &str) {
+    app.put(Screen::Settings, "/form/bank/code", BANK.into());
+    app.put(Screen::Settings, "/form/bank/user", "testuser1".into());
+    app.put(Screen::Settings, "/form/bank/pin", pin.into());
+    app.click_dialog("einstellungen", "talk_yes");
+}
+
+#[gpui::test]
+fn an_account_is_read_straight_from_the_bank(cx: &mut TestAppContext) {
+    let demo = Demo::new();
+    demo.bank.becomes(DemoBank::model(Some(TanMethod::decoupled(
+        923, "pushTAN", 1,
+    ))));
+    let mut app = start(cx, &demo);
+    let settings = Screen::Settings;
+    app.go(settings);
+    app.put(settings, "/tab", "erweiterungen".into());
+    app.click("einstellungen", "bank_online");
+    assert_eq!(app.data(settings, "/talk/step"), "zugang");
+    app.click_dialog("einstellungen", "talk_yes");
+    let missing = app.data(settings, "/problems/bank.pin");
+    assert_eq!(missing, "Die PIN fehlt.");
+
+    // Refused: said in the dialog, the PIN is gone from it, nothing is kept.
+    sign_in(&mut app, "falsch");
+    assert_eq!(app.data(settings, "/talk/step"), "zugang");
+    let problem = app.data(settings, "/talk/problem");
+    assert!(
+        problem
+            .as_str()
+            .unwrap()
+            .starts_with("Die Bank hat Anmeldename oder PIN")
+    );
+    assert_eq!(app.data(settings, "/form/bank/pin"), "");
+    assert_eq!(app.data(settings, "/form/bank/user"), "testuser1");
+    assert!(demo.app.bank_logins().unwrap().is_empty());
+
+    // Approved in the app of the bank, then the accounts are chosen.
+    sign_in(&mut app, PIN);
+    assert_eq!(app.data(settings, "/talk/step"), "konten");
+    app.click_dialog("einstellungen", "talk_yes");
+    let problem = app.data(settings, "/talk/problem");
+    assert_eq!(problem, "Bitte wählen Sie mindestens ein Konto.");
+    app.put(settings, "/talk/accounts/0/chosen", true.into());
+    app.click_dialog("einstellungen", "talk_yes");
+    assert_eq!(app.screen(), Screen::Payments);
+    assert_eq!(app.notice().as_deref(), Some("3 neue Zahlungen."));
+    assert_eq!(app.data(Screen::Payments, "/counts/suggested"), 2);
+
+    // Another PIN at the bank: it says so once and then waits for the owner.
+    let mut model = DemoBank::model(None);
+    model.customer.pin = "neu-1".into();
+    demo.bank.becomes(model);
+    let id = demo.app.bank_logins().unwrap()[0].id;
+    app.go(settings);
+    app.click("einstellungen", "login_read.0");
+    assert_eq!(app.data(settings, "/talk/step"), "pin");
+    app.click_dialog("einstellungen", "talk_no");
+    assert_eq!(app.data(settings, "/talk/open"), false);
+    assert_eq!(
+        app.data(settings, "/online/logins/0/action"),
+        "PIN eingeben"
+    );
+    assert!(demo.app.read_bank(id, None).is_err());
+
+    // Zahlungen leads there as well.
+    app.go(Screen::Payments);
+    app.click("zahlungen", "waiting_go");
+    assert_eq!(app.screen(), settings);
+    assert_eq!(app.data(settings, "/talk/step"), "pin");
+    app.put(settings, "/form/bank/pin", "neu-1".into());
+    app.click_dialog("einstellungen", "talk_yes");
+    assert_eq!(app.data(settings, "/talk/open"), false);
+    let told = app.notice();
+    assert_eq!(told.as_deref(), Some("Abgerufen. Keine neuen Zahlungen."));
+    assert_eq!(demo.app.bank_logins().unwrap()[0].problem, None);
+}
+
+#[gpui::test]
+fn a_tan_is_typed_and_can_be_wrong(cx: &mut TestAppContext) {
+    let demo = Demo::new();
+    demo.bank.becomes(DemoBank::model(Some(TanMethod::typed(
+        921, "chipTAN", "123456",
+    ))));
+    let mut app = start(cx, &demo);
+    let settings = Screen::Settings;
+    app.go(settings);
+    app.put(settings, "/tab", "erweiterungen".into());
+    app.click("einstellungen", "bank_online");
+    sign_in(&mut app, PIN);
+    assert_eq!(app.data(settings, "/talk/step"), "tan");
+    app.put(settings, "/form/bank/tan", "000000".into());
+    app.click_dialog("einstellungen", "talk_yes");
+    let problem = app.data(settings, "/talk/problem");
+    assert_eq!(problem, "TAN nicht angenommen. Bitte eine neue eingeben.");
+    assert_eq!(app.data(settings, "/form/bank/tan"), "");
+    app.put(settings, "/form/bank/tan", "123456".into());
+    app.click_dialog("einstellungen", "talk_yes");
+    assert_eq!(app.data(settings, "/talk/step"), "konten");
+    // Given up: nothing is left of it.
+    app.click_dialog("einstellungen", "talk_no");
+    assert!(demo.app.bank_logins().unwrap().is_empty());
+}
+
 #[gpui::test]
 fn a_payment_is_put_to_an_invoice_by_hand(cx: &mut TestAppContext) {
     let demo = Demo::new();
@@ -2153,4 +2268,128 @@ fn a_folder_with_statements_is_read_at_the_start(cx: &mut TestAppContext) {
     let demo = demo.reopened();
     let mut app = start(cx, &demo);
     assert_eq!(app.notice().as_deref(), Some("1 neue Zahlung."));
+}
+
+/// What the made-up program was asked to do.
+#[cfg(unix)]
+fn helped(demo: &Demo) -> String {
+    let log = demo
+        .folder
+        .path()
+        .join("updates/other/easy-bizz.AppImage.log");
+    for _ in 0..100 {
+        if let Ok(said) = std::fs::read_to_string(&log) {
+            return said.trim().into();
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    String::new()
+}
+
+#[cfg(unix)]
+#[gpui::test]
+fn a_new_version_is_said_once_and_installed_on_request(cx: &mut TestAppContext) {
+    let demo = Demo::new();
+    let new = easy_bizz_desktop::backend::Version(0, 1, 7);
+    releases::release(demo.folder.path(), new);
+    let mut app = start(cx, &demo);
+    app.cx.executor().advance_clock(Duration::from_secs(10));
+    app.settle();
+    assert_eq!(app.notice().as_deref(), Some("Version 0.1.7 ist bereit."));
+    // It goes by itself, and does not come back with every look.
+    app.cx.executor().advance_clock(Duration::from_secs(21));
+    app.settle();
+    assert_eq!(app.notice(), None);
+    app.cx
+        .executor()
+        .advance_clock(Duration::from_secs(7 * 60 * 60));
+    app.settle();
+    assert_eq!(app.notice(), None);
+
+    // What is typed comes first.
+    let (settings, id) = (Screen::Settings, "einstellungen");
+    app.go(settings);
+    app.type_into(settings, "name", "Neu ");
+    let tab = app.origin(id) + app.at(id, "tabs", 0.6);
+    app.press(tab);
+    assert_eq!(app.data(settings, "/tab"), "sicherung");
+    assert_eq!(
+        app.data(settings, "/updates/line"),
+        "Version 0.1.7 ist bereit."
+    );
+    app.click(id, "updates_now");
+    let unsaved = "Sie haben noch nicht gespeicherte Eingaben.";
+    assert_eq!(app.notice().as_deref(), Some(unsaved));
+    assert!(
+        !demo
+            .folder
+            .path()
+            .join("updates/other/easy-bizz.AppImage.log")
+            .exists()
+    );
+
+    app.submit(settings, "speichern", json!({}));
+    app.click(id, "updates_now");
+    assert_eq!(helped(&demo), "update show");
+}
+
+#[cfg(unix)]
+#[gpui::test]
+fn closing_installs_the_new_version_unless_switched_off(cx: &mut TestAppContext) {
+    let demo = Demo::new();
+    let new = easy_bizz_desktop::backend::Version(0, 1, 7);
+    let mut app = start(cx, &demo);
+    let (settings, id) = (Screen::Settings, "einstellungen");
+    app.go(settings);
+    let tab = app.origin(id) + app.at(id, "tabs", 0.6);
+    app.press(tab);
+    app.click(id, "updates_look");
+    let line = app.data(settings, "/updates/line");
+    let line = line.as_str().unwrap();
+    assert!(
+        line.starts_with("Version 0.1.6 · Aktuell · Geprüft heute um "),
+        "{line}"
+    );
+    releases::release(demo.folder.path(), new);
+    app.click(id, "updates_look");
+    assert_eq!(
+        app.data(settings, "/updates/line"),
+        "Version 0.1.7 ist bereit."
+    );
+
+    app.click(id, "updates_on");
+    assert_eq!(app.data(settings, "/updates/on"), false);
+    app.close();
+    demo.app.ends();
+    let log = demo
+        .folder
+        .path()
+        .join("updates/other/easy-bizz.AppImage.log");
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(!log.exists());
+
+    let demo = demo.reopened();
+    demo.app.set_updates(true).unwrap();
+    demo.app.ends();
+    assert_eq!(helped(&demo), "update quiet");
+}
+
+#[test]
+fn the_program_says_whether_it_works_here() {
+    let demo = Demo::empty();
+    let run = |words: &[&str]| {
+        let mut program = std::process::Command::new(env!("CARGO_BIN_EXE_easy-bizz"));
+        // A home without any data: this one is nobody's.
+        program
+            .arg("update-probe")
+            .args(words)
+            .env("HOME", demo.folder.path());
+        for name in ["XDG_DATA_HOME", "XDG_CONFIG_HOME"] {
+            program.env_remove(name);
+        }
+        program.output().unwrap().status.code()
+    };
+    assert_eq!(run(&["version", env!("CARGO_PKG_VERSION")]), Some(0));
+    assert_eq!(run(&["version", "9.9.9"]), Some(20));
+    assert_eq!(run(&["data"]), Some(21));
 }

@@ -39,6 +39,7 @@ mod export;
 mod extensions;
 mod issue;
 mod keys;
+mod online;
 mod payments;
 mod reading;
 mod readings;
@@ -71,6 +72,10 @@ pub use extensions::{
 };
 pub use issue::Preview;
 pub use keys::{FixedKeyStore, KeyStore, MasterKey, OsKeyStore};
+pub use online::{
+    BankProblem, BankStep, BankVisit, Challenge, Https, Line, Login, LoginId, NoAnswer,
+    OfferedAccount, OnlineBank, Picture, Proof, all_banks, search_banks,
+};
 pub use payments::{
     Account as BankAccount, Certainty, Match, OpenInvoice, PaidBy, Part, PaymentId, PaymentRow,
     PaymentState, StatementImport, Transaction, Why, same_name, usual_discount,

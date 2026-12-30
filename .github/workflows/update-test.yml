@@ -1,0 +1,88 @@
+# Installs one build of easy-bizz and lets it update itself to a second one,
+# from a release page on the same machine: packaging/update-test/run.py.
+#
+# Both are signed with a key made for this run. The real update key is not
+# needed here and cannot be reached.
+name: update-test
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Where
+        type: choice
+        options: [all, linux, windows, macos]
+        default: all
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-test-${{ github.ref }}-${{ inputs.platform }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: never
+  # The same program, linked faster: it is built twice.
+  CARGO_PROFILE_DIST_LTO: "off"
+  CARGO_PROFILE_DIST_CODEGEN_UNITS: "16"
+  OLD: 0.9.1
+  NEW: 0.9.2
+
+jobs:
+  update:
+    strategy:
+      fail-fast: false
+      matrix:
+        system: ${{ fromJSON(inputs.platform == 'all' && '["linux","windows","macos"]' || format('["{0}"]', inputs.platform)) }}
+    runs-on: ${{ matrix.system == 'linux' && 'ubuntu-latest' || format('{0}-latest', matrix.system) }}
+    timeout-minutes: 150
+    steps:
+      - name: Long paths
+        if: matrix.system == 'windows'
+        run: git config --system core.longpaths true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The programs of the test, and its key
+        run: |
+          packaging/set-version.sh "$OLD"
+          tools="$PWD/target/tools"; mkdir -p "$tools"
+          cargo build -p updater --example sign_release
+          cargo build -p easy-bizz-app --example update_data
+          cp target/debug/examples/{sign_release,update_data}* "$tools/"
+          if [ "$RUNNER_OS" = macOS ]; then swiftc packaging/update-test/quit.swift -o "$tools/quit"; fi
+          echo "EASY_BIZZ_UPDATE_TEST_KEY=$("$tools/sign_release" key "$tools/test.key" | tr -d '\r')" >> "$GITHUB_ENV"
+      - name: NSIS
+        if: matrix.system == 'windows'
+        run: choco install nsis --version=3.11.0 --yes --no-progress
+      - name: Both versions
+        run: |
+          for version in "$NEW" "$OLD"; do
+            packaging/set-version.sh "$version"
+            case "${{ matrix.system }}" in
+              linux) packaging/linux/build.sh ;;
+              macos) packaging/macos/build.sh ;;
+              windows) packaging/windows/build-native.sh exe && packaging/windows/build-native.sh installer ;;
+            esac
+          done
+      - name: A display
+        if: matrix.system == 'linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb openbox wmctrl fuse3 mesa-vulkan-drivers libegl1 libgl1-mesa-dri libxkbcommon-x11-0 >/dev/null
+          Xvfb :99 -screen 0 1400x900x24 -nolisten tcp &
+          sleep 2
+          DISPLAY=:99 openbox &
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+      - name: Update
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          python="$(command -v python3 || command -v python)"
+          "$python" packaging/update-test/run.py target/packaging/dist "$OLD" "$NEW" target/tools/test.key target/tools

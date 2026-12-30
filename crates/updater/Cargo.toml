@@ -1,0 +1,27 @@
+[package]
+name = "updater"
+description = "easy-bizz updates itself: finds a signed release, installs it while the app is closed, and goes back if it does not work."
+version.workspace = true
+edition.workspace = true
+rust-version = "1.90"
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+minisign-verify = "0.3.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10.9"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+rustix = { version = "1.1.6", features = ["fs"] }
+
+[dev-dependencies]
+# Signs the made-up releases of the tests.
+minisign = "0.10.1"
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

@@ -150,6 +150,10 @@ pub struct Update {
     pub then: Option<&'static str>,
     /// A file for the system's own program to show.
     pub show: Option<PathBuf>,
+    /// A page of ours for the browser.
+    pub browse: Option<String>,
+    /// The app ends for an update.
+    pub leave: bool,
     /// The app speaks another language now.
     pub language: bool,
     /// Whether there is a bank account to show, once the data is open.
@@ -250,6 +254,16 @@ impl Update {
 
     pub fn restart(mut self) -> Self {
         self.restart = true;
+        self
+    }
+
+    pub fn browse(mut self, url: String) -> Self {
+        self.browse = Some(url);
+        self
+    }
+
+    pub fn leave(mut self) -> Self {
+        self.leave = true;
         self
     }
 

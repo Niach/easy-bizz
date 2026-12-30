@@ -32,6 +32,9 @@ defaults:
 env:
   CARGO_INCREMENTAL: "0"
   CARGO_TERM_COLOR: never
+  # Our number at the German banks. Without it the app does not offer to read
+  # accounts straight from the bank.
+  EASY_BIZZ_FINTS_PRODUCT: ${{ secrets.EASY_BIZZ_FINTS_PRODUCT }}
 
 jobs:
   licences:
@@ -204,4 +207,41 @@ jobs:
         with:
           name: easy-bizz-macos-universal
           path: target/packaging/dist/
+          if-no-files-found: error
+
+  # What easy-bizz looks for before it updates itself: the checksums of all
+  # files, signed with the update key (packaging/README.md). A release has to
+  # carry both files.
+  sums:
+    needs: [linux, windows, macos]
+    if: ${{ inputs.platform == 'all' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ github.ref == 'refs/heads/main' && 'signing' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: built
+          merge-multiple: true
+      - name: SHA256SUMS.txt
+        run: |
+          mkdir -p sums
+          cd built
+          sha256sum easy-bizz* | tee ../sums/SHA256SUMS.txt
+      - name: Sign it
+        env:
+          UPDATE_KEY: ${{ secrets.EASY_BIZZ_UPDATE_KEY }}
+        run: |
+          if [ -z "$UPDATE_KEY" ]; then
+            echo "::warning::No update key: easy-bizz will not update itself to this build"
+            exit 0
+          fi
+          packaging/sign-sums.sh sums/SHA256SUMS.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: easy-bizz-sums
+          path: sums/
           if-no-files-found: error

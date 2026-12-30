@@ -19,17 +19,20 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
-use easy_bizz_desktop::backend::{Backend, Part, PaymentState};
+use easy_bizz_desktop::backend::{
+    Backend, BankTalk, News, Part, PaymentState, TILL, UpdateProblem, Version,
+};
 use easy_bizz_desktop::lang::{self, Language};
-use easy_bizz_desktop::router::{OPEN, Request};
-use easy_bizz_desktop::screens::{IMPORT, STATEMENTS, Screen};
+use easy_bizz_desktop::router::{Go, OPEN, Request};
+use easy_bizz_desktop::screens::{IMPORT, STATEMENTS, Screen, update_news};
 use easy_bizz_desktop::shell::Shell;
 use easy_bizz_desktop::theme::Appearance;
+use easy_bizz_desktop::update::Progress;
 use easy_bizz_desktop::{icons, init, root};
-use gpui::{Context, HeadlessAppContext, Size, px, size};
+use gpui::{AppContext as _, Context, HeadlessAppContext, Size, px, size};
 use serde_json::{Value, json};
 
-use demo::Demo;
+use demo::{BANK, Demo, DemoBank, PIN, TanMethod, releases};
 
 /// What a picture starts from.
 #[derive(Clone, Copy, PartialEq)]
@@ -135,6 +138,34 @@ fn closing(demo: &Demo, shell: &mut Shell, number: &str, cx: &mut Context<Shell>
     press(shell, "abschluss", json!({ "id": id }), cx);
 }
 
+/// The dialog with the bank, up to where it asks for an approval.
+fn at_bank(demo: &Demo, shell: &mut Shell, approve: Option<TanMethod>, cx: &mut Context<Shell>) {
+    demo.bank.becomes(DemoBank::model(approve));
+    let put = |shell: &mut Shell, path: &str, value: &str, cx: &mut Context<Shell>| {
+        shell.put("einstellungen", path, value.into(), cx)
+    };
+    put(shell, "/tab", "erweiterungen", cx);
+    put(shell, "/talk/step", "zugang", cx);
+    put(shell, "/form/bank/code", BANK, cx);
+    put(shell, "/form/bank/user", "testuser1", cx);
+    put(shell, "/form/bank/pin", PIN, cx);
+    press(shell, "bank-weiter", json!({}), cx);
+}
+
+/// An access that was read once; the bank wants `approve` from then on.
+fn bank_access(demo: &Demo, approve: Option<TanMethod>, pin: &str) {
+    let app = &demo.app;
+    let talk = app.sign_in_at_bank(BANK, "testuser1", PIN);
+    let Ok(BankTalk::Choose(accounts)) = talk else {
+        panic!("{talk:?}");
+    };
+    app.choose_accounts(vec![accounts[0].iban.clone()])
+        .expect("read it");
+    let mut model = DemoBank::model(approve);
+    model.customer.pin = pin.into();
+    demo.bank.becomes(model);
+}
+
 /// Everything is said about the payments.
 fn bank_done(demo: &Demo, shell: &mut Shell, cx: &mut Context<Shell>) {
     demo.add_bank();
@@ -173,7 +204,132 @@ fn bank_part(demo: &Demo, shell: &mut Shell, cx: &mut Context<Shell>) {
     look_at(demo, shell, "2026-004812", cx);
 }
 
+/// The settings about new versions, after a look for one.
+fn updates(demo: &Demo, shell: &mut Shell, cx: &mut Context<Shell>) {
+    demo.app.look_for_update().expect("look");
+    shell.go(Go::to(Screen::Settings).with("/tab", "sicherung"), cx);
+}
+
 const VIEWS: &[View] = &[
+    view(PROGRESS, Data::Fresh, Screen::Setup, &[]),
+    view("update-karte", Data::Filled, Screen::Settings, &[updates]),
+    view(
+        "update-bereit",
+        Data::Filled,
+        Screen::Settings,
+        &[|d, s, cx| {
+            releases::release(d.folder.path(), Version(0, 1, 7));
+            updates(d, s, cx);
+        }],
+    ),
+    view(
+        "update-hinweis",
+        Data::Filled,
+        Screen::Invoices,
+        &[|_, s, cx| s.tell_version(Version(0, 1, 7), true, cx)],
+    ),
+    view(
+        "update-fertig",
+        Data::Filled,
+        Screen::Invoices,
+        &[|_, s, cx| {
+            s.say(
+                update_news(News::Updated(Version(0, 1, 7)), Version(0, 1, 7)),
+                cx,
+            )
+        }],
+    ),
+    view(
+        "update-zurueck",
+        Data::Filled,
+        Screen::Invoices,
+        &[|_, s, cx| {
+            let news = News::Failed(Version(0, 1, 7), UpdateProblem::Start);
+            s.say(update_news(news, Version(0, 1, 6)), cx);
+        }],
+    ),
+    view(
+        "bank-karte",
+        Data::Filled,
+        Screen::Settings,
+        &[|_, s, cx| s.put("einstellungen", "/tab", "erweiterungen".into(), cx)],
+    ),
+    view(
+        "bank-zugang",
+        Data::Filled,
+        Screen::Settings,
+        &[
+            |_, s, cx| s.put("einstellungen", "/tab", "erweiterungen".into(), cx),
+            |_, s, cx| press(s, "bank-einrichten", json!({}), cx),
+        ],
+    ),
+    view(
+        "bank-konten",
+        Data::Filled,
+        Screen::Settings,
+        &[|d, s, cx| at_bank(d, s, None, cx)],
+    ),
+    view(
+        "bank-handy",
+        Data::Filled,
+        Screen::Settings,
+        // A picture cannot wait for a phone: only what the dialog says.
+        &[
+            |d, s, cx| at_bank(d, s, None, cx),
+            |_, s, cx| {
+                for (path, value) in [
+                    ("/talk/step", "handy"),
+                    ("/talk/title", "Auf dem Handy freigeben"),
+                    (
+                        "/talk/text",
+                        "Öffnen Sie die App Ihrer Bank, prüfen Sie die Anfrage und geben Sie sie frei.",
+                    ),
+                    ("/talk/go", ""),
+                ] {
+                    s.put("einstellungen", path, value.into(), cx);
+                }
+            },
+        ],
+    ),
+    view(
+        "bank-tan",
+        Data::Filled,
+        Screen::Settings,
+        &[|d, s, cx| at_bank(d, s, Some(TanMethod::typed(921, "chipTAN", "123456")), cx)],
+    ),
+    view(
+        "bank-bereit",
+        Data::Filled,
+        Screen::Invoices,
+        &[|d, s, cx| {
+            bank_access(d, None, PIN);
+            s.go(Go::to(Screen::Settings).with("/tab", "erweiterungen"), cx)
+        }],
+    ),
+    view(
+        "bank-pin",
+        Data::Filled,
+        Screen::Invoices,
+        &[|d, s, cx| {
+            bank_access(d, None, "neu");
+            let id = d.app.bank_logins().expect("the access")[0].id;
+            d.app.read_bank(id, None).expect("it is refused");
+            let go = Go::to(Screen::Settings).with("/tab", "erweiterungen");
+            s.go(go.with("/wanted", id.to_string()), cx)
+        }],
+    ),
+    view(
+        "bank-wartet",
+        Data::Filled,
+        Screen::Invoices,
+        &[|d, s, cx| {
+            bank_access(d, Some(TanMethod::typed(921, "chipTAN", "123456")), PIN);
+            let id = d.app.bank_logins().expect("the access")[0].id;
+            d.app.read_bank(id, None).expect("it asks");
+            d.app.leave_bank().expect("left");
+            s.open(Screen::Payments, cx)
+        }],
+    ),
     view("kasse", Data::Filled, Screen::Invoices, &[till]),
     view(
         "kasse-tage",
@@ -258,8 +414,8 @@ const VIEWS: &[View] = &[
             d.app
                 .set_till_folder(file.parent(), from)
                 .expect("the folder");
-            d.app.fetch(easy_bizz_desktop::backend::TILL).expect("read");
-            let go = easy_bizz_desktop::router::Go::to(Screen::Settings);
+            d.app.fetch(TILL).expect("read");
+            let go = Go::to(Screen::Settings);
             s.go(go.with("/tab", "erweiterungen"), cx)
         }],
     ),
@@ -933,6 +1089,40 @@ fn args() -> Result<Args, String> {
     Ok(args)
 }
 
+/// The small window of the program that replaces itself.
+const PROGRESS: &str = "update-fenster";
+
+fn progress(theme: Appearance, args: &Args) -> Result<PathBuf, String> {
+    let text = Arc::new(gpui_wgpu::CosmicTextSystem::new_without_system_fonts(
+        "Inter",
+    ));
+    let mut cx = HeadlessAppContext::with_platform(
+        text,
+        Arc::new(icons::Assets),
+        gpui_platform::current_headless_renderer,
+    );
+    cx.update(init);
+    let mode = theme.mode(gpui::WindowAppearance::Light);
+    let window = cx
+        .open_window(size(px(460.0), px(132.0)), |_, cx| {
+            cx.new(|_| Progress { mode })
+        })
+        .map_err(|e| format!("{e:#}"))?;
+    cx.run_until_parked();
+    let image = cx
+        .capture_screenshot(window.into())
+        .map_err(|e| format!("{e:#}"))?;
+    let name = if theme == Appearance::Dark {
+        "dark"
+    } else {
+        "light"
+    };
+    std::fs::create_dir_all(&args.out).map_err(|e| e.to_string())?;
+    let file = args.out.join(format!("{PROGRESS}-{name}.png"));
+    image.save(&file).map_err(|e| e.to_string())?;
+    Ok(file)
+}
+
 fn capture(view: &View, theme: Appearance, args: &Args) -> Result<PathBuf, String> {
     // Only the bundled fonts, so a picture is the same on every machine.
     let text = Arc::new(gpui_wgpu::CosmicTextSystem::new_without_system_fonts(
@@ -999,7 +1189,11 @@ fn main() -> ExitCode {
     let shots = args().and_then(|args| {
         for view in &args.views {
             for &theme in &args.themes {
-                println!("{}", capture(view, theme, &args)?.display());
+                let file = match view.name {
+                    PROGRESS => progress(theme, &args)?,
+                    _ => capture(view, theme, &args)?,
+                };
+                println!("{}", file.display());
             }
         }
         Ok(())

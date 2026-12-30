@@ -12,6 +12,9 @@ use uuid::Uuid;
 
 use crate::lang::Language;
 
+pub use updater::feed::page as release_page;
+pub use updater::{News, Version, Why as UpdateProblem};
+
 pub use easy_bizz_app::view;
 pub use easy_bizz_app::{
     AccountInfo, Booking, BookingLine, ChartId, CheckResult, Company, Customer, Datev, Details,
@@ -29,6 +32,10 @@ pub use easy_bizz_app::{
 pub use easy_bizz_app::{
     BankAccount, Certainty, OpenInvoice, PaidBy, Part, PaymentId, PaymentRow, PaymentState,
     StatementImport, Transaction, Why, same_name, usual_discount,
+};
+pub use easy_bizz_app::{
+    BankProblem, Challenge, Login, LoginId, OfferedAccount, OnlineBank, Picture, Proof, all_banks,
+    search_banks,
 };
 
 /// Something went wrong, said in the user's words: what happened, and if it
@@ -130,8 +137,73 @@ pub struct Page {
     pub shapes: Vec<f32>,
 }
 
+/// Where a conversation with the bank is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BankTalk {
+    /// It wants the name of the device that makes the TAN.
+    Device,
+    /// The person has to approve.
+    Approve(Challenge),
+    /// Which of these accounts belong here?
+    Choose(Vec<OfferedAccount>),
+    /// It is over, and this came of it.
+    Done(StatementImport),
+    /// It is over, and nothing came.
+    Failed(BankProblem),
+}
+
 /// The app core as the screens see it.
+/// What is known about new versions of easy-bizz.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Updates {
+    pub own: Version,
+    /// It looks for them and installs them by itself.
+    pub on: bool,
+    /// Downloaded, and installed when easy-bizz is closed.
+    pub ready: Option<Version>,
+    pub last: Option<(DateTime<Utc>, LastLook)>,
+}
+
+impl Updates {
+    /// A version that easy-bizz cannot install here.
+    pub fn by_hand(&self) -> Option<Version> {
+        match self.last {
+            Some((_, LastLook::Fine(by_hand))) => by_hand,
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LastLook {
+    /// With a version the person has to install.
+    Fine(Option<Version>),
+    Offline,
+    /// It was not signed by us, or damaged.
+    Untrusted,
+    /// It could not be written.
+    Disk,
+}
+
 pub trait Backend: Send + Sync + 'static {
+    /// `None` if this program does not look for new versions.
+    fn updates(&self) -> Option<Updates>;
+    /// Looks for a new version and downloads it. It may take minutes.
+    fn look_for_update(&self) -> Result<()>;
+    fn set_updates(&self, on: bool) -> Result<()>;
+    /// The window is there and answers: a new version stays. How the last
+    /// update went, once.
+    fn settled_in(&self) -> Option<News>;
+    /// Something is going on that should end before the app does.
+    fn is_busy(&self) -> bool;
+    /// The bank waits for the person.
+    fn talks_to_bank(&self) -> bool;
+    /// Installs the version that is ready as soon as the app has ended, and
+    /// opens it again.
+    fn update_and_reopen(&self) -> Result<()>;
+    /// The app ends.
+    fn ends(&self);
+
     /// Remembers the app's language on this computer.
     fn keep_language(&self, language: Language) -> Result<()>;
 
@@ -237,6 +309,28 @@ pub trait Backend: Send + Sync + 'static {
     fn decline_account(&self, iban: &str) -> Result<()>;
     /// Takes an account off, with its open payments; what was settled stays.
     fn remove_account(&self, iban: &str) -> Result<()>;
+    /// Whether accounts can be read straight from the bank in this program.
+    fn has_online_banking(&self) -> bool;
+    /// The accesses to online banking.
+    fn bank_logins(&self) -> Result<Vec<Login>>;
+    /// Signs in with a new access.
+    fn sign_in_at_bank(&self, bank: &str, user: &str, pin: &str) -> Result<BankTalk>;
+    /// Reads the accounts of an access. `pin` is one that was typed now.
+    fn read_bank(&self, login: LoginId, pin: Option<&str>) -> Result<BankTalk>;
+    /// The name of the device that makes the TAN.
+    fn name_tan_device(&self, name: &str) -> Result<BankTalk>;
+    /// The TAN the person typed.
+    fn send_tan(&self, tan: &str) -> Result<BankTalk>;
+    /// Waits a moment for the approval in the bank's app.
+    fn await_approval(&self) -> Result<BankTalk>;
+    /// Reads these accounts, from now on too.
+    fn choose_accounts(&self, ibans: Vec<String>) -> Result<BankTalk>;
+    /// Ends the conversation.
+    fn leave_bank(&self) -> Result<()>;
+    /// Reads the accounts that are due, as far as it goes without a person.
+    fn read_banks_due(&self) -> Result<Vec<(Login, BankTalk)>>;
+    /// Reads once a day by itself, or not.
+    fn set_bank_daily(&self, login: LoginId, daily: bool) -> Result<()>;
     /// All payments, the newest first, with suggestions.
     fn payments(&self) -> Result<Vec<PaymentRow>>;
     /// What a payment can be put to.

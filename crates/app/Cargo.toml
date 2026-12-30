@@ -17,6 +17,7 @@ docread = { path = "../docread" }
 einvoice = { path = "../einvoice" }
 einvoice-validate = { path = "../einvoice-validate" }
 ext-runtime = { path = "../ext-runtime" }
+fints = { path = "../fints" }
 getrandom = "0.4.3"
 hex = "0.4.3"
 intake = { path = "../intake" }
@@ -37,6 +38,8 @@ lettre = { version = "0.11.26", default-features = false, features = ["builder",
 
 [dev-dependencies]
 base64 = "0.22.1"
+# A made-up bank in the same process (crates/fints).
+fints-client-testbank = { git = "https://github.com/cgrossde/fints-client", rev = "1e988071e75c93e817744e6d9885fda751d97cb0" }
 # Reads the text of our own PDFs.
 flate2 = "1.1.11"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }

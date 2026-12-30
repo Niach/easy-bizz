@@ -16,12 +16,16 @@ $/confirming = false
 $/pending = {}
 $/newcomer = {id: "", name: "", iban: ""}
 $/asking = false
+$/waiting = {id: "", text: "", action: ""}
 title = Heading(text="Zahlungen", level="h2")
 account_name = Text(text=$/account_name, variant="muted", truncate="end", visible=required(value=$/account_name), style={paddingBottom: 3})
 account = Select(name="account", value=$/account, options=$/choices, popupMinWidth=240, visible=$/several)
 names = Stack(direction="horizontal", gap="md", align="end", children=[title, account_name, account], style={flexGrow: 1, flexShrink: 1, minWidth: 0})
 load = Button(label=cond(if=$/busy, then="Wird geladen …", else="Auszug laden"), variant="outline", icon="arrow-down", disabled=$/busy, visible=not(value=eq(a=$/state, b="leer")), on={press: Event("auszug-laden")})
 head = Stack(direction="horizontal", justify="between", align="center", gap="lg", style={minHeight: 40}, children=[names, load])
+waiting_text = Text(text=$/waiting/text, style={flexGrow: 1, flexShrink: 1, minWidth: 0})
+waiting_go = Button(label=$/waiting/action, variant="link", size="sm", disabled=$/busy, on={press: Event("bank-freigeben", {id: $/waiting/id})}, style={flexShrink: 0})
+waiting = Stack(direction="horizontal", gap="md", align="center", children=[waiting_text, waiting_go], visible=required(value=$/waiting/text), style={backgroundColor: "$color.accent", borderRadius: "$radius.lg", paddingVertical: "$spacing.sm", paddingHorizontal: 16})
 shown = Segmented(items=[{label: concat(values=["Vorschläge (", $/counts/suggested, ")"]), value: "vorschlaege"}, {label: concat(values=["Ohne Vorschlag (", $/counts/without, ")"]), value: "ohne"}, {label: concat(values=["Erledigt (", $/counts/done, ")"]), value: "erledigt"}], value=$/shown)
 all = Button(label=$/clear_label, disabled=$/busy, visible=and(values=[eq(a=$/shown, b="vorschlaege"), lt(a=1, b=len(value=$/clear))]), on={press: set(path="/confirming", value=true)})
 search = Input(name="search", label="Suchen", placeholder="Name oder Text suchen", variant="box", type="search", value=$/search)
@@ -83,4 +87,4 @@ new_no = Button(label="Nicht hinzufügen", variant="outline", disabled=$/busy, o
 new_yes = Button(label="Konto hinzufügen", disabled=$/busy, on={press: Event("konto-hinzufuegen")})
 new_actions = Stack(direction="horizontal", gap="sm", justify="end", children=[new_no, new_yes])
 new_ask = Dialog(title="Konto aus diesem Auszug hinzufügen?", open=$/asking, children=[new_body], slots={footer: new_actions})
-root = Stack(gap="lg", children=[head, filled, done, empty, all_ask, new_ask])
+root = Stack(gap="lg", children=[head, waiting, filled, done, empty, all_ask, new_ask])

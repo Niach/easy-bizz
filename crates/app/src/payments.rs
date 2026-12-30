@@ -17,6 +17,7 @@ use vault::{FieldValue, Sha256};
 pub use bank::{Certainty, Match, OpenInvoice, Part, Transaction, Why, same_name, usual_discount};
 
 use crate::error::{Error, Result};
+use crate::online::Kept;
 use crate::view::{Direction, InvoiceId, InvoiceKind, InvoiceRow, Status};
 use crate::workspace::Workspace;
 
@@ -32,6 +33,8 @@ pub type PaymentId = Uuid;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Bank {
+    /// The accesses to online banking.
+    pub(crate) logins: Vec<Kept>,
     accounts: Vec<Account>,
     payments: Vec<Payment>,
     /// Partners whose payments never belong to an invoice: an IBAN, or a
@@ -42,7 +45,7 @@ pub(crate) struct Bank {
     seen: BTreeSet<String>,
     /// Accounts the owner does not want here: files of the folder that
     /// belong to them are passed over.
-    declined: BTreeSet<String>,
+    pub(crate) declined: BTreeSet<String>,
 }
 
 /// One account of the owner.
@@ -173,7 +176,15 @@ impl Bank {
         all
     }
 
-    fn add(&mut self, statement: Statement) -> (usize, usize) {
+    /// The last day something is known of for an account.
+    pub(crate) fn last_day(&self, iban: &str) -> Option<NaiveDate> {
+        let account = self.accounts.iter().find(|a| a.iban == iban)?;
+        let paid = self.payments.iter().filter(|p| p.account == iban);
+        let days = paid.map(|p| p.transaction.date);
+        days.chain(account.balance.map(|(day, _)| day)).max()
+    }
+
+    pub(crate) fn add(&mut self, statement: Statement) -> (usize, usize) {
         let account = match self.accounts.iter_mut().find(|a| a.iban == statement.iban) {
             Some(known) => known,
             None => {
@@ -375,7 +386,11 @@ impl Workspace {
         bank.payments
             .retain(|p| p.account != iban || p.settled.is_some());
         bank.declined.insert(iban.into());
-        self.keep_bank(bank)
+        for login in &mut bank.logins {
+            login.accounts.retain(|a| a != iban);
+        }
+        self.keep_bank(bank)?;
+        self.drop_empty_logins()
     }
 
     /// All transactions, the newest first, with a suggestion for those that
@@ -634,7 +649,7 @@ impl Workspace {
         Some((paid.iter().map(|p| p.amount + p.discount).sum(), last))
     }
 
-    fn keep_bank(&mut self, bank: Bank) -> Result<()> {
+    pub(crate) fn keep_bank(&mut self, bank: Bank) -> Result<()> {
         self.state.save_bank(&bank)?;
         self.bank = bank;
         Ok(())

@@ -15,7 +15,7 @@ mkdir -p "$stage"
 fetch https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64 \
   2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d "$stage/runtime-x86_64"
 
-in_image linux -- cargo build --profile dist --locked -p "$PACKAGE"
+in_image linux -e EASY_BIZZ_FINTS_PRODUCT -e EASY_BIZZ_UPDATE_TEST_KEY -- cargo build --profile dist --locked -p "$PACKAGE"
 in_image linux -e "APP_ID=$APP_ID" -e "APP_NAME=$APP_NAME" -e "BIN_NAME=$BIN_NAME" -e "VERSION=$VERSION" \
   -- /src/packaging/linux/package.sh
 ls -l "$OUT"

@@ -4,14 +4,18 @@
 use std::fs;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
+use std::time::{Duration, Instant};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use easy_bizz_app::mail::{MailTransport, NetMail};
 use easy_bizz_app::{
-    FetchJob, KeyStore, NetOutbox, Outbox, ReadError, Reader, Runner, Workspace, ZugferdPort,
+    BankStep, BankVisit, FetchJob, Https, KeyStore, Line, NetOutbox, Outbox, ReadError, Reader,
+    Runner, Workspace, ZugferdPort,
 };
 use serde::{Deserialize, Serialize};
+use updater::{Found, Mode, Trouble, Updater};
 use uuid::Uuid;
 
 use crate::backend::*;
@@ -25,6 +29,8 @@ pub struct Places {
     pub data: PathBuf,
     /// For the app's own notes: which data was open last.
     pub config: PathBuf,
+    /// For new versions of the program.
+    pub updates: PathBuf,
 }
 
 impl Places {
@@ -33,14 +39,24 @@ impl Places {
         Some(Places {
             data: dirs::data_dir()?.join("easy-bizz"),
             config: dirs::config_dir()?.join("easy-bizz"),
+            updates: dirs::data_local_dir()?.join("easy-bizz").join("updates"),
         })
     }
 
-    /// Both inside one folder.
+    /// All inside one folder.
     pub fn inside(folder: &Path) -> Self {
         Places {
             data: folder.join("data"),
             config: folder.join("config"),
+            updates: folder.join("updates"),
+        }
+    }
+
+    /// Where the updater keeps its things.
+    pub fn update_files(&self) -> updater::Files {
+        updater::Files {
+            folder: self.updates.clone(),
+            settings: self.config.join("updates.json"),
         }
     }
 
@@ -76,7 +92,7 @@ impl Places {
     }
 
     /// The folder opened last; without a note the usual one, if it has data.
-    fn last(&self) -> Option<PathBuf> {
+    pub(crate) fn last(&self) -> Option<PathBuf> {
         let note = fs::read(self.note()).ok();
         let note = note.and_then(|b| serde_json::from_slice::<Note>(&b).ok());
         note.map(|n| n.folder)
@@ -116,17 +132,40 @@ struct Outside {
     mail: Box<dyn MailTransport + Send>,
 }
 
+/// How the program reaches banks.
+struct Online {
+    /// The number easy-bizz is registered with (Deutsche Kreditwirtschaft).
+    product: String,
+    line: Arc<dyn Line>,
+}
+
+/// A conversation with the bank that waits for the person.
+struct Talk {
+    visit: BankVisit,
+    /// The bank does not want to be asked before.
+    ask_from: Instant,
+    /// What it wants.
+    step: BankTalk,
+}
+
 pub struct App {
     places: Places,
     zugferd: Arc<dyn ZugferdPort>,
     /// Held during a fetch, so there is one at a time.
     outside: Mutex<Outside>,
     outbox: Box<dyn Outbox>,
+    online: Option<Online>,
+    talk: Mutex<Option<Talk>>,
     /// Where PDFs are opened.
     reader: Reader,
     /// Held while a file is read, so there is one at a time.
     reading: Mutex<()>,
     state: Mutex<State>,
+    updater: Option<Updater>,
+    /// When it looked for a new version, and what came of it.
+    looked: Mutex<Option<(DateTime<Utc>, LastLook)>>,
+    /// The update is under way: the end of the app is no reason for another.
+    handed_over: AtomicBool,
 }
 
 /// Sharp in half a window of a fine screen, and good on a whole one.
@@ -149,6 +188,11 @@ impl App {
                 mail: Box::new(NetMail::default()),
             }),
             outbox: Box::new(NetOutbox::default()),
+            online: registered().map(|product| Online {
+                product,
+                line: Arc::new(Https::default()),
+            }),
+            talk: Mutex::default(),
             reader: std::env::current_exe().map_or(Reader::Here, Reader::Process),
             reading: Mutex::default(),
             state: Mutex::new(State {
@@ -156,7 +200,16 @@ impl App {
                 locked: None,
                 keys,
             }),
+            updater: None,
+            looked: Mutex::default(),
+            handed_over: AtomicBool::new(false),
         }
+    }
+
+    /// Looks for new versions; without one it does not.
+    pub fn with_updater(mut self, updater: Option<Updater>) -> Self {
+        self.updater = updater;
+        self
     }
 
     /// Another mail server and another place for scripts, for tests.
@@ -168,6 +221,15 @@ impl App {
     /// Another way for mail to go out, for tests.
     pub fn with_outbox(mut self, outbox: Box<dyn Outbox>) -> Self {
         self.outbox = outbox;
+        self
+    }
+
+    /// Another bank, for tests; without one the program does not offer it.
+    pub fn with_bank(mut self, line: Option<Arc<dyn Line>>) -> Self {
+        self.online = line.map(|line| Online {
+            product: "TEST".into(),
+            line,
+        });
         self
     }
 
@@ -207,6 +269,71 @@ impl App {
         Ok(fetched)
     }
 
+    fn online(&self) -> Result<&Online> {
+        let none = || UserError::new("Diese Version von easy-bizz liest keine Bankkonten.");
+        self.online.as_ref().ok_or_else(none)
+    }
+
+    fn talk(&self) -> MutexGuard<'_, Option<Talk>> {
+        self.talk.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Keeps what a step of the conversation led to.
+    fn went(
+        &self,
+        talk: &mut Option<Talk>,
+        mut visit: BankVisit,
+        went: std::result::Result<BankStep, BankProblem>,
+    ) -> Result<BankTalk> {
+        let step = match went {
+            Ok(BankStep::Done) => {
+                return Ok(BankTalk::Done(self.with(|ws| ws.bank_visited(visit))?));
+            }
+            Err(problem) => {
+                visit.leave();
+                self.with(|ws| ws.bank_visit_failed(&visit, &problem))?;
+                return Ok(BankTalk::Failed(problem));
+            }
+            Ok(BankStep::Device) => BankTalk::Device,
+            Ok(BankStep::Approve(challenge)) => BankTalk::Approve(challenge),
+            Ok(BankStep::Choose(accounts)) => BankTalk::Choose(accounts),
+        };
+        let wait = match &step {
+            BankTalk::Approve(Challenge {
+                proof: Proof::App { wait, .. },
+                ..
+            }) => *wait,
+            _ => Duration::ZERO,
+        };
+        *talk = Some(Talk {
+            visit,
+            ask_from: Instant::now() + wait,
+            step: step.clone(),
+        });
+        Ok(step)
+    }
+
+    /// The next step of the conversation.
+    fn go_on(
+        &self,
+        step: impl FnOnce(&mut BankVisit) -> std::result::Result<BankStep, BankProblem>,
+    ) -> Result<BankTalk> {
+        let mut talk = self.talk();
+        let Some(mut now) = talk.take() else {
+            return Ok(BankTalk::Failed(BankProblem::Expired));
+        };
+        let went = step(&mut now.visit);
+        self.went(&mut talk, now.visit, went)
+    }
+
+    fn end_talk(&self, talk: &mut Option<Talk>) -> Result<()> {
+        let Some(mut now) = talk.take() else {
+            return Ok(());
+        };
+        now.visit.leave();
+        self.with(|ws| ws.bank_visit_failed(&now.visit, &BankProblem::Approval))
+    }
+
     /// Takes what opening gave; a missing key becomes a question.
     fn take(
         &self,
@@ -228,6 +355,13 @@ impl App {
             Err(e) => Err(e.into()),
         }
     }
+}
+
+/// The number of easy-bizz with the banks. Only official builds have it:
+/// whoever builds the program registers their own.
+fn registered() -> Option<String> {
+    let number = option_env!("EASY_BIZZ_FINTS_PRODUCT").unwrap_or("").trim();
+    Some(number.to_owned()).filter(|n| !n.is_empty())
 }
 
 /// The argument that makes the app serve one run of an extension instead of
@@ -256,6 +390,88 @@ fn data_folder(picked: &Path) -> PathBuf {
 }
 
 impl Backend for App {
+    fn updates(&self) -> Option<Updates> {
+        let status = self.updater.as_ref()?.status();
+        let last = *self.looked.lock().unwrap_or_else(PoisonError::into_inner);
+        Some(Updates {
+            own: status.own,
+            on: status.on,
+            ready: status.ready,
+            last,
+        })
+    }
+
+    fn look_for_update(&self) -> Result<()> {
+        let Some(updater) = &self.updater else {
+            return Ok(());
+        };
+        updater.tidy();
+        let look = match updater.look() {
+            Ok(Found::ByHand(version)) => LastLook::Fine(Some(version)),
+            Ok(Found::Nothing | Found::Ready(_)) => LastLook::Fine(None),
+            Err(trouble) => {
+                eprintln!("update: {trouble:?}");
+                match trouble {
+                    Trouble::Offline(_) => LastLook::Offline,
+                    Trouble::Untrusted(_) => LastLook::Untrusted,
+                    Trouble::Disk(_) => LastLook::Disk,
+                }
+            }
+        };
+        let mut looked = self.looked.lock().unwrap_or_else(PoisonError::into_inner);
+        *looked = Some((Utc::now(), look));
+        Ok(())
+    }
+
+    fn set_updates(&self, on: bool) -> Result<()> {
+        let Some(updater) = &self.updater else {
+            return Ok(());
+        };
+        updater.set_on(on).map_err(|e| {
+            eprintln!("update: {e:?}");
+            UserError::new("Die Einstellung konnte nicht gespeichert werden.")
+        })
+    }
+
+    fn settled_in(&self) -> Option<News> {
+        let updater = self.updater.as_ref()?;
+        updater.confirm();
+        updater.news()
+    }
+
+    fn is_busy(&self) -> bool {
+        fn held<T>(lock: &Mutex<T>) -> bool {
+            matches!(lock.try_lock(), Err(TryLockError::WouldBlock))
+        }
+        held(&self.state) || held(&self.outside) || held(&self.reading) || held(&self.talk)
+    }
+
+    fn talks_to_bank(&self) -> bool {
+        // Held while the bank answers: then it waits for nobody.
+        self.talk.try_lock().is_ok_and(|talk| talk.is_some())
+    }
+
+    fn update_and_reopen(&self) -> Result<()> {
+        let done = match &self.updater {
+            Some(updater) => updater.hand_over(Mode::Show),
+            None => return Ok(()),
+        };
+        done.map_err(|e| {
+            eprintln!("update: {e:?}");
+            UserError::new("Das Update konnte nicht gestartet werden.")
+        })?;
+        self.handed_over.store(true, Ordering::SeqCst);
+        Ok(())
+    }
+
+    fn ends(&self) {
+        if let Some(updater) = &self.updater
+            && !self.handed_over.swap(true, Ordering::SeqCst)
+        {
+            updater.at_close();
+        }
+    }
+
     fn keep_language(&self, language: Language) -> Result<()> {
         fs::create_dir_all(&self.places.config).map_err(io)?;
         fs::write(self.places.language_note(), language.code()).map_err(io)
@@ -645,6 +861,98 @@ impl Backend for App {
 
     fn remove_account(&self, iban: &str) -> Result<()> {
         self.with(|ws| ws.remove_account(iban))
+    }
+
+    fn has_online_banking(&self) -> bool {
+        self.online.is_some()
+    }
+
+    fn bank_logins(&self) -> Result<Vec<Login>> {
+        self.with(|ws| Ok(ws.bank_logins()))
+    }
+
+    fn sign_in_at_bank(&self, bank: &str, user: &str, pin: &str) -> Result<BankTalk> {
+        let online = self.online()?;
+        let mut talk = self.talk();
+        self.end_talk(&mut talk)?;
+        let mut visit = self.with(|ws| ws.new_bank_visit(bank, user, pin))?;
+        // The workspace is free while the bank takes its time.
+        let went = visit.start(&online.product, online.line.clone());
+        self.went(&mut talk, visit, went)
+    }
+
+    fn read_bank(&self, login: LoginId, pin: Option<&str>) -> Result<BankTalk> {
+        let online = self.online()?;
+        let mut talk = self.talk();
+        self.end_talk(&mut talk)?;
+        let mut visit = self.with(|ws| ws.bank_visit(login, pin))?;
+        let went = visit.start(&online.product, online.line.clone());
+        self.went(&mut talk, visit, went)
+    }
+
+    fn name_tan_device(&self, name: &str) -> Result<BankTalk> {
+        self.go_on(|visit| visit.device(name))
+    }
+
+    fn send_tan(&self, tan: &str) -> Result<BankTalk> {
+        self.go_on(|visit| visit.tan(tan))
+    }
+
+    fn await_approval(&self) -> Result<BankTalk> {
+        const MOMENT: Duration = Duration::from_millis(700);
+        let left = match self.talk().as_ref() {
+            Some(talk) => talk.ask_from.saturating_duration_since(Instant::now()),
+            None => return Ok(BankTalk::Failed(BankProblem::Expired)),
+        };
+        // Short, so that a person who gives up is not kept waiting.
+        std::thread::sleep(left.min(MOMENT));
+        if left > MOMENT
+            && let Some(talk) = self.talk().as_ref()
+        {
+            return Ok(talk.step.clone());
+        }
+        self.go_on(BankVisit::approved)
+    }
+
+    fn choose_accounts(&self, ibans: Vec<String>) -> Result<BankTalk> {
+        self.go_on(|visit| visit.choose(ibans))
+    }
+
+    fn leave_bank(&self) -> Result<()> {
+        self.end_talk(&mut self.talk())
+    }
+
+    fn read_banks_due(&self) -> Result<Vec<(Login, BankTalk)>> {
+        let Some(online) = &self.online else {
+            return Ok(Vec::new());
+        };
+        // A person is talking to the bank: another time.
+        let mut talk = match self.talk.try_lock() {
+            Ok(talk) if talk.is_none() => talk,
+            Err(TryLockError::Poisoned(e)) => e.into_inner(),
+            _ => return Ok(Vec::new()),
+        };
+        let due = match &self.state().workspace {
+            Some(ws) => ws.banks_due(),
+            None => return Ok(Vec::new()),
+        };
+        let mut all = Vec::new();
+        for id in due {
+            let mut visit = self.with(|ws| ws.bank_visit(id, None))?;
+            let went = match visit.start(&online.product, online.line.clone()) {
+                // For that a person has to be there.
+                Ok(step) if step != BankStep::Done => Err(BankProblem::Approval),
+                went => went,
+            };
+            let went = self.went(&mut talk, visit, went)?;
+            let logins = self.with(|ws| Ok(ws.bank_logins()))?;
+            all.extend(logins.into_iter().find(|l| l.id == id).map(|l| (l, went)));
+        }
+        Ok(all)
+    }
+
+    fn set_bank_daily(&self, login: LoginId, daily: bool) -> Result<()> {
+        self.with(|ws| ws.set_bank_daily(login, daily))
     }
 
     fn payments(&self) -> Result<Vec<PaymentRow>> {

@@ -2,7 +2,7 @@
 //! the open screen. It carries events from the surfaces to the routes and
 //! their answers back.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -23,16 +23,20 @@ use gpui::{
 };
 use serde_json::{Map, Value, json};
 
-use crate::backend::{Backend, Fetched, Result, StatementImport, TILL, UserError, is_till_export};
+use crate::backend::{
+    Backend, BankProblem, BankTalk, Fetched, LastLook, Login, Result, StatementImport, TILL,
+    UserError, Version, is_till_export, release_page,
+};
 use crate::format::GermanFormatter;
 use crate::lang::{self, said, t};
 use crate::paper::{self, Paper};
 use crate::router::{self, Action, Ask, CHANGE, FIELD, Go, Notice, OPEN, Request, Tone, Update};
 use crate::screens::{
-    BACK, EXPORTS, IMPORT, READ_FOLDER, STATEMENTS, Screen, closing_summary, fetch_summary,
-    statement_summary,
+    BACK, DOWNLOAD, EXPORTS, IMPORT, READ_BANK, READ_FOLDER, STATEMENTS, Screen, UPDATE,
+    bank_offer, bank_waits, closing_summary, fetch_summary, statement_summary, update_news,
 };
 use crate::theme::{self, Appearance};
+use crate::tr;
 use crate::{icons, strings};
 
 const BAR: &str = "leiste";
@@ -67,6 +71,14 @@ const FETCH_TICK: Duration = Duration::from_secs(60);
 /// How often the app looks for a PDF to read, and how often the list says
 /// how far it is.
 const READ_TICK: Duration = Duration::from_secs(3);
+
+/// How long after the start the app looks for a new version, how often then,
+/// and when again if there was no network.
+const FIRST_LOOK: Duration = Duration::from_secs(10);
+const LOOK_AGAIN: Duration = Duration::from_secs(6 * 60 * 60);
+const LOOK_SOON: Duration = Duration::from_secs(30 * 60);
+/// How often the app looks whether it may close for an update.
+const LEAVE_TICK: Duration = Duration::from_millis(250);
 
 /// The room a field reached by Tab keeps to the edge of the content.
 const FOCUS_SPACE: f32 = 40.0;
@@ -129,11 +141,19 @@ impl HostPlugin for Events {
 
     fn on_input(&self, event: &InputEvent, cx: &mut App) {
         let surface = event.surface_id.clone();
+        // The rest of a screen's data is what it shows, not what it keeps.
+        let form = event.path.as_deref().is_some_and(|p| {
+            let p = p.trim_start_matches('/');
+            p == "form" || p.starts_with("form/")
+        });
         self.send(cx, move |shell, cx| {
-            if let Some(screen) = Screen::from_id(&surface)
-                && screen.route(CHANGE).is_some()
-            {
-                shell.enqueue(Request::new(screen, CHANGE), cx);
+            if let Some(screen) = Screen::from_id(&surface) {
+                if form {
+                    shell.typed.insert(screen);
+                }
+                if screen.route(CHANGE).is_some() {
+                    shell.enqueue(Request::new(screen, CHANGE), cx);
+                }
             }
         });
     }
@@ -197,6 +217,15 @@ pub struct Shell {
     queues: HashMap<Screen, Queue>,
     /// It was said that the folder has statements of a new account.
     asked_account: bool,
+    /// Something was typed there that is not saved.
+    typed: HashSet<Screen>,
+    /// The new version that was said.
+    told: Option<Version>,
+    /// It ends for an update as soon as nothing runs any more.
+    leaving: bool,
+    /// The window was painted, and the core answered: this version works.
+    painted: bool,
+    settled: bool,
 }
 
 /// A surface as A2UI messages, in the app's language.
@@ -273,6 +302,11 @@ impl Shell {
             notices: 0,
             queues: HashMap::new(),
             asked_account: false,
+            typed: HashSet::new(),
+            told: None,
+            leaving: false,
+            painted: false,
+            settled: false,
         };
         for id in [BAR, NOTICE] {
             shell.create(id, messages(id), cx);
@@ -280,6 +314,7 @@ impl Shell {
         shell.open(Screen::Setup, cx);
         shell.fetch_on_time(cx);
         shell.read_in_the_background(cx);
+        shell.look_for_updates(cx);
         shell
     }
 
@@ -291,9 +326,15 @@ impl Shell {
             let mut unsaid = false;
             let mut said = std::time::Instant::now();
             loop {
-                let Ok(backend) = this.update(cx, |this, _| this.backend.clone()) else {
+                let Ok((backend, leaving)) =
+                    this.update(cx, |this, _| (this.backend.clone(), this.leaving))
+                else {
                     return;
                 };
+                if leaving {
+                    cx.background_executor().timer(READ_TICK).await;
+                    continue;
+                }
                 let next = cx.background_spawn(async move { backend.read_next() });
                 let more = next.await.unwrap_or(false);
                 unsaid |= more;
@@ -322,9 +363,14 @@ impl Shell {
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(FETCH_TICK).await;
-                let Ok(backend) = this.update(cx, |this, _| this.backend.clone()) else {
+                let Ok((backend, leaving)) =
+                    this.update(cx, |this, _| (this.backend.clone(), this.leaving))
+                else {
                     return;
                 };
+                if leaving {
+                    continue;
+                }
                 let due = cx.background_spawn(async move { backend.fetch_due() });
                 let fetched = due.await;
                 let told = this.update(cx, |this, cx| match fetched {
@@ -335,9 +381,174 @@ impl Shell {
                     return;
                 }
                 let _ = this.update(cx, |this, cx| this.read_statements(cx));
+                let Ok(backend) = this.update(cx, |this, _| this.backend.clone()) else {
+                    return;
+                };
+                let read = cx.background_spawn(async move { backend.read_banks_due() });
+                let read = read.await;
+                let _ = this.update(cx, |this, cx| match read {
+                    Ok(read) => read.iter().for_each(|(l, t)| this.tell_bank(l, t, cx)),
+                    Err(e) => eprintln!("bank: {} {}", e.title, e.detail),
+                });
             }
         })
         .detach();
+    }
+
+    /// Looks for new versions in the background, and says when one is ready.
+    fn look_for_updates(&self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(FIRST_LOOK).await;
+            loop {
+                let Ok(backend) = this.update(cx, |this, _| this.backend.clone()) else {
+                    return;
+                };
+                let look = cx.background_spawn(async move {
+                    if backend.updates().is_some_and(|u| u.on)
+                        && let Err(e) = backend.look_for_update()
+                    {
+                        eprintln!("update: {}", e.title);
+                    }
+                    backend.updates()
+                });
+                let updates = look.await;
+                let offline = updates
+                    .as_ref()
+                    .and_then(|u| u.last)
+                    .is_some_and(|(_, look)| look == LastLook::Offline);
+                if let Some(updates) = updates.filter(|u| u.on) {
+                    let news = match (updates.by_hand(), updates.ready) {
+                        (Some(version), _) => Some((version, false)),
+                        (None, ready) => ready.map(|version| (version, true)),
+                    };
+                    if let Some((version, ready)) = news {
+                        // One thing at a time.
+                        while this.update(cx, |this, _| this.notice).unwrap_or(false) {
+                            cx.background_executor().timer(READ_TICK).await;
+                        }
+                        let told =
+                            this.update(cx, |this, cx| this.tell_version(version, ready, cx));
+                        if told.is_err() {
+                            return;
+                        }
+                    }
+                }
+                let pause = if offline { LOOK_SOON } else { LOOK_AGAIN };
+                cx.background_executor().timer(pause).await;
+            }
+        })
+        .detach();
+    }
+
+    /// Once: the settings say it from then on.
+    pub fn tell_version(&mut self, version: Version, ready: bool, cx: &mut Context<Self>) {
+        if self.told == Some(version) || self.leaving {
+            return;
+        }
+        self.told = Some(version);
+        let (title, detail, label, event) = if ready {
+            (
+                tr!("Version {} ist bereit.", version),
+                t("Sie wird installiert, wenn Sie easy-bizz schließen."),
+                t("Jetzt aktualisieren"),
+                UPDATE,
+            )
+        } else {
+            (
+                tr!("Version {} ist erschienen.", version),
+                t("Bitte laden Sie sie herunter und installieren Sie sie."),
+                t("Herunterladen"),
+                DOWNLOAD,
+            )
+        };
+        let notice = Notice {
+            tone: Tone::Done,
+            title,
+            detail: detail.into(),
+            action: Some(Action {
+                label,
+                screen: Screen::Settings,
+                event,
+                values: Map::new(),
+            }),
+        };
+        self.notify(notice, cx);
+    }
+
+    /// This version works. What it says about the last update is said once.
+    fn settle_in(&mut self, cx: &mut Context<Self>) {
+        if self.settled || !self.painted {
+            return;
+        }
+        self.settled = true;
+        let backend = self.backend.clone();
+        let news = cx.background_spawn(async move {
+            let own = backend.updates()?.own;
+            Some((backend.settled_in()?, own))
+        });
+        cx.spawn(async move |this, cx| {
+            if let Some((news, own)) = news.await {
+                let _ = this.update(cx, |this, cx| this.notify(update_news(news, own), cx));
+            }
+        })
+        .detach();
+    }
+
+    /// Ends the app for the update that is ready, once nothing is running.
+    /// What was typed and not saved stops it.
+    fn leave_for_update(&mut self, cx: &mut Context<Self>) {
+        if self.leaving {
+            return;
+        }
+        self.leaving = true;
+        cx.spawn(async move |this, cx| {
+            let mut said = false;
+            loop {
+                let Ok(gone) = this.update(cx, |this, cx| this.try_to_leave(&mut said, cx)) else {
+                    return;
+                };
+                if gone {
+                    return;
+                }
+                cx.background_executor().timer(LEAVE_TICK).await;
+            }
+        })
+        .detach();
+    }
+
+    /// Whether that is decided.
+    fn try_to_leave(&mut self, said: &mut bool, cx: &mut Context<Self>) -> bool {
+        if self.typed.contains(&self.screen) || self.backend.talks_to_bank() {
+            self.leaving = false;
+            let error = UserError::new("Sie haben noch nicht gespeicherte Eingaben.")
+                .detail("Bitte speichern oder verwerfen Sie sie zuerst.");
+            self.fail(error, cx);
+            return true;
+        }
+        let idle = self
+            .queues
+            .values()
+            .all(|q| q.running.is_none() && q.waiting.is_empty());
+        if !idle || self.backend.is_busy() {
+            if !std::mem::replace(said, true) {
+                let notice = Notice {
+                    tone: Tone::Done,
+                    title: t("Das Update beginnt gleich.").into(),
+                    detail: t("easy-bizz bringt noch etwas zu Ende.").into(),
+                    action: None,
+                };
+                self.notify(notice, cx);
+            }
+            return false;
+        }
+        match self.backend.update_and_reopen() {
+            Ok(()) => cx.quit(),
+            Err(e) => {
+                self.leaving = false;
+                self.fail(e, cx);
+            }
+        }
+        true
     }
 
     /// Takes in what is new in the folder with the bank's statements.
@@ -389,6 +600,29 @@ impl Shell {
             return;
         };
         if read.new > 0 && self.screen == Screen::Payments {
+            self.enqueue(Request::new(Screen::Payments, OPEN), cx);
+        }
+        self.notify(notice, cx);
+    }
+
+    fn tell_bank(&mut self, login: &Login, talk: &BankTalk, cx: &mut Context<Self>) {
+        let notice = match talk {
+            BankTalk::Done(done) if done.new > 0 => Notice {
+                tone: Tone::Done,
+                title: statement_summary(done.new, 0),
+                detail: login.bank.clone(),
+                action: None,
+            },
+            // Later it is tried again by itself.
+            BankTalk::Failed(problem) if *problem != BankProblem::Unreachable => Notice {
+                tone: Tone::Warning,
+                title: bank_waits(problem),
+                detail: login.bank.clone(),
+                action: Some(bank_offer(login)),
+            },
+            _ => return,
+        };
+        if self.screen == Screen::Payments {
             self.enqueue(Request::new(Screen::Payments, OPEN), cx);
         }
         self.notify(notice, cx);
@@ -604,8 +838,19 @@ impl Shell {
                 let offer = self.offer.take().filter(|_| event.name == "aktion");
                 self.close_notice(cx);
                 if let Some(offer) = offer {
+                    if offer.event == UPDATE {
+                        return self.leave_for_update(cx);
+                    }
+                    if offer.event == DOWNLOAD {
+                        if let Some(version) = self.told {
+                            cx.open_url(&release_page(version));
+                        }
+                        return;
+                    }
                     // It asks something there.
-                    if offer.event == READ_FOLDER && self.screen != offer.screen {
+                    if [READ_FOLDER, READ_BANK].contains(&offer.event)
+                        && self.screen != offer.screen
+                    {
                         self.go(Go::to(offer.screen).with("/tab", "erweiterungen"), cx);
                     }
                     let request = Request::new(offer.screen, offer.event);
@@ -668,8 +913,21 @@ impl Shell {
             self.set(screen.id(), "/busy", false.into(), cx);
             self.set(screen.id(), "/problems", json!({}), cx);
         }
+        if screen == Screen::Setup {
+            // Whatever it said: the program works.
+            self.settle_in(cx);
+        }
         match answer {
             Ok(update) => {
+                let saved = update.go.is_some()
+                    || update.restart
+                    || (action && update.notice.as_ref().is_some_and(|n| n.tone == Tone::Done))
+                    || update.data.iter().any(|(path, _)| path == "/form")
+                    // It keeps a draft of everything.
+                    || (screen == Screen::NewInvoice && request.event == CHANGE);
+                if saved {
+                    self.typed.remove(&screen);
+                }
                 if let Some(bank) = update.bank {
                     self.set(BAR, "/bank", bank.into(), cx);
                 }
@@ -688,6 +946,12 @@ impl Shell {
                 }
                 if let Some(file) = update.show {
                     cx.open_with_system(&file);
+                }
+                if let Some(url) = update.browse {
+                    cx.open_url(&url);
+                }
+                if update.leave {
+                    self.leave_for_update(cx);
                 }
                 if let Some(event) = update.then
                     && self.screen == screen
@@ -816,6 +1080,11 @@ impl Shell {
             detail: error.detail,
             action: None,
         };
+        self.notify(notice, cx);
+    }
+
+    /// Says something, for pictures.
+    pub fn say(&mut self, notice: Notice, cx: &mut Context<Self>) {
         self.notify(notice, cx);
     }
 
@@ -1123,6 +1392,17 @@ impl Shell {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if !std::mem::replace(&mut self.painted, true) {
+            cx.defer_in(window, |this, _, cx| {
+                let answered = this
+                    .queues
+                    .get(&Screen::Setup)
+                    .is_some_and(|q| q.running.is_none());
+                if answered {
+                    this.settle_in(cx);
+                }
+            });
+        }
         if std::mem::take(&mut self.unfocus) {
             window.focus(&self.focus, cx);
         }

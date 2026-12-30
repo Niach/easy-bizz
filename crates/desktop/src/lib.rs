@@ -10,6 +10,7 @@
 //! - `menu`: the menu bar of a Mac.
 //! - [`theme`], [`icons`]: the look; [`lang`], [`format`](mod@format),
 //!   [`strings`]: the language.
+//! - [`update`]: the program while it replaces itself with a newer one.
 
 pub mod app;
 pub mod backend;
@@ -25,6 +26,7 @@ pub mod screens;
 pub mod shell;
 pub mod strings;
 pub mod theme;
+pub mod update;
 mod zugferd_port;
 
 use std::sync::Arc;
@@ -70,6 +72,12 @@ pub fn run(backend: Arc<dyn Backend>) {
                 if cx.windows().is_empty() {
                     cx.quit();
                 }
+            })
+            .detach();
+            let ends = backend.clone();
+            cx.on_app_quit(move |_| {
+                ends.ends();
+                async {}
             })
             .detach();
             let (bounds, minimum) = placement::initial(cx);

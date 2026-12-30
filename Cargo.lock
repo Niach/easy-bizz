@@ -100,7 +100,7 @@ dependencies = [
 
 [[package]]
 name = "accounting"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "chrono",
  "einvoice",
@@ -699,7 +699,7 @@ dependencies = [
 
 [[package]]
 name = "bank"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "chrono",
  "flate2",
@@ -1151,6 +1151,7 @@ version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e8cf2a2c93cd704877c0858356ed03480ff301ee950b43f1cbe4573b088bfa6c"
 dependencies = [
+ "block-buffer 0.12.1",
  "crypto-common 0.2.2",
  "inout 0.2.6",
 ]
@@ -1594,6 +1595,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "csv"
+version = "1.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "52cd9d68cf7efc6ddfaaee42e7288d3a99d613d4b50f76ce9827ae0c6e14f938"
+dependencies = [
+ "csv-core",
+ "itoa",
+ "ryu",
+ "serde_core",
+]
+
+[[package]]
+name = "csv-core"
+version = "0.1.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "704a3c26996a80471189265814dbc2c257598b96b8a7feae2d31ace646bb9782"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
+name = "ct-codecs"
+version = "1.1.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8fd9f3db6f2cfef61c10613071955154ffdc9e515daebff26de4b54e35038fdd"
+
+[[package]]
 name = "ctor"
 version = "1.0.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1635,7 +1663,7 @@ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
 name = "datev"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "accounting",
  "chrono",
@@ -1798,7 +1826,7 @@ dependencies = [
 
 [[package]]
 name = "docread"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "chrono",
  "hayro",
@@ -1851,7 +1879,7 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
 name = "easy-bizz-app"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "accounting",
  "bank",
@@ -1862,6 +1890,8 @@ dependencies = [
  "einvoice",
  "einvoice-validate",
  "ext-runtime",
+ "fints",
+ "fints-client-testbank",
  "flate2",
  "getrandom 0.4.3",
  "hex",
@@ -1886,7 +1916,7 @@ dependencies = [
 
 [[package]]
 name = "easy-bizz-desktop"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "cap",
  "chrono",
@@ -1896,6 +1926,7 @@ dependencies = [
  "embed-resource",
  "eui-core",
  "eui-gpui",
+ "fints-client-testbank",
  "futures",
  "gpui-component",
  "gpui-kit-assets",
@@ -1905,12 +1936,14 @@ dependencies = [
  "image",
  "indexmap",
  "lettre",
+ "minisign",
  "rust_decimal",
  "rustls",
  "serde",
  "serde_json",
  "sys-locale",
  "tempfile",
+ "updater",
  "uuid",
  "x11rb",
  "zip",
@@ -1919,7 +1952,7 @@ dependencies = [
 
 [[package]]
 name = "einvoice"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -1947,7 +1980,7 @@ dependencies = [
 
 [[package]]
 name = "einvoice-validate"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "einvoice-validator",
  "einvoice-xml",
@@ -2313,7 +2346,7 @@ dependencies = [
 
 [[package]]
 name = "ext-runtime"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "accounting",
  "base64 0.22.1",
@@ -2392,6 +2425,96 @@ name = "find-msvc-tools"
 version = "0.1.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3e44f110d1777dc6559a51e7d45083945ded4f1bf3305494350f693b6d20b9c8"
+
+[[package]]
+name = "fints"
+version = "0.1.6"
+dependencies = [
+ "bank",
+ "base64 0.22.1",
+ "chrono",
+ "fints-client 0.4.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "fints-client-testbank",
+ "rust_decimal",
+ "thiserror 2.0.21",
+ "ureq",
+]
+
+[[package]]
+name = "fints-client"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e266757b14afa5d226d9d955a690611c82dce634782e819496b8c62e95c08aab"
+dependencies = [
+ "csv",
+ "encoding_rs",
+ "fints-client-derive 0.4.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "hmac-sha256",
+ "jiff",
+ "quick-xml 0.41.0",
+ "rand 0.9.5",
+ "rust_decimal",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "fints-client"
+version = "0.4.1"
+source = "git+https://github.com/cgrossde/fints-client?rev=1e988071e75c93e817744e6d9885fda751d97cb0#1e988071e75c93e817744e6d9885fda751d97cb0"
+dependencies = [
+ "base64 0.22.1",
+ "csv",
+ "encoding_rs",
+ "fints-client-derive 0.4.1 (git+https://github.com/cgrossde/fints-client?rev=1e988071e75c93e817744e6d9885fda751d97cb0)",
+ "hmac-sha256",
+ "jiff",
+ "quick-xml 0.41.0",
+ "rand 0.9.5",
+ "reqwest",
+ "rust_decimal",
+ "rustls",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "fints-client-derive"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "20288a3403638e7a44ad26d317deaa79aead95d487615942b5313a051e75bbb4"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "fints-client-derive"
+version = "0.4.1"
+source = "git+https://github.com/cgrossde/fints-client?rev=1e988071e75c93e817744e6d9885fda751d97cb0#1e988071e75c93e817744e6d9885fda751d97cb0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "fints-client-testbank"
+version = "0.4.1"
+source = "git+https://github.com/cgrossde/fints-client?rev=1e988071e75c93e817744e6d9885fda751d97cb0#1e988071e75c93e817744e6d9885fda751d97cb0"
+dependencies = [
+ "base64 0.22.1",
+ "fints-client 0.4.1 (git+https://github.com/cgrossde/fints-client?rev=1e988071e75c93e817744e6d9885fda751d97cb0)",
+ "jiff",
+ "quick-xml 0.41.0",
+ "rust_decimal",
+ "tokio",
+]
 
 [[package]]
 name = "fixedbitset"
@@ -3835,6 +3958,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "hmac-sha256"
+version = "1.1.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "85cee263a262c89b17538eb1e14bda909041bd04697952806b2e5511afa42fc6"
+
+[[package]]
 name = "html5ever"
 version = "0.27.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3937,6 +4066,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tower-service",
+ "webpki-roots",
 ]
 
 [[package]]
@@ -3945,6 +4075,7 @@ version = "0.1.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ddc03d96684f9226b8a787cdb71488417b53ab5ea8fdb1dac946cb9431cc8bff"
 dependencies = [
+ "base64 0.23.1",
  "bytes",
  "futures-channel",
  "futures-util",
@@ -3952,7 +4083,9 @@ dependencies = [
  "http-body",
  "httparse",
  "hyper",
+ "ipnet",
  "libc",
+ "percent-encoding",
  "pin-project-lite",
  "socket2",
  "tokio",
@@ -4267,7 +4400,7 @@ dependencies = [
 
 [[package]]
 name = "intake"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "chrono",
  "einvoice",
@@ -4358,6 +4491,58 @@ name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
+
+[[package]]
+name = "jiff"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec"
+dependencies = [
+ "jiff-core",
+ "jiff-static",
+ "jiff-tzdb-platform",
+ "log",
+ "portable-atomic",
+ "portable-atomic-util",
+ "serde_core",
+ "windows-link 0.2.1",
+]
+
+[[package]]
+name = "jiff-core"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b1f918f02a7e79250969f68b51dd20caaf737427f9d48d66067690338cbce62c"
+dependencies = [
+ "log",
+]
+
+[[package]]
+name = "jiff-static"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b59343d353d716f83000dd6cb7aad197cdb44001e4ada78d71f93d4e57bb851b"
+dependencies = [
+ "jiff-core",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
+name = "jiff-tzdb"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "12e71a1b68a875a44a33bb7a1dd84392cb77145a3367a552a3cfe6a4f5cf3afc"
+
+[[package]]
+name = "jiff-tzdb-platform"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc65b284afcfa8f6cf189c7274c805505314a7ab975c60e1f548bff56525420e"
+dependencies = [
+ "jiff-tzdb",
+]
 
 [[package]]
 name = "jni-sys"
@@ -4847,6 +5032,25 @@ name = "minimal-lexical"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
+
+[[package]]
+name = "minisign"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "673628997152e29c7984beab736685413256c344d34596cb30203f9992360f33"
+dependencies = [
+ "ct-codecs",
+ "getrandom 0.4.3",
+ "rpassword",
+ "scrypt",
+ "sha2 0.11.3",
+]
+
+[[package]]
+name = "minisign-verify"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "beec7eed7f5c4e28fcd0d431e33deda1cc005573e05cf652d00039e7a8877075"
 
 [[package]]
 name = "miniz_oxide"
@@ -5628,7 +5832,7 @@ dependencies = [
  "md-5",
  "num",
  "num-bigint-dig",
- "pbkdf2",
+ "pbkdf2 0.12.2",
  "serde",
  "serde_bytes",
  "sha2 0.10.9",
@@ -5694,7 +5898,7 @@ dependencies = [
 
 [[package]]
 name = "pack-de"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "einvoice-validate",
  "serde",
@@ -5780,6 +5984,16 @@ checksum = "f8ed6a7761f76e3b9f92dfb0a60a6a6477c61024b775147ff0973a02653abaf2"
 dependencies = [
  "digest 0.10.7",
  "hmac 0.12.1",
+]
+
+[[package]]
+name = "pbkdf2"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "112d82ceb8c5bf524d9af484d4e4970c9fd5a0cc15ba14ad93dccd28873b0629"
+dependencies = [
+ "digest 0.11.3",
+ "hmac 0.13.0",
 ]
 
 [[package]]
@@ -6735,6 +6949,44 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
+name = "reqwest"
+version = "0.12.28"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eddd3ca559203180a307f12d114c268abf583f59b03cb906fd0b3ff8646c1147"
+dependencies = [
+ "base64 0.22.1",
+ "bytes",
+ "futures-core",
+ "http",
+ "http-body",
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
+ "js-sys",
+ "log",
+ "percent-encoding",
+ "pin-project-lite",
+ "quinn",
+ "rustls",
+ "rustls-pki-types",
+ "serde",
+ "serde_json",
+ "serde_urlencoded",
+ "sync_wrapper",
+ "tokio",
+ "tokio-rustls",
+ "tower",
+ "tower-http",
+ "tower-service",
+ "url",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "webpki-roots",
+]
+
+[[package]]
 name = "resvg"
 version = "0.45.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6848,6 +7100,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "rpassword"
+version = "7.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1fa2c5d9304b618df61ff17f3d3485c6e1854a3d94902a49abbb8d43dfbe0464"
+dependencies = [
+ "libc",
+ "rtoolbox",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "rten"
 version = "0.28.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6941,6 +7204,16 @@ checksum = "37594106d3db45458fabb6f62c2b23b8591b2d3dc733cf7b3aded16c1626d802"
 dependencies = [
  "rten-base",
  "rten-simd",
+]
+
+[[package]]
+name = "rtoolbox"
+version = "0.0.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6fb768b4677f3225ac2d5817e9402bcac0e377ddb2c709013ff1e9728aa46c03"
+dependencies = [
+ "libc",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -7194,6 +7467,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 
 [[package]]
+name = "salsa20"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2f874456e72520ff1375a06c588eaf074b0f01f9e9e1aada45bd9b7954a6e42c"
+dependencies = [
+ "cfg-if",
+ "cipher 0.5.2",
+]
+
+[[package]]
 name = "same-file"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7270,6 +7553,18 @@ dependencies = [
  "objc-foundation",
  "objc_id",
  "once_cell",
+]
+
+[[package]]
+name = "scrypt"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d87af57419b594aa23fa95f09f0e06d80d84ba01c26148c43844cad6ff4485f0"
+dependencies = [
+ "cfg-if",
+ "pbkdf2 0.13.0",
+ "salsa20",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -8223,7 +8518,19 @@ dependencies = [
  "mio",
  "pin-project-lite",
  "socket2",
+ "tokio-macros",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "tokio-macros"
+version = "2.7.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "78773a2a397f451582ce068015985c33193cf6dea8b74d2a639fe457b2f07b0e"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -8391,6 +8698,24 @@ dependencies = [
  "tokio",
  "tower-layer",
  "tower-service",
+]
+
+[[package]]
+name = "tower-http"
+version = "0.6.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4cfcf7e2740e6fc6d4d688b4ef00650406bb94adf4731e43c096c3a19fe40840"
+dependencies = [
+ "bitflags 2.13.2",
+ "bytes",
+ "futures-util",
+ "http",
+ "http-body",
+ "pin-project-lite",
+ "tower",
+ "tower-layer",
+ "tower-service",
+ "url",
 ]
 
 [[package]]
@@ -8956,6 +9281,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
+name = "updater"
+version = "0.1.6"
+dependencies = [
+ "minisign",
+ "minisign-verify",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "ureq",
+]
+
+[[package]]
 name = "ureq"
 version = "3.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9102,7 +9441,7 @@ dependencies = [
 
 [[package]]
 name = "vault"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "aes-gcm",
  "chrono",
@@ -10892,7 +11231,7 @@ dependencies = [
 
 [[package]]
 name = "zugferd"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "chrono",
  "einvoice",

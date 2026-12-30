@@ -40,6 +40,9 @@ LangString TooOld ${LANG_ENGLISH} "${NAME} needs 64-bit Windows 10 or newer."
 LangString Running ${LANG_GERMAN} "${NAME} läuft noch. Bitte beenden und erneut versuchen."
 LangString Running ${LANG_ENGLISH} "${NAME} is still running. Please close it and try again."
 
+LangString NotWritten ${LANG_GERMAN} "${NAME} konnte nicht geschrieben werden. Ist noch Speicherplatz frei?"
+LangString NotWritten ${LANG_ENGLISH} "${NAME} could not be written. Is there free disk space?"
+
 Function .onInit
   ${IfNot} ${RunningX64}
   ${OrIfNot} ${AtLeastWin10}
@@ -70,7 +73,22 @@ FunctionEnd
 Section
   !insertmacro WaitUntilClosed
   SetOutPath "$INSTDIR"
-  File "/oname=easy-bizz.exe" "${EXE}"
+  ; In one step: whatever stops this, a whole program lies there.
+  ClearErrors
+  File "/oname=easy-bizz.new.exe" "${EXE}"
+  ${IfNot} ${Errors}
+    ; MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH
+    System::Call 'kernel32::MoveFileExW(w "$INSTDIR\easy-bizz.new.exe", w "$INSTDIR\easy-bizz.exe", i 9) i .r0'
+    ${If} $0 = 0
+      SetErrors
+    ${EndIf}
+  ${EndIf}
+  ${If} ${Errors}
+    Delete "$INSTDIR\easy-bizz.new.exe"
+    MessageBox MB_ICONSTOP "$(NotWritten)" /SD IDOK
+    SetErrorLevel 2
+    Quit
+  ${EndIf}
   File "/oname=LICENSE-APACHE.txt" "${SRC}\LICENSE-APACHE"
   File "/oname=LICENSE-MIT.txt" "${SRC}\LICENSE-MIT"
   File "/oname=THIRD-PARTY-NOTICES.txt" "${NOTICES}"
@@ -102,6 +120,9 @@ Section "Uninstall"
   Delete "$INSTDIR\THIRD-PARTY-NOTICES.txt"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
+  ; Downloaded versions (crates/updater), never any data.
+  RMDir /r "$LOCALAPPDATA\${NAME}\updates"
+  RMDir "$LOCALAPPDATA\${NAME}"
   Delete "$SMPROGRAMS\${NAME}.lnk"
   DeleteRegKey HKCU "${UNINSTALL_KEY}"
 SectionEnd

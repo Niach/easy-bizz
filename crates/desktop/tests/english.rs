@@ -17,7 +17,7 @@ use easy_bizz_desktop::theme::Appearance;
 use gpui::{Entity, TestAppContext, VisualTestContext, prelude::*, px, size};
 use serde_json::{Value, json};
 
-use demo::Demo;
+use demo::{Demo, DemoBank, TanMethod};
 
 struct Window<'a> {
     shell: Entity<Shell>,
@@ -194,6 +194,26 @@ fn every_screen_speaks_english_and_german_again(cx: &mut TestAppContext) {
     german(&app.data(Screen::Invoice), &texts, "rechnung", &mut left);
     app.open(settings);
     german(&app.data(settings), &texts, "einstellungen", &mut left);
+    // The talk with the bank: a refused PIN, a wrong TAN, the accounts.
+    let chip = TanMethod::typed(921, "chipTAN", "123456");
+    demo.bank.becomes(DemoBank::model(Some(chip)));
+    app.submit(settings, "bank-einrichten", json!({}));
+    for (pin, tan, step) in [
+        ("falsch", "", "zugang"),
+        (demo::PIN, "", "tan"),
+        ("", "000000", "tan"),
+        ("", "123456", "konten"),
+        ("", "", "konten"),
+    ] {
+        app.put(settings, "/form/bank/code", demo::BANK.into());
+        app.put(settings, "/form/bank/user", "testuser1".into());
+        app.put(settings, "/form/bank/pin", pin.into());
+        app.put(settings, "/form/bank/tan", tan.into());
+        app.submit(settings, "bank-weiter", json!({}));
+        assert_eq!(app.data(settings)["talk"]["step"], step);
+        german(&app.data(settings), &texts, "bank", &mut left);
+    }
+    app.submit(settings, "bank-abbrechen", json!({}));
     assert_eq!(left, Vec::<String>::new());
 
     // The customer's mail stays German.

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, to_value};
 
 use super::setup::{key_lines, write_key};
-use super::{bank, extensions, till};
+use super::{bank, extensions, online, till, updates};
 use crate::backend::{Backend, ChartId, Company, FieldProblem, Result, UserError};
 use crate::lang::{self, Language, t};
 use crate::router::{Ask, OPEN, Request, Route, Tone, Update};
@@ -23,6 +23,11 @@ pub const ROUTES: &[Route] = &[
     Route::asking("wiederherstellen", Ask::File, restore),
     Route::new("schluessel-zeigen", show_key),
     Route::asking("schluessel-speichern", Ask::Save, save_key),
+    Route::new("updates-suchen", updates::look),
+    Route::new(updates::LOOK, updates::look_now),
+    Route::new("updates-schalten", updates::switch),
+    Route::new(updates::UPDATE, updates::update_now),
+    Route::new(updates::DOWNLOAD, updates::download),
     Route::asking(bank::STATEMENTS, Ask::Files, bank::load),
     Route::asking("ordner-waehlen", Ask::Folder, bank::choose_folder),
     Route::new(bank::READ_FOLDER, bank::read_folder),
@@ -31,6 +36,12 @@ pub const ROUTES: &[Route] = &[
     Route::new("konto-ablehnen", bank::refuse),
     Route::new("konto-fragen", bank::ask_to_remove),
     Route::new("konto-entfernen", bank::remove),
+    Route::new("bank-einrichten", online::set_up),
+    Route::new(online::READ, online::read),
+    Route::new("bank-weiter", online::go_on),
+    Route::new(online::WAIT, online::wait),
+    Route::new("bank-abbrechen", online::leave),
+    Route::new("bank-taeglich", online::set_daily),
     Route::asking(till::EXPORTS, Ask::Files, till::load),
     Route::asking("kasse-ordner", Ask::Folder, till::choose_folder),
     Route::new("kasse-ab", till::choose_day),
@@ -109,8 +120,14 @@ fn open(backend: &dyn Backend, request: &Request) -> Result<Update> {
             e.detail,
         ),
     };
+    let update = updates::show(backend, update);
     let update = till::show(backend, extensions::show(backend, update)?)?;
-    bank::show(backend, update)
+    let update = bank::show(backend, update)?;
+    // Zahlungen sent the person here to approve.
+    Ok(match request.at("/wanted").as_str().unwrap_or("") {
+        "" => update,
+        _ => update.then(online::READ),
+    })
 }
 
 /// The app's language, at once and from now on.
@@ -125,13 +142,15 @@ pub(super) fn speak(backend: &dyn Backend, request: &Request) -> Result<Update> 
 fn choose_language(backend: &dyn Backend, request: &Request) -> Result<Update> {
     let mut update = speak(backend, request)?;
     // What the app wrote is written again; what was typed stays.
-    let ours: [&str; 6] = [
+    let ours: [&str; 8] = [
         "/chart_note",
         "/backup_name",
         "/backed_up",
         "/extension",
         "/accounts",
         "/till",
+        "/online",
+        "/updates",
     ];
     let again = open(backend, request)?.data;
     let again = again

@@ -1,0 +1,26 @@
+[package]
+name = "fints"
+description = "Reading accounts at a bank over FinTS: balance and transactions, with the bank's TAN dialogue. Cannot order anything."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+bank = { path = "../bank" }
+base64 = "0.22"
+chrono = { version = "0.4.45", default-features = false, features = ["std"] }
+# The protocol. Without its HTTP client: every message goes through ours,
+# which lets nothing pass but reading (src/guard.rs).
+fints-client = { version = "=0.4.1", default-features = false }
+rust_decimal = { version = "1.43.0", default-features = false, features = ["std"] }
+thiserror = "2.0.21"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+
+[dev-dependencies]
+# A made-up bank, never published on crates.io. It only sees bytes.
+fints-client-testbank = { git = "https://github.com/cgrossde/fints-client", rev = "1e988071e75c93e817744e6d9885fda751d97cb0" }
+
+[lints]
+workspace = true

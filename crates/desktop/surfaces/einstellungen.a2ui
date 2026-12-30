@@ -10,7 +10,12 @@ $/backed_up = ""
 $/chart_note = ""
 $/key = {first: "", second: ""}
 $/restoring = false
+$/updates = {there: false, on: true, line: "", button: ""}
 $/problems = {}
+$/online = {offered: false, logins: []}
+$/talk = {open: false, step: "", login: "", bank: "", title: "", text: "", problem: "", go: "", picture: "", accounts: []}
+$/banks = []
+$/wanted = ""
 $/till = {registers: [], folder: "", gone: false, from: "", remarks: ""}
 $/extension = {state: "", access: [], remarks: []}
 $/editing = false
@@ -25,7 +30,7 @@ $/newcomer = {id: "", name: "", iban: ""}
 $/asking = false
 $/leaver = {id: "", name: "", iban: ""}
 $/leaving = false
-$/form = {company: {}, datev: {}, next_number: "", mail: {server: "", folder: "", username: "", password: ""}, smtp: {server: "", username: "", password: ""}}
+$/form = {company: {}, datev: {}, next_number: "", mail: {server: "", folder: "", username: "", password: ""}, smtp: {server: "", username: "", password: ""}, bank: {code: "", user: "", pin: "", device: "", tan: ""}}
 title = Heading(text="Einstellungen", level="h2")
 language = Segmented(size="sm", style={marginTop: 4}, items=[{label: "Deutsch", value: "de"}, {label: "English", value: "en"}], value=$/language, on={change: Event("sprache")})
 head_row = Stack(direction="horizontal", justify="between", align="center", style={minHeight: 40}, children=[title, language])
@@ -100,8 +105,18 @@ key_save = Button(label="Speichern", variant="outline", disabled=$/busy, on={pre
 key_actions = Stack(direction="horizontal", gap="sm", justify="end", children=[key_show, key_save])
 key_group = Stack(gap="md", children=[key_head, key_text, key_lines, key_actions])
 key_card = Card(children=[key_group])
+updates_head = Heading(text="Updates", level="h4")
+updates_text = Text(text="Neue Versionen werden installiert, wenn Sie easy-bizz schließen. Vorher wird eine Kopie Ihrer Daten angelegt.", variant="muted")
+updates_on = Checkbox(name="updates", label="Automatisch aktualisieren", checked=$/updates/on, on={change: Event("updates-schalten")})
+updates_line = Text(text=$/updates/line, variant="muted", live="polite", style={flexShrink: 1, minWidth: 0, fontVariantNumeric: "tabular-nums"})
+updates_look = Button(label="Nach Updates suchen", variant="outline", disabled=$/busy, visible=eq(a=$/updates/button, b="suchen"), on={press: Event("updates-suchen")}, style={flexShrink: 0})
+updates_now = Button(label="Jetzt aktualisieren", disabled=$/busy, visible=eq(a=$/updates/button, b="jetzt"), on={press: Event("aktualisieren")}, style={flexShrink: 0})
+updates_load = Button(label="Herunterladen", disabled=$/busy, visible=eq(a=$/updates/button, b="laden"), on={press: Event("herunterladen")}, style={flexShrink: 0})
+updates_actions = Stack(direction="horizontal", gap="md", justify="between", align="center", children=[updates_line, updates_look, updates_now, updates_load])
+updates_group = Stack(gap="md", children=[updates_head, updates_text, updates_on, updates_actions])
+updates_card = Card(children=[updates_group], visible=$/updates/there)
 folder = Text(text=concat(values=["Datenordner: ", $/folder]), variant="caption", truncate="middle", style={color: "$color.mutedForeground"})
-safety = Stack(gap="lg", children=[backup_card, key_card, folder], visible=eq(a=$/tab, b="sicherung"))
+safety = Stack(gap="lg", children=[backup_card, key_card, updates_card, folder], visible=eq(a=$/tab, b="sicherung"))
 restore_text = Text(text="Sie arbeiten danach mit dem Stand der Sicherung. Die jetzigen Daten bleiben in ihrem Ordner erhalten.")
 restore_no = Button(label="Abbrechen", variant="outline", on={press: set(path="/restoring", value=false)})
 restore_yes = Button(label="Sicherung wählen", disabled=$/busy, on={press: Event("wiederherstellen")})
@@ -222,6 +237,17 @@ bank_balance = Text(text=$balance, variant="label", align="end", visible=require
 bank_drop = Button(label="Entfernen", variant="ghost", size="sm", disabled=$/busy, on={press: Event("konto-fragen", {id: $id})}, style={flexShrink: 0})
 bank_account = Stack(direction="horizontal", gap="md", align="center", children=[bank_who, bank_balance, bank_drop])
 bank_accounts = Stack(gap="lg", children=_template($/accounts, bank_account), visible=lt(a=0, b=len(value=$/accounts)))
+login_name = Text(text=$name, variant="label", truncate="end")
+login_when = Text(text=$when, variant="muted", visible=and(values=[required(value=$when), eq(a=$problem, b="")]))
+login_problem = Text(text=$problem, tone="danger", visible=required(value=$problem))
+login_words = Stack(gap="xs", children=[login_name, login_when, login_problem], style={flexGrow: 1, flexShrink: 1, minWidth: 0})
+login_read = Button(label=$action, variant="outline", size="sm", disabled=$/busy, visible=$/online/offered, on={press: Event("bank-abrufen", {id: $id})}, style={flexShrink: 0})
+login_top = Stack(direction="horizontal", gap="md", align="center", children=[login_words, login_read])
+login_daily = Checkbox(name="daily", label="Jeden Tag abrufen, solange easy-bizz offen ist", checked=$daily, on={change: Event("bank-taeglich", {id: $id})})
+login = Stack(gap="sm", children=[login_top, login_daily])
+login_line = Separator()
+login_list = Stack(gap="lg", children=_template($/online/logins, login))
+logins = Stack(gap="lg", children=[login_line, login_list], visible=lt(a=0, b=len(value=$/online/logins)))
 bank_line = Separator(visible=and(values=[lt(a=0, b=len(value=$/accounts)), required(value=$/statements/folder)]))
 bank_folder_label = Text(text="Ordner", variant="label")
 bank_folder_path = Text(text=$/statements/folder, variant="muted", truncate="middle")
@@ -233,9 +259,39 @@ bank_folder = Stack(direction="horizontal", gap="md", align="center", children=[
 bank_format = Text(text="Laden Sie den Auszug bei Ihrer Bank im Format CAMT.053 herunter, auch als ZIP.", variant="muted", visible=eq(a=len(value=$/accounts), b=0))
 bank_choose = Button(label=cond(if=eq(a=$/statements/folder, b=""), then="Ordner wählen", else="Ordner ändern"), variant="outline", disabled=$/busy, on={press: Event("ordner-waehlen")})
 bank_load = Button(label=cond(if=$/busy, then="Wird geladen …", else="Auszug laden"), disabled=$/busy, on={press: Event("auszug-laden")})
-bank_actions = Stack(direction="horizontal", gap="sm", justify="end", children=[bank_choose, bank_load])
-bank_group = Stack(gap="lg", children=[bank_words, bank_accounts, bank_line, bank_folder, bank_format, bank_actions])
+bank_online = Button(label="Bankzugang einrichten", variant="link", disabled=$/busy, visible=$/online/offered, on={press: Event("bank-einrichten")}, style={marginLeft: -12})
+bank_online_side = Stack(align="start", children=[bank_online], style={flexGrow: 1, flexShrink: 1, minWidth: 0})
+bank_files = Stack(direction="horizontal", gap="sm", children=[bank_choose, bank_load], style={flexShrink: 0})
+bank_actions = Stack(direction="horizontal", gap="sm", align="center", children=[bank_online_side, bank_files])
+bank_group = Stack(gap="lg", children=[bank_words, bank_accounts, logins, bank_line, bank_folder, bank_format, bank_actions])
 bank = Card(children=[bank_group], visible=eq(a=$/tab, b="erweiterungen"))
+talk_title = Heading(text=$/talk/title, level="h3")
+talk_bank = Text(text=$/talk/bank, variant="label", visible=required(value=$/talk/bank))
+talk_text = Text(text=$/talk/text, visible=required(value=$/talk/text))
+talk_code = Select(name="code", label="Bankname oder Bankleitzahl", value=$/form/bank/code, options=$/banks, searchable=true, placeholder="Bank suchen", searchPlaceholder="Name oder Bankleitzahl", emptyText="Keine Bank gefunden")
+talk_user = Input(name="bank_user", label="Anmeldename", value=$/form/bank/user)
+talk_access = Stack(gap="md", children=[talk_code, talk_user], visible=eq(a=$/talk/step, b="zugang"))
+talk_pin = Input(name="bank_pin", label="Online-Banking-PIN", type="password", value=$/form/bank/pin)
+talk_pin_note = Text(text="Die PIN wird verschlüsselt gespeichert.", variant="muted")
+talk_secret = Stack(gap="sm", children=[talk_pin, talk_pin_note], visible=or(values=[eq(a=$/talk/step, b="zugang"), eq(a=$/talk/step, b="pin")]))
+talk_device = Input(name="bank_device", label="Name des Geräts", value=$/form/bank/device)
+talk_device_box = Stack(children=[talk_device], visible=eq(a=$/talk/step, b="geraet"))
+talk_image = Image(src=$/talk/picture, alt="Bild für das TAN-Gerät", fit="contain", width=240, height=240, style={padding: 16})
+talk_image_box = Stack(align="center", children=[talk_image], visible=required(value=$/talk/picture))
+talk_tan = Input(name="bank_tan", label="TAN", value=$/form/bank/tan)
+talk_tan_box = Stack(gap="md", children=[talk_image_box, talk_tan], visible=eq(a=$/talk/step, b="tan"))
+talk_pick = Checkbox(name="pick", label=$name, checked=$chosen)
+talk_pick_iban = Text(text=$iban, variant="muted", style={paddingLeft: 28, fontVariantNumeric: "tabular-nums"})
+talk_account = Stack(gap="none", children=[talk_pick, talk_pick_iban])
+talk_accounts = Stack(gap="md", children=_template($/talk/accounts, talk_account), visible=eq(a=$/talk/step, b="konten"), style={maxHeight: 280, overflowY: "auto"})
+talk_waiting = Text(text="Warte auf Freigabe …", variant="label", live="polite", visible=and(values=[eq(a=$/talk/step, b="handy"), eq(a=$/talk/go, b="")]))
+talk_problem = Text(text=$/talk/problem, tone="danger", live="polite", visible=required(value=$/talk/problem))
+talk_fields = Stack(gap="md", children=[talk_title, talk_bank, talk_text, talk_access, talk_secret, talk_device_box, talk_tan_box, talk_accounts, talk_waiting, talk_problem])
+talk_form = Form(name="bank", on={submit: Event("bank-weiter")}, children=[talk_fields])
+talk_no = Button(label=cond(if=eq(a=$/talk/step, b="fehler"), then="Schließen", else="Abbrechen"), variant="outline", on={press: Event("bank-abbrechen")})
+talk_yes = Button(label=$/talk/go, disabled=$/busy, visible=required(value=$/talk/go), on={press: Event("bank-weiter")})
+talk_actions = Stack(direction="horizontal", gap="sm", justify="end", children=[talk_no, talk_yes])
+talk = Dialog(open=$/talk/open, dismissible=false, children=[talk_form], slots={footer: talk_actions})
 new_name = Text(text=$/newcomer/name, variant="label")
 new_iban = Text(text=$/newcomer/iban, variant="muted", style={fontVariantNumeric: "tabular-nums"})
 new_who = Stack(gap="xs", children=[new_name, new_iban])
@@ -255,4 +311,4 @@ leave_yes = Button(label="Entfernen", variant="destructive", disabled=$/busy, on
 leave_actions = Stack(direction="horizontal", gap="sm", justify="end", children=[leave_no, leave_yes])
 leave_ask = Dialog(title="Konto entfernen?", open=$/leaving, children=[leave_body], slots={footer: leave_actions})
 body = Stack(gap="lg", children=[tabs_row, logo_card, company_card, advisor_card, safety, bank, till, smtp, mail], visible=eq(a=$/state, b="da"))
-root = Stack(gap="xl", children=[head, body, restore_ask, mail_ask, smtp_ask, new_ask, leave_ask], style={maxWidth: 680})
+root = Stack(gap="xl", children=[head, body, restore_ask, mail_ask, smtp_ask, new_ask, talk, leave_ask], style={maxWidth: 680})

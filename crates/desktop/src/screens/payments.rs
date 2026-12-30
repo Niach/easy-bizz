@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::bank::{self, last_digits};
-use super::{Screen, date, money};
+use super::{Screen, date, money, online};
 use crate::backend::{
     Backend, Certainty, Filter, InvoiceId, Part, PaymentId, PaymentRow, PaymentState, Result,
     Transaction, UserError, Why,
@@ -21,6 +21,7 @@ use crate::tr;
 pub(super) const UNDO: &str = "rueckgaengig";
 
 pub const ROUTES: &[Route] = &[
+    Route::new("bank-freigeben", approve_bank),
     Route::new(OPEN, open),
     Route::new(CHANGE, changed),
     Route::asking(bank::STATEMENTS, Ask::Files, bank::load),
@@ -96,6 +97,11 @@ fn place(state: &PaymentState) -> &'static str {
 }
 
 /// Opened, or something was done: on to where there is something to do.
+/// To the settings, where the conversation with the bank is.
+fn approve_bank(_: &dyn Backend, request: &Request) -> Result<Update> {
+    Ok(Update::new().go(online::at(request.value("id")?)))
+}
+
 pub(super) fn open(backend: &dyn Backend, request: &Request) -> Result<Update> {
     list(backend, request, true)
 }
@@ -151,6 +157,7 @@ fn list(backend: &dyn Backend, request: &Request, move_on: bool) -> Result<Updat
             .map(|a| json!({"value": a.iban, "label": bank::label(a)})),
     );
     Ok(Update::new()
+        .set("/waiting", online::banner(backend)?)
         .set("/state", state)
         .set("/shown", shown)
         .set(

@@ -14,12 +14,14 @@ mod extensions;
 mod invoice;
 mod invoices;
 mod new_invoice;
+mod online;
 mod payments;
 mod review;
 mod settings;
 mod setup;
 mod sort_out;
 mod till;
+mod updates;
 
 use chrono::NaiveDate;
 use eui_core::express::{ExpressError, compile};
@@ -38,7 +40,9 @@ pub(crate) use bank::{READ_FOLDER, summary as statement_summary};
 pub(crate) use document::BACK;
 pub(crate) use extensions::summary as fetch_summary;
 pub use invoices::IMPORT;
+pub(crate) use online::{READ as READ_BANK, offer as bank_offer, waits as bank_waits};
 pub(crate) use till::{EXPORTS, summary as closing_summary};
+pub use updates::{DOWNLOAD, UPDATE, news as update_news};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Screen {
@@ -378,7 +382,10 @@ mod tests {
                 .map(|r| r.event.to_string())
                 .filter(|e| {
                     let ours = [OPEN, CHANGE, FIELD, invoices::TAKE_BACK, payments::UNDO];
-                    !ours.contains(&e.as_str()) && e != READ_FOLDER
+                    !ours.contains(&e.as_str())
+                        && e != READ_FOLDER
+                        && e != online::WAIT
+                        && e != updates::LOOK
                 })
                 .collect();
             assert_eq!(fired, routed, "{}", screen.id());

@@ -2,24 +2,31 @@
 //! not part of the app. The app core is the real one, over a folder that
 //! goes away with the [`Demo`].
 
+#[path = "releases.rs"]
+pub mod releases;
+
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use easy_bizz_app::mail::{
     MailAttachment, MailBatch, MailError, MailMessage, MailRequest, MailTransport, Skipped,
 };
-use easy_bizz_app::{Error, FixedKeyStore, Outbox, Reader, Runner};
+use easy_bizz_app::{Error, FixedKeyStore, Line, NoAnswer, Outbox, Reader, Runner};
 use easy_bizz_desktop::app::{App, Places};
 use easy_bizz_desktop::backend::{
     Backend, Booking, ChartId, Company, Customer, Draft, DraftLine, Filter, InvoiceId, MailAccount,
     PaymentRow, SmtpAccount,
 };
+pub use fints_client_testbank::TanMethod;
+use fints_client_testbank::{Account, BankHandle, BankModel, Booking as Entry, LoginSca, TestBank};
 use rust_decimal::{Decimal, RoundingStrategy};
 use tempfile::TempDir;
 use uuid::Uuid;
 
 pub struct Demo {
     pub app: Arc<App>,
+    /// The bank it can sign in at.
+    pub bank: Arc<DemoBank>,
     /// For files the demo takes in and gives out.
     pub folder: TempDir,
 }
@@ -270,6 +277,63 @@ impl Outbox for Post {
     }
 }
 
+/// The bank's code: signing in needs one that exists. No message leaves the
+/// process.
+#[allow(dead_code)]
+pub const BANK: &str = "10050000";
+#[allow(dead_code)]
+pub const PIN: &str = "test-pin-1";
+
+/// A made-up bank.
+pub struct DemoBank(Mutex<BankHandle>);
+
+impl DemoBank {
+    /// Its accounts, with this way to approve every visit; none for no
+    /// approval.
+    pub fn model(approve: Option<TanMethod>) -> BankModel {
+        let today = chrono::Local::now().date_naive();
+        let day = |ago: u64| {
+            let text = (today - chrono::Days::new(ago)).to_string();
+            text.parse().expect("a day")
+        };
+        let entries = vec![
+            Entry::new(day(12), "-269.18", "SVWZ+2026-004812 Kunde 10842")
+                .counterparty("Stadtwerke Musterstadt"),
+            Entry::new(day(4), "938.56", "SVWZ+RE-2026-0004").counterparty("Hotel am Park GmbH"),
+            Entry::new(day(2), "-950.00", "SVWZ+Miete Dezember").counterparty("Hofhaus KG"),
+        ];
+        let opening = Decimal::new(449_901, 2);
+        let mut model = BankModel {
+            blz: BANK.into(),
+            accounts: vec![
+                Account::giro(BANK, "0001234567", "Blumen Beispiel")
+                    .with_bookings(opening, entries),
+                Account::giro(BANK, "0001234568", "Blumen Beispiel"),
+            ],
+            ..BankModel::default()
+        };
+        if let Some(method) = approve {
+            model.login_sca = LoginSca::Tan;
+            model.hitans_version = 7;
+            model.tan_methods = vec![method];
+        }
+        model
+    }
+
+    /// From now on it is this one.
+    #[allow(dead_code)]
+    pub fn becomes(&self, model: BankModel) {
+        *self.0.lock().expect("the bank") = TestBank::new(model).handle();
+    }
+}
+
+impl Line for DemoBank {
+    fn send(&self, _: &str, message: &[u8]) -> Result<Vec<u8>, NoAnswer> {
+        let answer = self.0.lock().expect("the bank").exchange(message);
+        answer.map_err(|_| NoAnswer::Status(500))
+    }
+}
+
 impl Demo {
     /// Nothing set up yet.
     pub fn fresh() -> Self {
@@ -285,12 +349,18 @@ impl Demo {
 
     fn over(folder: TempDir) -> Self {
         let places = Places::inside(folder.path());
+        let updater = releases::updater(folder.path(), places.update_files());
+        let bank = TestBank::new(DemoBank::model(None)).handle();
+        let bank = Arc::new(DemoBank(Mutex::new(bank)));
         let app = App::new(places, Box::new(FixedKeyStore::new([7; 32])))
             .with_outside(Runner::InProcess, Box::new(Mailbox))
             .with_outbox(Box::new(Post))
-            .with_reader(Reader::Here);
+            .with_bank(Some(bank.clone()))
+            .with_reader(Reader::Here)
+            .with_updater(Some(updater));
         Demo {
             app: Arc::new(app),
+            bank,
             folder,
         }
     }

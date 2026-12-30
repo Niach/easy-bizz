@@ -25,7 +25,7 @@ use crate::zugferd::ZugferdPort;
 /// always writable, and never part of a backup.
 const BEFORE_UPDATE: &str = "vor-update";
 /// How many of them stay.
-const COPIES: usize = 2;
+const COPIES: usize = 3;
 /// This version of easy-bizz, as the state names it.
 pub(crate) const APP: &str = env!("CARGO_PKG_VERSION");
 
@@ -123,8 +123,9 @@ fn write_backup(dir: &Path, path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Before this version changes anything in a folder another one wrote: a copy of all of it, in the form of a backup. Without one the
-/// folder stays as it is, and the older version can still open it.
+/// Before this version changes anything in a folder another one wrote: a copy
+/// of all of it, in the form of a backup. Without one the folder stays as it
+/// is, and the older version can still open it.
 pub(crate) fn copy_before_update(dir: &Path) -> Result<()> {
     let copies = dir.join(BEFORE_UPDATE);
     let now = Utc::now().format("%Y%m%d-%H%M%S");
@@ -223,6 +224,51 @@ impl Workspace {
         recovery_key: Option<&str>,
         zugferd: Arc<dyn ZugferdPort>,
     ) -> Result<Self> {
+        let mut ws = Self::unpack(backup, dir, keys, recovery_key, zugferd)?;
+        // What came out of a backup is in one.
+        ws.desk.backed_up = Some(Utc::now());
+        ws.save()?;
+        Ok(ws)
+    }
+
+    /// Brings the data in `dir` back as it was before the version `app`
+    /// opened it, from the copy that version made. What is there now stays in
+    /// a folder beside it; its path is returned.
+    pub fn undo_update(
+        dir: &Path,
+        app: &str,
+        keys: &dyn KeyStore,
+        zugferd: Arc<dyn ZugferdPort>,
+    ) -> Result<PathBuf> {
+        let ending = format!("-vor-{app}.zip");
+        let copy = fs::read_dir(dir.join(BEFORE_UPDATE))?
+            .filter_map(|e| Some(e.ok()?.path()))
+            .filter(|p| p.to_string_lossy().ends_with(&ending))
+            // The names sort by time.
+            .max()
+            .ok_or_else(|| Error::NotFound(dir.join(BEFORE_UPDATE)))?;
+        let now = Utc::now().format("%Y%m%d-%H%M%S");
+        let new = beside(dir, &format!(".zurueck-{now}"));
+        let aside = beside(dir, &format!("-nach-{app}-{now}"));
+        // Closed again: an open folder cannot be moved on Windows.
+        drop(Self::unpack(&copy, &new, keys, None, zugferd)?);
+        fs::rename(dir, &aside)?;
+        if let Err(e) = fs::rename(&new, dir) {
+            fs::rename(&aside, dir)?;
+            return Err(e.into());
+        }
+        // They belong to the data that goes on.
+        let _ = fs::rename(aside.join(BEFORE_UPDATE), dir.join(BEFORE_UPDATE));
+        Ok(aside)
+    }
+
+    fn unpack(
+        backup: &Path,
+        dir: &Path,
+        keys: &dyn KeyStore,
+        recovery_key: Option<&str>,
+        zugferd: Arc<dyn ZugferdPort>,
+    ) -> Result<Self> {
         match fs::read_dir(dir) {
             Ok(mut entries) => {
                 if entries.next().is_some() {
@@ -277,11 +323,8 @@ impl Workspace {
             fs::remove_dir(&dir)?;
         }
         fs::rename(&tmp.0, &dir)?;
-        let mut ws = Self::open_header(&dir, &header, key.clone(), zugferd, false)?;
+        let ws = Self::open_header(&dir, &header, key.clone(), zugferd, false)?;
         keys.save(&name, &key)?;
-        // What came out of a backup is in one.
-        ws.desk.backed_up = Some(Utc::now());
-        ws.save()?;
         Ok(ws)
     }
 }
@@ -369,5 +412,33 @@ mod tests {
         fs::remove_file(dir.join("vor-update")).unwrap();
         assert!(Workspace::open(&dir, &keys()).is_ok());
         assert_eq!(copies(&dir).len(), 1);
+    }
+
+    #[test]
+    fn an_update_can_be_undone() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path().join("daten");
+        let mut ws = Workspace::create(&dir, &keys()).unwrap();
+        ws.import_bytes("a.pdf", PDF.to_vec()).unwrap();
+        drop(ws);
+        let zugferd = || Arc::new(BundledZugferd);
+        // Without a copy nothing moves.
+        assert!(Workspace::undo_update(&dir, APP, &keys(), zugferd()).is_err());
+
+        as_before(&dir);
+        let mut ws = Workspace::open(&dir, &keys()).unwrap();
+        ws.import_bytes("b.pdf", [PDF, b"b"].concat()).unwrap();
+        drop(ws);
+        fs::write(dir.join("state.bin"), b"what no version reads").unwrap();
+        assert!(Workspace::open(&dir, &keys()).is_err());
+
+        assert!(Workspace::undo_update(&dir, "9.9.9", &keys(), zugferd()).is_err());
+        let aside = Workspace::undo_update(&dir, APP, &keys(), zugferd()).unwrap();
+        let ws = Workspace::open(&dir, &keys()).unwrap();
+        assert_eq!(ws.invoices(&Filter::default()).len(), 1);
+        // It is no backup of the person's, and nothing is thrown away.
+        assert_eq!(ws.last_backup(), None);
+        assert_eq!(copies(&dir).len(), 1);
+        assert!(aside.join("state.bin").exists());
     }
 }

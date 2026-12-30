@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json, to_value};
 
 use super::invoice::iban;
-use super::{Screen, date, money};
+use super::{Screen, date, money, online};
 use crate::backend::{Backend, BankAccount, Result, StatementImport, UserError};
 use crate::lang::{said, t};
 use crate::router::{Action, Go, Request, Tone, Update};
@@ -52,7 +52,7 @@ pub(super) fn last_digits(iban: &str) -> &str {
 pub(super) fn show(backend: &dyn Backend, update: Update) -> Result<Update> {
     let accounts: Vec<Value> = backend.bank_accounts()?.iter().map(account).collect();
     let folder = backend.statement_folder()?;
-    Ok(update
+    Ok(online::show(backend, update)?
         .set("/accounts", accounts)
         .set(
             "/statements",
