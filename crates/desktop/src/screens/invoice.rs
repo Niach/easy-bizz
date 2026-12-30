@@ -11,7 +11,9 @@ use crate::backend::{
     Backend, CheckResult, Direction, FindingLevel, InvoiceDetail, InvoiceId, InvoiceKind,
     InvoiceRow, Letter, Result, Status, UserError, Verdict,
 };
+use crate::lang::{said, t};
 use crate::router::{Ask, Go, OPEN, Request, Route, Tone, Update, problems};
+use crate::tr;
 
 pub const ROUTES: &[Route] = &[
     Route::new(OPEN, open),
@@ -61,10 +63,11 @@ fn open(backend: &dyn Backend, request: &Request) -> Result<Update> {
 fn sent(backend: &dyn Backend, id: InvoiceId) -> Result<String> {
     let today = Local::now().date_naive();
     Ok(backend.last_sent(id)?.map_or(String::new(), |s| {
-        format!("Gesendet {} an {}", moment(s.at, today), s.to)
+        tr!("Gesendet {} an {}", moment(s.at, today), s.to)
     }))
 }
 
+/// In German, as the mail to the customer names it.
 fn kind(row: &InvoiceRow) -> &'static str {
     match row.kind {
         _ if row.cancels.is_some() => "Stornorechnung",
@@ -79,15 +82,23 @@ fn shown(detail: &InvoiceDetail, related: &str) -> Value {
     let currency = row.currency.as_deref().unwrap_or("EUR");
     let content = detail.content.as_ref();
     let cancelled = row.cancelled_by.is_some();
-    let mut line = vec![kind(row).to_string()];
+    let copy = row.status == Status::Review && row.duplicate_of.is_some();
+    let favour = in_our_favour(row).filter(|_| !copy);
+    let party = super::invoices::name(row);
+    let mut line = vec![t(kind(row)).to_string()];
     line.extend(row.number.clone());
     line.push(match row.direction {
         _ if cancelled => row.date.map(date).unwrap_or_default(),
-        Direction::Incoming => "erhalten".into(),
-        Direction::Outgoing => "gestellt".into(),
+        Direction::Incoming => t("erhalten").into(),
+        Direction::Outgoing => t("gestellt").into(),
     });
     if row.overdue(Local::now().date_naive()) {
-        line.push("überfällig".into());
+        line.push(t("überfällig").into());
+    }
+    if favour.is_some() {
+        line = vec![party.to_string()];
+        line.extend(row.number.clone());
+        line.extend(row.date.map(date));
     }
     let mut facts = Vec::new();
     let mut fact = |label: &str, value: Option<String>, strong: bool| {
@@ -100,28 +111,32 @@ fn shown(detail: &InvoiceDetail, related: &str) -> Value {
         // Only one amount may look like the one to pay.
         Some(c) => {
             fact(to_pay(row), Some(money(c.amount_due, currency)), true);
-            fact("Rechnungsbetrag", gross, false);
+            fact(t("Rechnungsbetrag"), gross, false);
         }
-        None if cancelled => fact("Ursprünglicher Betrag", gross, true),
-        None => fact("Betrag", gross, true),
+        None if cancelled => fact(t("Ursprünglicher Betrag"), gross, true),
+        None => fact(t("Betrag"), gross, true),
     }
-    fact("Bezahlt am", row.paid.map(date), true);
+    fact(t("Bezahlt am"), row.paid.map(date), true);
     // Nothing is due any more, and the date is in the line above.
     if !cancelled {
-        fact("Fällig am", row.due_date.map(date), row.paid.is_none());
-        fact("Rechnungsdatum", row.date.map(date), false);
+        fact(t("Fällig am"), row.due_date.map(date), row.paid.is_none());
+        fact(t("Rechnungsdatum"), row.date.map(date), false);
     }
     if let Some(c) = content {
-        fact("Lieferdatum", c.delivery_date.map(date), false);
-        fact("Leistungszeitraum", c.period.and_then(period), false);
-        fact("Bestellnummer", c.order_reference.clone(), false);
+        fact(t("Lieferdatum"), c.delivery_date.map(date), false);
+        fact(t("Leistungszeitraum"), c.period.and_then(period), false);
+        fact(t("Bestellnummer"), c.order_reference.clone(), false);
+    }
+    // Said in words instead; the supplier's date is with the payment.
+    if favour.is_some() {
+        facts.clear();
     }
     let (to_cancel, relation) = match (row.cancelled_by, row.cancels) {
         (Some(_), _) => (
             false,
-            format!("Stornorechnung {related} hebt diese Rechnung auf."),
+            tr!("Stornorechnung {} hebt diese Rechnung auf.", related),
         ),
-        (_, Some(_)) => (false, format!("Storniert die Rechnung {related}")),
+        (_, Some(_)) => (false, tr!("Storniert die Rechnung {}", related)),
         _ => (
             row.direction == Direction::Outgoing && row.kind == InvoiceKind::Invoice,
             String::new(),
@@ -130,9 +145,9 @@ fn shown(detail: &InvoiceDetail, related: &str) -> Value {
     // Not an e-invoice: the check says that already, so say what to do.
     let plain = content.is_none() && row.gross.is_none();
     let reasons: Vec<Value> = if row.status == Status::SetAside {
-        vec![json!({"text": "Beiseitegelegt. Die Rechnung wird nicht gebucht."})]
+        vec![json!({"text": t("Beiseitegelegt. Die Rechnung wird nicht gebucht.")})]
     } else if plain && row.duplicate_of.is_none() {
-        vec![json!({"text": "Bitte tragen Sie die Rechnungsdaten von Hand ein."})]
+        vec![json!({"text": t("Bitte tragen Sie die Rechnungsdaten von Hand ein.")})]
     } else {
         // Of a copy, only that it is one.
         let most = if row.duplicate_of.is_some() {
@@ -154,7 +169,11 @@ fn shown(detail: &InvoiceDetail, related: &str) -> Value {
             .collect()
     };
     json!({
-        "title": super::invoices::name(row),
+        "title": if favour.is_some() { t("Gutschrift erhalten") } else { party },
+        "favour": favour.map(|a| tr!("{} zu Ihren Gunsten", money(a, currency))),
+        "delivered": favour
+            .and_then(|_| content?.delivery_date)
+            .map(|d| tr!("Lieferdatum: {}", date(d))),
         "line": line.join(" · "),
         "issued": row.direction == Direction::Outgoing,
         "to_cancel": to_cancel,
@@ -166,25 +185,62 @@ fn shown(detail: &InvoiceDetail, related: &str) -> Value {
         "file": detail.file.name,
         "facts": facts,
         "check": check(&detail.check),
+        // Something else matters more than that the file is in order.
+        "quiet": cancelled || copy || favour.is_some(),
+        "known": tr!(
+            "{} ist schon vorhanden.",
+            row.number.as_ref().map_or(party.to_string(), |n| format!("{party} · {n}"))
+        ),
         "manual": plain,
         "open": matches!(row.status, Status::Review | Status::SetAside),
-        "copy": row.status == Status::Review && row.duplicate_of.is_some(),
+        "copy": copy,
         "aside": row.status == Status::SetAside,
         "reasons": reasons,
         "content": content.is_some(),
         "parties": content.map(parties),
         "lines": content.map(|c| lines(c, currency)),
         "sums": content.map(|c| sums(c, row, currency)),
-        "payment": content.map(|c| payment(c, row.cancels.is_none(), currency)),
+        "payment": content.map(|c| payment(c, row, favour.is_some(), currency)),
+        "to_pay": to_settle(row),
         "notes": content.map(|c| c.notes.iter().map(|n| json!({"text": n})).collect::<Vec<_>>()),
+    })
+}
+
+/// A supplier's credit note: the amount the shop gets or may set off. A
+/// cancellation, a credit note of our own and one that asks for money are
+/// something else.
+fn in_our_favour(row: &InvoiceRow) -> Option<Decimal> {
+    let credit = row.direction == Direction::Incoming
+        && row.kind == InvoiceKind::CreditNote
+        && row.cancels.is_none()
+        && row.cancelled_by.is_none();
+    let amount = row.amount_due.filter(|a| !a.is_zero()).or(row.gross);
+    amount.filter(|a| credit && *a > Decimal::ZERO)
+}
+
+/// Whose money, for which invoice and how much is still open: what the
+/// dialog names before anything counts as paid.
+fn to_settle(row: &InvoiceRow) -> Value {
+    let mut line = vec![super::invoices::name(row).to_string()];
+    line.extend(row.number.clone());
+    let currency = row.currency.as_deref().unwrap_or("EUR");
+    json!({
+        "title": match row.direction {
+            Direction::Outgoing => t("Zahlung erhalten?"),
+            Direction::Incoming => t("Rechnung bezahlt?"),
+        },
+        "party": super::invoices::name(row),
+        "line": line.join("  ·  "),
+        "amount": row.amount_due.map(|a| money(a, currency)),
+        "total": row.gross.map(|g| money(g, currency)),
     })
 }
 
 fn to_pay(row: &InvoiceRow) -> &'static str {
     if row.paid.is_some() || row.cancelled_by.is_some() {
-        "Zu zahlen"
+        t("Zu zahlen")
     } else {
-        "Noch zu zahlen"
+        t("Noch zu zahlen")
     }
 }
 
@@ -192,9 +248,9 @@ fn to_pay(row: &InvoiceRow) -> &'static str {
 fn period((from, to): (Option<NaiveDate>, Option<NaiveDate>)) -> Option<String> {
     Some(match (from, to) {
         (Some(from), Some(to)) if from == to => date(from),
-        (Some(from), Some(to)) => format!("{} bis {}", date(from), date(to)),
-        (Some(from), None) => format!("ab {}", date(from)),
-        (None, Some(to)) => format!("bis {}", date(to)),
+        (Some(from), Some(to)) => tr!("{} bis {}", date(from), date(to)),
+        (Some(from), None) => tr!("ab {}", date(from)),
+        (None, Some(to)) => tr!("bis {}", date(to)),
         (None, None) => return None,
     })
 }
@@ -215,33 +271,33 @@ fn check(check: &CheckResult) -> Value {
         .filter(|f| f.level != FindingLevel::Info)
         .map(|f| {
             let rule = f.rule_id.clone().unwrap_or_default();
-            let place = f.position.map(|p| format!("Position {p}"));
+            let place = f.position.map(|p| tr!("Position {}", p));
             let small: Vec<String> = place.into_iter().chain([rule]).collect();
-            json!({"text": f.text, "small": small.join(" · ").trim_end_matches(" · ")})
+            json!({"text": said(&f.text), "small": small.join(" · ").trim_end_matches(" · ")})
         })
         .collect();
     let format = check.format.clone().unwrap_or_default();
     let (kind, title, text, items) = match check.verdict {
         Verdict::NotEInvoice if matches!(check.format_errors.as_slice(), [p] if p.original == "no embedded invoice XML") =>
-            ("keine", "PDF ohne E-Rechnung", String::new(), Vec::new()),
+            ("keine", t("PDF ohne E-Rechnung"), String::new(), Vec::new()),
         Verdict::NotEInvoice => (
             "keine",
-            "Keine E-Rechnung",
+            t("Keine E-Rechnung"),
             String::new(),
             check
                 .format_errors
                 .iter()
-                .map(|p| json!({"text": p.text, "small": p.line.map_or(String::new(), |l| format!("Zeile {l}"))}))
+                .map(|p| json!({"text": said(&p.text), "small": p.line.map_or(String::new(), |l| tr!("Zeile {}", l))}))
                 .collect(),
         ),
-        Verdict::Ok if findings.is_empty() => ("gut", "Gültige E-Rechnung", format, Vec::new()),
+        Verdict::Ok if findings.is_empty() => ("gut", t("Gültige E-Rechnung"), format, Vec::new()),
         Verdict::Ok | Verdict::RuleErrors => {
-            ("hinweise", "Gültig mit Hinweisen", format, findings)
+            ("hinweise", t("Gültig mit Hinweisen"), format, findings)
         }
         Verdict::RulesNotChecked => (
             "offen",
-            "E-Rechnung, Inhalt nicht geprüft",
-            check.summary.clone(),
+            t("E-Rechnung, Inhalt nicht geprüft"),
+            said(&check.summary),
             findings,
         ),
     };
@@ -252,14 +308,17 @@ fn parties(content: &Content) -> Value {
     let party = |role: &str, p: &PartyView| {
         let mut lines = p.address.clone();
         lines.extend(p.country.clone().filter(|c| c != "DE"));
-        lines.extend(p.vat_id.as_ref().map(|v| format!("USt-IdNr. {v}")));
+        lines.extend(p.vat_id.as_ref().map(|v| tr!("USt-IdNr. {}", v)));
         if p.vat_id.is_none() {
-            lines.extend(p.tax_number.as_ref().map(|t| format!("Steuernr. {t}")));
+            lines.extend(p.tax_number.as_ref().map(|t| tr!("Steuernr. {}", t)));
         }
         lines.extend(p.email.clone());
         json!({"role": role, "name": p.name, "lines": lines.join("\n")})
     };
-    json!([party("Von", &content.seller), party("An", &content.buyer)])
+    json!([
+        party(t("Von"), &content.seller),
+        party(t("An"), &content.buyer)
+    ])
 }
 
 fn lines(content: &Content, currency: &str) -> Vec<Value> {
@@ -270,7 +329,7 @@ fn lines(content: &Content, currency: &str) -> Vec<Value> {
         .map(|(i, l)| {
             let per = l
                 .price_base
-                .map_or(String::new(), |b| format!(" je {}", number(b)));
+                .map_or(String::new(), |b| tr!(" je {}", number(b)));
             json!({
                 "id": i.to_string(),
                 "depth": l.depth,
@@ -293,37 +352,37 @@ fn sums(content: &Content, row: &InvoiceRow, currency: &str) -> Vec<Value> {
     };
     for a in &content.adjustments {
         let word = if a.amount.is_sign_negative() {
-            "Nachlass"
+            t("Nachlass")
         } else {
-            "Zuschlag"
+            t("Zuschlag")
         };
         sum(a.reason.clone().unwrap_or(word.into()), a.amount, false);
     }
     if let Some(net) = row.net {
-        sum("Netto".into(), net, false);
+        sum(t("Netto").into(), net, false);
     }
     for v in &content.vat {
         let label = match (&v.exemption, v.rate) {
             (Some(reason), _) => reason.clone(),
-            (None, rate) => format!("Umsatzsteuer {}", percent(rate.unwrap_or_default())),
+            (None, rate) => tr!("Umsatzsteuer {}", percent(rate.unwrap_or_default())),
         };
         sum(label, v.vat, false);
     }
     if let Some(gross) = row.gross {
-        sum("Gesamt".into(), gross, gross == content.amount_due);
+        sum(t("Gesamt").into(), gross, gross == content.amount_due);
     }
     if let Some(paid) = content.prepaid.filter(|p| !p.is_zero()) {
-        sum("Bereits bezahlt".into(), -paid, false);
+        sum(t("Bereits bezahlt").into(), -paid, false);
     }
     for p in &content.third_party {
         let label = match &p.reason {
-            Some(reason) => format!("Für Dritte: {reason}"),
-            None => "Für Dritte".into(),
+            Some(reason) => tr!("Für Dritte: {}", reason),
+            None => t("Für Dritte").into(),
         };
         sum(label, p.amount, false);
     }
     if let Some(rounding) = content.rounding.filter(|r| !r.is_zero()) {
-        sum("Rundung".into(), rounding, false);
+        sum(t("Rundung").into(), rounding, false);
     }
     if row.gross != Some(content.amount_due) {
         sum(to_pay(row).into(), content.amount_due, true);
@@ -332,20 +391,26 @@ fn sums(content: &Content, row: &InvoiceRow, currency: &str) -> Vec<Value> {
 }
 
 /// The terms, and where to pay to if there is anything to pay.
-fn payment(content: &Content, account: bool, currency: &str) -> Value {
+fn payment(content: &Content, row: &InvoiceRow, favour: bool, currency: &str) -> Value {
     let p = &content.payment;
+    let account = row.cancels.is_none() && !favour;
     let mut lines = Vec::new();
+    lines.extend(
+        row.due_date
+            .filter(|_| favour)
+            .map(|d| tr!("Vom Lieferanten genanntes Datum: {}", date(d))),
+    );
     lines.extend(
         p.iban
             .as_ref()
             .filter(|_| account)
-            .map(|i| format!("IBAN {}", iban(i))),
+            .map(|i| tr!("IBAN {}", iban(i))),
     );
     lines.extend(
         p.reference
             .as_ref()
             .filter(|_| account)
-            .map(|r| format!("Verwendungszweck {r}")),
+            .map(|r| tr!("Verwendungszweck {}", r)),
     );
     lines.extend(
         p.terms
@@ -376,7 +441,7 @@ fn save_copy(backend: &dyn Backend, request: &Request) -> Result<Update> {
         return Err(UserError::new("Es wurde keine Datei ausgewählt."));
     };
     backend.save_copy(id(request)?, file)?;
-    Ok(Update::new().done(format!("Gespeichert: {}", file.display())))
+    Ok(Update::new().done(tr!("Gespeichert: {}", file.display())))
 }
 
 /// Opens the mail with everything filled in; without an account, the place
@@ -386,7 +451,7 @@ fn write_letter(backend: &dyn Backend, request: &Request) -> Result<Update> {
         return Ok(Update::new()
             .say(
                 Tone::Warning,
-                "Richten Sie zuerst den E-Mail-Versand ein.",
+                t("Richten Sie zuerst den E-Mail-Versand ein."),
                 "",
             )
             .go(Go::to(Screen::Settings).with("/tab", "erweiterungen")));
@@ -465,16 +530,30 @@ fn send(backend: &dyn Backend, request: &Request) -> Result<Update> {
     let sent_to = match backend.send(id, &request.form()?) {
         Ok(sent) => sent.to,
         Err(e) if !e.fields.is_empty() => {
+            let mut fields = e.fields;
+            let to = request.at("/form/to").as_str().unwrap_or("").trim();
+            for p in fields
+                .iter_mut()
+                .filter(|p| p.field == "to" && !to.is_empty())
+            {
+                p.message = "Bitte E-Mail-Adresse prüfen.".into();
+            }
+            let wrong = if fields.iter().any(|p| p.field == "to") {
+                "send_to.field"
+            } else {
+                "send_subject.field"
+            };
             return Ok(Update::new()
                 .set("/refused", "")
-                .set("/problems", problems(&e.fields)));
+                .set("/problems", problems(&fields))
+                .focus(wrong));
         }
-        Err(e) => return Ok(Update::new().set("/refused", e.title)),
+        Err(e) => return Ok(Update::new().set("/refused", said(&e.title))),
     };
     Ok(Update::new()
         .set("/sending", false)
         .set("/sent", sent(backend, id)?)
-        .done(format!("Gesendet an {sent_to}")))
+        .done(tr!("Gesendet an {}", sent_to)))
 }
 
 /// Asks for the day; mostly it is today.
@@ -506,7 +585,7 @@ fn cancel(backend: &dyn Backend, request: &Request) -> Result<Update> {
     let back = request.at("/back").as_str().and_then(Screen::from_id);
     Ok(Update::new()
         .set("/asking", false)
-        .done("Stornorechnung erstellt")
+        .done(t("Stornorechnung erstellt"))
         .go(at(&storno.to_string(), back.unwrap_or_default())))
 }
 
@@ -523,7 +602,7 @@ fn counterpart(backend: &dyn Backend, request: &Request) -> Result<Update> {
 /// Not to be booked, such as a copy: back to the list, which is shorter now.
 fn set_aside(backend: &dyn Backend, request: &Request) -> Result<Update> {
     backend.set_aside(id(request)?)?;
-    Ok(back(backend, request)?.done("Beiseitegelegt, wird nicht gebucht"))
+    Ok(back(backend, request)?.done(t("Beiseitegelegt, wird nicht gebucht")))
 }
 
 /// To the question accounting has about it.

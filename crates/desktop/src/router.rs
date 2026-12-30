@@ -14,6 +14,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
 use crate::backend::{Backend, FieldProblem, Result, UserError};
+use crate::lang::said;
 use crate::screens::Screen;
 
 /// The event every screen answers: it was opened, so load its data.
@@ -99,8 +100,14 @@ pub struct Update {
     pub data: Vec<(Cow<'static, str>, Value)>,
     pub notice: Option<Notice>,
     pub go: Option<Go>,
+    /// The component that has the keys now, scrolled into view.
+    pub focus: Option<String>,
+    /// An event of the same screen that follows, as if it was pressed.
+    pub then: Option<&'static str>,
     /// A file for the system's own program to show.
     pub show: Option<PathBuf>,
+    /// The app speaks another language now.
+    pub language: bool,
     /// Other data is open now: forget what every screen showed.
     pub restart: bool,
 }
@@ -157,6 +164,24 @@ impl Update {
         self
     }
 
+    /// Gives the keys to a component of the screen, by its id.
+    pub fn focus(mut self, id: impl Into<String>) -> Self {
+        self.focus = Some(id.into());
+        self
+    }
+
+    /// Goes on with another event, which may ask for files first.
+    pub fn then(mut self, event: &'static str) -> Self {
+        self.then = Some(event);
+        self
+    }
+
+    /// Every surface in the language that was just chosen.
+    pub fn language(mut self) -> Self {
+        self.language = true;
+        self
+    }
+
     pub fn restart(mut self) -> Self {
         self.restart = true;
         self
@@ -172,7 +197,9 @@ impl Update {
 pub fn problems(fields: &[FieldProblem]) -> Value {
     let mut by_field = BTreeMap::new();
     for p in fields {
-        by_field.entry(p.field.clone()).or_insert(&p.message);
+        by_field
+            .entry(p.field.clone())
+            .or_insert_with(|| said(&p.message));
     }
     serde_json::to_value(by_field).expect("texts by text")
 }

@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, NaiveDate, Utc};
 use uuid::Uuid;
 
+use crate::lang::Language;
+
 pub use easy_bizz_app::view;
 pub use easy_bizz_app::{
     AccountInfo, Booking, BookingLine, ChartId, CheckResult, Company, Customer, Datev, Details,
@@ -107,6 +109,9 @@ pub struct ImportedFile {
 
 /// The app core as the screens see it.
 pub trait Backend: Send + Sync + 'static {
+    /// Remembers the app's language on this computer.
+    fn keep_language(&self, language: Language) -> Result<()>;
+
     /// Opens the data this computer worked with last.
     fn start(&self) -> Result<Start>;
     /// Sets up new data for this company.

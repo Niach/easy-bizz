@@ -12,7 +12,9 @@ use crate::backend::{
     Backend, Direction, Draft, Filter, Imported, ImportedFile, InvoiceKind, InvoiceRow, Result,
     Status,
 };
+use crate::lang::{said, t};
 use crate::router::{Ask, CHANGE, Go, OPEN, Request, Route, Tone, Update};
+use crate::tr;
 
 /// The event that takes files in, also when they are dropped.
 pub const IMPORT: &str = "importieren";
@@ -22,6 +24,8 @@ pub const ROUTES: &[Route] = &[
     Route::new(CHANGE, list),
     Route::asking(IMPORT, Ask::Files, import),
     Route::new("zeigen", show),
+    Route::new("alle-durchsuchen", search_all),
+    Route::new("suche-loeschen", clear_search),
     Route::asking("sichern", Ask::Save, back_up),
 ];
 
@@ -32,34 +36,54 @@ fn open(backend: &dyn Backend, request: &Request) -> Result<Update> {
     let unsaved = backup_due(backend.last_backup()?, backend.unsaved_since()?, today);
     Ok(list(backend, request)?
         .set("/state", state)
-        .set("/unsaved", unsaved)
+        .set("/unsaved", unsaved.is_some())
+        .set("/last_backup", unsaved.unwrap_or_default())
         .set("/backup_name", backup_name(today)))
 }
 
 /// So many days an invoice may be in no backup before it is worth a word.
 const UNSAVED_DAYS: i64 = 14;
 
-/// What to say about the backup; empty while there is nothing to say.
+/// When invoices are in no backup for too long: when the last one was made,
+/// empty if there is none.
 fn backup_due(
     last: Option<DateTime<Utc>>,
     unsaved_since: Option<DateTime<Utc>>,
     today: NaiveDate,
-) -> String {
+) -> Option<String> {
     let day = |at: DateTime<Utc>| at.with_timezone(&Local).date_naive();
-    if unsaved_since.is_none_or(|at| (today - day(at)).num_days() < UNSAVED_DAYS) {
-        return String::new();
-    }
-    match last {
-        Some(at) => format!(
-            "Die letzte Sicherung ist vom {}. Neuere Rechnungen fehlen darin.",
-            shown_date(day(at))
-        ),
-        None => "Ihre Rechnungen sind noch nicht gesichert.".into(),
-    }
+    unsaved_since.filter(|at| (today - day(*at)).num_days() >= UNSAVED_DAYS)?;
+    Some(last.map_or_else(String::new, |at| {
+        tr!("Letzte Sicherung am {}", shown_date(day(at)))
+    }))
 }
 
 fn back_up(backend: &dyn Backend, request: &Request) -> Result<Update> {
-    Ok(make_backup(backend, request)?.set("/unsaved", ""))
+    Ok(make_backup(backend, request)?.set("/unsaved", false))
+}
+
+/// The searched text again, in every invoice.
+fn search_all(backend: &dyn Backend, request: &Request) -> Result<Update> {
+    search_again(backend, request, "shown", "alle")
+}
+
+/// Everything the chosen filter has.
+fn clear_search(backend: &dyn Backend, request: &Request) -> Result<Update> {
+    search_again(backend, request, "search", "")
+}
+
+/// The list with one field changed; the search field has the keys again.
+fn search_again(
+    backend: &dyn Backend,
+    request: &Request,
+    field: &'static str,
+    value: &str,
+) -> Result<Update> {
+    let mut request = request.clone();
+    request.data[field] = value.into();
+    Ok(list(backend, &request)?
+        .set(format!("/{field}"), value)
+        .focus("search.field"))
 }
 
 /// The rows as the filter and the search field say.
@@ -93,12 +117,15 @@ fn list(backend: &dyn Backend, request: &Request) -> Result<Update> {
     };
     let today = Local::now().date_naive();
     let found = backend.invoices(&filter)?;
-    rows.extend(found.iter().map(|r| {
-        // What is still to pay, so that the rows add up to the sums.
-        let amount = if unpaid { r.amount_due } else { r.gross };
-        row(r, amount, today)
-    }));
-    let owed = if unpaid { owed(&found) } else { String::new() };
+    let nothing = found.is_empty() && rows.is_empty();
+    let mut update = Update::new();
+    if unpaid {
+        update = update
+            .set("/to_pay", owed(&found, Direction::Incoming, today))
+            .set("/to_get", owed(&found, Direction::Outgoing, today));
+    } else {
+        rows.extend(found.iter().map(|r| row(r, r.gross, today)));
+    }
     // Put aside is out of the way, but a search still finds it.
     if filter.text.is_some() && !waiting && !unpaid {
         let aside = Filter {
@@ -112,32 +139,81 @@ fn list(backend: &dyn Backend, request: &Request) -> Result<Update> {
         status: Some(Status::Review),
         ..Filter::default()
     })?;
-    Ok(Update::new()
+    let view = match (nothing && rows.is_empty(), unpaid) {
+        (true, _) => "nichts",
+        (false, true) => "offen",
+        (false, false) => "liste",
+    };
+    let (title, hint) = nothing_found(shown, text);
+    Ok(update
+        .set("/view", view)
+        .set("/nothing", title)
+        .set("/nothing_hint", hint)
+        .set("/searched", !text.is_empty())
+        .set("/filtered", !text.is_empty() && shown != "alle")
         .set("/rows", rows)
-        .set("/owed", owed)
         .set("/waiting", review.len()))
 }
 
-/// `Noch zu bekommen: 791,84 €  ·  Noch zu zahlen: 236,10 €`
-fn owed(open: &[InvoiceRow]) -> String {
-    let sum = |label: &str, direction| {
-        let mut sums: BTreeMap<&str, Decimal> = BTreeMap::new();
-        for r in open.iter().filter(|r| r.direction == direction) {
-            let currency = r.currency.as_deref().unwrap_or("EUR");
-            *sums.entry(currency).or_default() += r.amount_due.unwrap_or_default();
-        }
-        let sums: Vec<String> = sums.iter().map(|(c, sum)| money(*sum, c)).collect();
-        (!sums.is_empty()).then(|| format!("{label}: {}", sums.join(" und ")))
-    };
-    let sides = [
-        sum("Noch zu bekommen", Direction::Outgoing),
-        sum("Noch zu zahlen", Direction::Incoming),
-    ];
-    sides
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join("  ·  ")
+/// What an empty list says, and where else to look.
+fn nothing_found(shown: &str, text: &str) -> (String, &'static str) {
+    if text.is_empty() {
+        let title = match shown {
+            "erhalten" => t("Noch keine erhaltenen Rechnungen"),
+            "gestellt" => t("Noch keine gestellten Rechnungen"),
+            "offen" => t("Keine offenen Rechnungen"),
+            "klaeren" => t("Nichts zu klären"),
+            _ => t("Keine Rechnungen"),
+        };
+        return (title.into(), "");
+    }
+    match shown {
+        "erhalten" => (
+            tr!("Keine erhaltenen Rechnungen für „{}“", text),
+            t("Suchen Sie auch in gestellten Rechnungen und Entwürfen."),
+        ),
+        "gestellt" => (
+            tr!("Keine gestellten Rechnungen für „{}“", text),
+            t("Suchen Sie auch in erhaltenen Rechnungen."),
+        ),
+        "offen" => (
+            tr!("Keine offenen Rechnungen für „{}“", text),
+            t("Suchen Sie auch in bezahlten Rechnungen und Entwürfen."),
+        ),
+        "klaeren" => (
+            tr!("Nichts zu klären für „{}“", text),
+            t("Suchen Sie auch in den übrigen Rechnungen."),
+        ),
+        _ => (
+            tr!("Keine Rechnungen für „{}“", text),
+            t("Gesucht wird in Namen, Nummern und Dateinamen."),
+        ),
+    }
+}
+
+/// One side's open invoices, the first due on top, and their sum. What is
+/// still to pay counts, so the rows add up to it.
+fn owed(open: &[InvoiceRow], direction: Direction, today: NaiveDate) -> Value {
+    let mut rows: Vec<&InvoiceRow> = open.iter().filter(|r| r.direction == direction).collect();
+    rows.sort_by_key(|r| (r.due_date.is_none(), r.due_date));
+    let mut sums: BTreeMap<&str, Decimal> = BTreeMap::new();
+    for r in &rows {
+        let currency = r.currency.as_deref().unwrap_or("EUR");
+        *sums.entry(currency).or_default() += r.amount_due.unwrap_or_default();
+    }
+    let sums: Vec<String> = sums.iter().map(|(c, sum)| money(*sum, c)).collect();
+    let rows: Vec<Value> = rows
+        .iter()
+        .map(|r| {
+            let mut row = row(r, r.amount_due, today);
+            row["due"] = r
+                .due_date
+                .map_or_else(String::new, |d| tr!("Fällig am {}", shown_date(d)))
+                .into();
+            row
+        })
+        .collect();
+    json!({"sum": sums.join(" + "), "rows": rows})
 }
 
 fn draft_row(backend: &dyn Backend, draft: &Draft) -> Result<Value> {
@@ -146,12 +222,12 @@ fn draft_row(backend: &dyn Backend, draft: &Draft) -> Result<Value> {
     Ok(json!({
         "id": format!("{DRAFT}{}", draft.id),
         "icon": "arrow-up-right",
-        "party": if name.is_empty() { "Ohne Kunden" } else { name },
+        "party": if name.is_empty() { t("Ohne Kunden") } else { name },
         "number": "",
         "date": day(draft.date),
         "due": Value::Null,
         "total": money(gross, "EUR"),
-        "state": "Entwurf",
+        "state": t("Entwurf"),
         "variant": "ghost",
     }))
 }
@@ -162,24 +238,24 @@ fn row(invoice: &InvoiceRow, amount: Option<Decimal>, today: NaiveDate) -> Value
     // Only what is out of the ordinary is worth a word, and only what is
     // still to be done is worth a colour (`outline`, orange in theme.json).
     let (state, variant) = if invoice.cancelled_by.is_some() {
-        ("Storniert", "ghost")
+        (t("Storniert"), "ghost")
     } else if invoice.cancels.is_some() {
-        ("Storno", "ghost")
+        (t("Storno"), "ghost")
     } else if invoice.status == Status::SetAside {
-        ("Beiseitegelegt", "ghost")
+        (t("Beiseitegelegt"), "ghost")
     } else if invoice.duplicate_of.is_some() {
         // Booked all the same: settled.
         let open = invoice.status == Status::Review;
-        ("Doppelt", if open { "outline" } else { "ghost" })
+        (t("Doppelt"), if open { "outline" } else { "ghost" })
     } else if invoice.overdue(today) {
         // Before "Zu klären", which has a list of its own.
-        ("Überfällig", "outline")
+        (t("Überfällig"), "outline")
     } else if invoice.status == Status::Review {
-        ("Zu klären", "outline")
+        (t("Zu klären"), "outline")
     } else if !invoice.e_invoice {
-        ("Keine E-Rechnung", "ghost")
+        (t("Keine E-Rechnung"), "ghost")
     } else if invoice.kind == InvoiceKind::CreditNote {
-        ("Gutschrift", "ghost")
+        (t("Gutschrift"), "ghost")
     } else {
         ("", "ghost")
     };
@@ -206,7 +282,7 @@ fn row(invoice: &InvoiceRow, amount: Option<Decimal>, today: NaiveDate) -> Value
 /// The other side, or at least the file.
 pub(super) fn name(invoice: &InvoiceRow) -> &str {
     let name = invoice.partner.as_deref().or(invoice.file_name.as_deref());
-    name.unwrap_or("Ohne Namen")
+    name.unwrap_or(t("Ohne Namen"))
 }
 
 fn show(_: &dyn Backend, request: &Request) -> Result<Update> {
@@ -233,30 +309,30 @@ fn summary(files: &[ImportedFile]) -> (Tone, String, String) {
     let mut parts = Vec::new();
     if new > 0 {
         parts.push(match plain {
-            0 => format!("{new} neu"),
-            p if p == new => format!("{new} neu, keine E-Rechnung"),
-            p => format!("{new} neu ({p} davon keine E-Rechnung)"),
+            0 => tr!("{} neu", new),
+            p if p == new => tr!("{} neu, keine E-Rechnung", new),
+            p => tr!("{} neu ({} davon keine E-Rechnung)", new, p),
         });
     }
     if known > 0 {
-        parts.push(format!("{known} schon vorhanden"));
+        parts.push(tr!("{} schon vorhanden", known));
     }
     match failed {
         0 => {}
-        1 => parts.push("1 konnte nicht gelesen werden".into()),
-        n => parts.push(format!("{n} konnten nicht gelesen werden")),
+        1 => parts.push(t("1 konnte nicht gelesen werden").into()),
+        n => parts.push(tr!("{} konnten nicht gelesen werden", n)),
     }
     let reasons: Vec<String> = files
         .iter()
         .filter_map(|f| match &f.result {
-            Imported::Unreadable { reason } => Some(format!("{}: {reason}", f.name)),
+            Imported::Unreadable { reason } => Some(format!("{}: {}", f.name, said(reason))),
             _ => None,
         })
         .collect();
     const MOST: usize = 4;
     let mut detail = reasons[..reasons.len().min(MOST)].join("\n");
     if reasons.len() > MOST {
-        detail.push_str(&format!("\nund {} weitere", reasons.len() - MOST));
+        detail.push_str(&tr!("\nund {} weitere", reasons.len() - MOST));
     }
     let tone = match (failed, new + known) {
         (0, _) => Tone::Done,
@@ -317,32 +393,31 @@ mod tests {
         let at = |day: &str| format!("{day}T12:00:00Z").parse::<DateTime<Utc>>().ok();
         let today = "2027-01-20".parse().unwrap();
         let says = |last, since| backup_due(last, since, today);
-        assert_eq!(says(None, None), "");
-        assert_eq!(says(at("2026-01-01"), None), "");
-        assert_eq!(says(None, at("2027-01-07")), "");
+        assert_eq!(says(None, None), None);
+        assert_eq!(says(at("2026-01-01"), None), None);
+        assert_eq!(says(None, at("2027-01-07")), None);
+        // Before the first one there is no date to name.
+        assert_eq!(says(None, at("2027-01-06")).as_deref(), Some(""));
         assert_eq!(
-            says(None, at("2027-01-06")),
-            "Ihre Rechnungen sind noch nicht gesichert."
-        );
-        assert_eq!(
-            says(at("2026-12-03"), at("2026-12-04")),
-            "Die letzte Sicherung ist vom 03.12.2026. Neuere Rechnungen fehlen darin."
+            says(at("2026-12-03"), at("2026-12-04")).as_deref(),
+            Some("Letzte Sicherung am 03.12.2026")
         );
     }
 
     #[test]
     fn what_is_owed_is_summed_by_side_and_currency() {
-        let row = |direction, currency: &str, amount: i64| InvoiceRow {
+        let row = |direction, currency: &str, amount: i64, due: &str| InvoiceRow {
             id: InvoiceId::new(),
             direction,
             kind: InvoiceKind::Invoice,
             number: None,
             date: None,
-            due_date: None,
+            due_date: due.parse().ok(),
             partner: None,
             net: None,
             vat: None,
-            gross: None,
+            // Part of it is paid: what is left counts.
+            gross: Some(Decimal::new(99_999, 2)),
             amount_due: Some(Decimal::new(amount, 2)),
             currency: Some(currency.into()),
             e_invoice: true,
@@ -357,18 +432,50 @@ mod tests {
             received_at: Default::default(),
         };
         let (from_us, to_us) = (Direction::Outgoing, Direction::Incoming);
-        assert_eq!(owed(&[]), "");
+        let today = "2026-12-10".parse().unwrap();
+        let open = [
+            row(to_us, "EUR", 1050, ""),
+            row(to_us, "EUR", 50, "2026-12-12"),
+            row(from_us, "USD", 700, "2026-12-01"),
+            row(to_us, "EUR", 200, "2026-12-07"),
+            row(from_us, "EUR", 100, "2026-12-30"),
+        ];
+        let pay = owed(&open, to_us, today);
+        assert_eq!(pay["sum"], "13,00\u{a0}€");
+        let dues = |side: &Value| -> Vec<(String, String, String)> {
+            let text = |v: &Value| v.as_str().unwrap().to_string();
+            let rows = side["rows"].as_array().unwrap();
+            rows.iter()
+                .map(|r| (text(&r["due"]), text(&r["total"]), text(&r["state"])))
+                .collect()
+        };
+        let said = |due: &str, total: &str, state: &str| {
+            let total = total.replace(' ', "\u{a0}");
+            (due.to_string(), total, state.to_string())
+        };
+        // The first due on top, without a date at the end.
         assert_eq!(
-            owed(&[row(to_us, "EUR", 1050), row(to_us, "EUR", 50)]),
-            "Noch zu zahlen: 11,00\u{a0}€"
+            dues(&pay),
+            [
+                said("Fällig am 07.12.2026", "2,00 €", "Überfällig"),
+                said("Fällig am 12.12.2026", "0,50 €", ""),
+                said("", "10,50 €", ""),
+            ]
         );
+        // Currencies are never added up.
+        let get = owed(&open, from_us, today);
+        assert_eq!(get["sum"], "1,00\u{a0}€ + 7,00\u{a0}$");
+        assert_eq!(dues(&get).len(), 2);
+        assert_eq!(owed(&[], to_us, today), json!({"sum": "", "rows": []}));
+    }
+
+    #[test]
+    fn an_empty_list_says_what_was_looked_for() {
         assert_eq!(
-            owed(&[
-                row(to_us, "EUR", 500),
-                row(from_us, "USD", 700),
-                row(from_us, "EUR", 100),
-            ]),
-            "Noch zu bekommen: 1,00\u{a0}€ und 7,00\u{a0}$  ·  Noch zu zahlen: 5,00\u{a0}€"
+            nothing_found("offen", "Café").0,
+            "Keine offenen Rechnungen für „Café“"
         );
+        assert_eq!(nothing_found("offen", "").0, "Keine offenen Rechnungen");
+        assert_eq!(nothing_found("alle", "x").0, "Keine Rechnungen für „x“");
     }
 }

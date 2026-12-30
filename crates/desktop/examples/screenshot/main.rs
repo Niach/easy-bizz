@@ -5,6 +5,7 @@
 //! cargo run -p easy-bizz-desktop --example screenshot -- \
 //!     [--view <name>]              (default: all; `--view liste` prints them)
 //!     [--theme light|dark]         (default: both)
+//!     [--language de|en]          (default: de)
 //!     [--size 1200x800]
 //!     [--out <folder or file.png>] (default: target/screenshots)
 //! ```
@@ -19,6 +20,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use easy_bizz_desktop::backend::Backend;
+use easy_bizz_desktop::lang::{self, Language};
 use easy_bizz_desktop::router::{OPEN, Request};
 use easy_bizz_desktop::screens::{IMPORT, Screen};
 use easy_bizz_desktop::shell::Shell;
@@ -81,6 +83,19 @@ const VIEWS: &[View] = &[
         Data::Fresh,
         Screen::Setup,
         &[|_, s, cx| press(s, "anlegen", json!({}), cx)],
+    ),
+    view(
+        "einrichten-postleitzahl",
+        Data::Fresh,
+        Screen::Setup,
+        &[
+            |_, s, cx| {
+                let form = json!({"name": "Atelier Birke", "street": "Birkenweg 4",
+                "post_code": "", "city": "Bremen", "vat_id": "", "iban": "", "key": ""});
+                s.put("einrichten", "/form", form, cx)
+            },
+            |_, s, cx| press(s, "anlegen", json!({}), cx),
+        ],
     ),
     view(
         "schluessel",
@@ -158,6 +173,15 @@ const VIEWS: &[View] = &[
         }],
     ),
     view(
+        "gutschrift",
+        Data::Filled,
+        Screen::Invoices,
+        &[|d, s, cx| {
+            let number = d.take_in_credit();
+            look_at(d, s, number, cx)
+        }],
+    ),
+    view(
         "rechnungen-klaeren",
         Data::Filled,
         Screen::Invoices,
@@ -174,8 +198,9 @@ const VIEWS: &[View] = &[
         Data::Filled,
         Screen::Invoices,
         &[|_, s, cx| {
-            let text = "Die letzte Sicherung ist vom 03.12.2026. Neuere Rechnungen fehlen darin.";
-            s.put("rechnungen", "/unsaved", text.into(), cx)
+            let last = easy_bizz_desktop::tr!("Letzte Sicherung am {}", "03.12.2026");
+            s.put("rechnungen", "/last_backup", last.into(), cx);
+            s.put("rechnungen", "/unsaved", true.into(), cx)
         }],
     ),
     view(
@@ -184,6 +209,18 @@ const VIEWS: &[View] = &[
         Screen::Invoices,
         &[
             |_, s, cx| s.put("rechnungen", "/shown", "offen".into(), cx),
+            |_, s, cx| s.open(Screen::Invoices, cx),
+        ],
+    ),
+    view(
+        "rechnungen-nichts",
+        Data::Filled,
+        Screen::Invoices,
+        &[
+            |_, s, cx| {
+                s.put("rechnungen", "/shown", "offen".into(), cx);
+                s.put("rechnungen", "/search", "Café".into(), cx)
+            },
             |_, s, cx| s.open(Screen::Invoices, cx),
         ],
     ),
@@ -344,7 +381,13 @@ const VIEWS: &[View] = &[
                 s.put("buchhaltung", "/month", "2026-10".into(), cx);
                 press(s, "monat", json!({}), cx)
             },
-            |_, s, cx| press(s, "export-pruefen", json!({}), cx),
+            |_, s, cx| {
+                // Where the person's own system would ask for the folder.
+                let home = dirs::home_dir().expect("a home folder");
+                let mut request = Request::new(Screen::Bookkeeping, "ordner");
+                request.paths = vec![home.join("Dokumente/Buchhaltung/Oktober 2026")];
+                s.submit(request, cx)
+            },
         ],
     ),
     view(
@@ -501,6 +544,10 @@ fn args() -> Result<Args, String> {
                     "dark" => vec![Appearance::Dark],
                     _ => return Err(unknown()),
                 }
+            }
+            "--language" => {
+                let language = Language::from_code(&value).ok_or_else(unknown)?;
+                lang::set(language);
             }
             "--size" => {
                 let parts = value.split_once('x').ok_or_else(unknown)?;

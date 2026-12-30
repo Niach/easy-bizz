@@ -47,13 +47,56 @@ pub(crate) fn inbox(reason: &str) -> Reason {
         german => {
             return Reason {
                 text: german.into(),
+                short: short(german).into(),
                 original: None,
             };
         }
     };
     Reason {
         text: text.into(),
+        short: short(text).into(),
         original: Some(reason.into()),
+    }
+}
+
+/// What our stages say, in a few words.
+fn short(text: &str) -> &'static str {
+    const SAID: &[(&str, &str)] = &[
+        ("schon vorhanden", "Möglicherweise doppelt"),
+        ("gibt es schon eine Rechnung", "Möglicherweise doppelt"),
+        ("Empfänger", "Empfänger prüfen"),
+        ("zu wem die Rechnung gehört", "Empfänger prüfen"),
+        ("Ihre Firma", "Empfänger prüfen"),
+        ("normale PDF", "Keine E-Rechnung"),
+        ("Formatfehler", "Formatfehler"),
+        ("gegen die Regeln", "Angaben prüfen"),
+    ];
+    let known = SAID.iter().find(|(part, _)| text.contains(part));
+    known.map_or("Bitte prüfen", |(_, short)| short)
+}
+
+/// Accounting's reasons in a few words.
+fn short_reason(r: &R) -> &'static str {
+    match r {
+        R::ForeignCurrency { .. } => "Fremdwährung",
+        R::InvoiceType { .. } => "Besondere Rechnungsart",
+        R::UnknownSupplier { .. } => "Neuer Lieferant",
+        R::VatCategory { .. } => "Besondere Umsatzsteuer",
+        R::TaxFree { .. } => "Steuerfreie Beträge",
+        R::NoVatBreakdown | R::VatRate { .. } | R::TaxRounding { .. } | R::Tax(_) => {
+            "Umsatzsteuer prüfen"
+        }
+        R::Totals { .. } | R::Precision { .. } => "Beträge prüfen",
+        R::Prepaid { .. } => "Anzahlung verrechnen",
+        R::DocumentNumber { .. } => "Lange Rechnungsnummer",
+        R::CashDifference { .. }
+        | R::CashVatKey { .. }
+        | R::PaymentType { .. }
+        | R::BusinessCase { .. }
+        | R::EmptyClosing => "Kassenabschluss prüfen",
+        R::Refused { message } if message.contains("locked") => "Monat abgeschlossen",
+        R::Unreadable { .. } => "Beträge fehlen",
+        R::PersonalAccounts | R::Refused { .. } => "Von Hand buchen",
     }
 }
 
@@ -120,6 +163,7 @@ pub(crate) fn german(r: &R) -> Reason {
     };
     Reason {
         text,
+        short: short_reason(r).into(),
         original: Some(r.to_string()),
     }
 }
@@ -127,6 +171,19 @@ pub(crate) fn german(r: &R) -> Reason {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reason_has_a_short_form() {
+        let short = |reason: &str| inbox(reason).short;
+        assert_eq!(short(DUPLICATE), "Möglicherweise doppelt");
+        assert_eq!(short(&same_number("A", "1")), "Möglicherweise doppelt");
+        assert_eq!(short("owner unsure"), "Empfänger prüfen");
+        assert_eq!(
+            short("Das ist eine normale PDF ohne E-Rechnung."),
+            "Keine E-Rechnung"
+        );
+        assert_eq!(short("Etwas Neues."), "Bitte prüfen");
+    }
 
     #[test]
     fn german_amounts() {

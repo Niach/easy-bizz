@@ -1,6 +1,7 @@
 $/busy = false
 $/state = ""
 $/tab = "firma"
+$/language = "de"
 $/logo = ""
 $/next = ""
 $/folder = ""
@@ -18,7 +19,10 @@ $/smtp_editing = false
 $/smtp_removing = false
 $/form = {company: {}, datev: {}, next_number: "", mail: {server: "", folder: "", username: "", password: ""}, smtp: {server: "", username: "", password: ""}}
 title = Heading(text="Einstellungen", level="h2")
-head = Stack(direction="horizontal", align="center", style={minHeight: 40}, children=[title])
+language = Segmented(size="sm", style={marginTop: 4}, items=[{label: "Deutsch", value: "de"}, {label: "English", value: "en"}], value=$/language, on={change: Event("sprache")})
+head_row = Stack(direction="horizontal", justify="between", align="center", style={minHeight: 40}, children=[title, language])
+documents = Text(text="Rechnungen und E-Mails an Kunden bleiben auf Deutsch.", variant="muted", align="end", visible=eq(a=$/language, b="en"))
+head = Stack(gap="xs", children=[head_row, documents])
 tabs = Segmented(items=[{label: "Firma", value: "firma"}, {label: "Steuerberatung", value: "steuerberatung"}, {label: "Sicherung", value: "sicherung"}, {label: "Erweiterungen", value: "erweiterungen"}], value=$/tab)
 tabs_row = Stack(direction="horizontal", children=[tabs])
 name = Input(name="name", label="Name", value=$/form/company/name)

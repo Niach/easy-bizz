@@ -202,6 +202,8 @@ impl Filter {
 pub struct Reason {
     /// In German.
     pub text: String,
+    /// In two or three words, for a list.
+    pub short: String,
     /// The technical message, where there is another one.
     pub original: Option<String>,
 }

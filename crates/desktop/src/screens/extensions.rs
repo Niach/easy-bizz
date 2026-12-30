@@ -9,7 +9,9 @@ use super::date;
 use crate::backend::{
     Backend, Extension, Fetched, MailAccount, Result, Settings, SmtpAccount, UserError,
 };
+use crate::lang::{said, t};
 use crate::router::{Request, Tone, Update};
+use crate::tr;
 
 /// The extension on show: the app offers one.
 fn offered(backend: &dyn Backend) -> Result<Extension> {
@@ -23,23 +25,23 @@ pub(super) fn moment(at: DateTime<Utc>, today: NaiveDate) -> String {
     let at = at.with_timezone(&Local);
     let time = at.format("%H:%M");
     match at.date_naive() {
-        day if day == today => format!("heute um {time}"),
-        day => format!("am {} um {time}", date(day)),
+        day if day == today => tr!("heute um {}", time),
+        day => tr!("am {} um {}", date(day), time),
     }
 }
 
 /// `3 neue Rechnungen`
 pub(crate) fn summary(fetched: &Fetched) -> String {
     match fetched.new {
-        0 => "Keine neuen Rechnungen".into(),
-        1 => "1 neue Rechnung".into(),
-        n => format!("{n} neue Rechnungen"),
+        0 => t("Keine neuen Rechnungen").into(),
+        1 => t("1 neue Rechnung").into(),
+        n => tr!("{} neue Rechnungen", n),
     }
 }
 
 /// What the tab shows.
 fn view(e: &Extension) -> Value {
-    let text = |t: &String| json!({"text": t});
+    let text = |t: &String| json!({"text": said(t)});
     let today = Local::now().date_naive();
     let account = e.account.as_ref();
     let last = e.last.as_ref();
@@ -48,8 +50,8 @@ fn view(e: &Extension) -> Value {
         .is_some_and(|p| p.permanent);
     json!({
         "id": e.id,
-        "name": e.name,
-        "description": e.description,
+        "name": said(&e.name),
+        "description": said(&e.description),
         "access": e.access.iter().map(text).collect::<Vec<_>>(),
         "state": match (e.added, account) {
             (false, _) => "neu",
@@ -57,16 +59,16 @@ fn view(e: &Extension) -> Value {
             (true, Some(_)) => "bereit",
         },
         "username": account.map_or("", |a| &a.username),
-        "place": account.map_or(String::new(), |a| format!("{} · Ordner {}", a.server, a.folder)),
-        "when": last.map_or("Noch nicht abgerufen".into(), |l| {
-            format!("Zuletzt abgerufen {}", moment(l.at, today))
+        "place": account.map_or(String::new(), |a| tr!("{} · Ordner {}", a.server, a.folder)),
+        "when": last.map_or(t("Noch nicht abgerufen").into(), |l| {
+            tr!("Zuletzt abgerufen {}", moment(l.at, today))
         }),
         "result": last.filter(|l| l.problem.is_none() || l.new > 0).map_or(String::new(), summary),
-        "problem": last.and_then(|l| l.problem.as_ref()).map_or("", |p| &p.text),
+        "problem": last.and_then(|l| l.problem.as_ref()).map_or(String::new(), |p| said(&p.text)),
         "original": last.and_then(|l| l.problem.as_ref()).map_or("", |p| &p.original),
         "remarks": last.map_or(Vec::new(), |l| l.remarks.iter().map(text).collect()),
         "rhythm": e.every_minutes.filter(|_| !stopped).map_or(String::new(), |m| {
-            format!("Solange easy-bizz offen ist, wird alle {m} Minuten abgerufen.")
+            tr!("Solange easy-bizz offen ist, wird alle {} Minuten abgerufen.", m)
         }),
     })
 }
@@ -99,7 +101,7 @@ pub(super) fn add(backend: &dyn Backend, _: &Request) -> Result<Update> {
 pub(super) fn remove(backend: &dyn Backend, _: &Request) -> Result<Update> {
     let e = offered(backend)?;
     backend.remove_extension(&e.id)?;
-    Ok(show(backend, Update::new())?.done(format!("{} entfernt", e.name)))
+    Ok(show(backend, Update::new())?.done(tr!("{} entfernt", said(&e.name))))
 }
 
 /// Back to the account as it is stored.
@@ -184,7 +186,7 @@ pub(super) fn smtp_connect(backend: &dyn Backend, request: &Request) -> Result<U
         username: typed("username"),
     };
     match backend.set_smtp_account(&account, &typed("password")) {
-        Ok(()) => Ok(show_smtp(backend, Update::new())?.done("E-Mail-Versand eingerichtet")),
+        Ok(()) => Ok(show_smtp(backend, Update::new())?.done(t("E-Mail-Versand eingerichtet"))),
         Err(mut e) if !e.fields.is_empty() => {
             for p in &mut e.fields {
                 p.field = format!("smtp.{}", p.field);
@@ -192,12 +194,12 @@ pub(super) fn smtp_connect(backend: &dyn Backend, request: &Request) -> Result<U
             Err(e)
         }
         Err(e) => Ok(Update::new()
-            .set("/smtp/problem", e.title)
+            .set("/smtp/problem", said(&e.title))
             .set("/smtp/original", e.detail)),
     }
 }
 
 pub(super) fn smtp_remove(backend: &dyn Backend, _: &Request) -> Result<Update> {
     backend.remove_smtp_account()?;
-    Ok(show_smtp(backend, Update::new())?.done("E-Mail-Versand entfernt"))
+    Ok(show_smtp(backend, Update::new())?.done(t("E-Mail-Versand entfernt")))
 }

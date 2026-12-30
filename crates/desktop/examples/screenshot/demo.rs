@@ -126,6 +126,30 @@ impl Received<'_> {
     }
 }
 
+/// The same goods as a credit note: UBL has its own document for it.
+#[allow(dead_code)]
+pub fn credit_note(invoice: &str) -> String {
+    let due = invoice.find("<cbc:DueDate>").expect("a due date");
+    let end = invoice.find("</cbc:DueDate>").expect("its end");
+    let date = &invoice[due + "<cbc:DueDate>".len()..end];
+    let means = "</cbc:PaymentMeansCode>";
+    invoice
+        .replace(&invoice[due..end + "</cbc:DueDate>".len()], "")
+        .replace(
+            means,
+            &format!("{means}<cbc:PaymentDueDate>{date}</cbc:PaymentDueDate>"),
+        )
+        .replace("schema:xsd:Invoice-2", "schema:xsd:CreditNote-2")
+        .replace("<Invoice ", "<CreditNote ")
+        .replace("</Invoice>", "</CreditNote>")
+        .replace(
+            "<cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>",
+            "<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>",
+        )
+        .replace("cac:InvoiceLine", "cac:CreditNoteLine")
+        .replace("cbc:InvoicedQuantity", "cbc:CreditedQuantity")
+}
+
 /// A PDF without an invoice inside: an empty page.
 pub fn plain_pdf() -> Vec<u8> {
     let objects = [
@@ -324,6 +348,22 @@ impl Demo {
         copy.expect("a copy").id
     }
 
+    /// A supplier's credit note for returned plants, as UBL. Gives back its
+    /// number.
+    #[allow(dead_code)]
+    pub fn take_in_credit(&self) -> &'static str {
+        let received = Received {
+            seller: "Gärtnerei Grün GmbH",
+            number: "G-5521",
+            date: "2026-12-02",
+            due: "2026-12-16",
+            rate: 7,
+            lines: &[("Zurückgegebene Pflanzen", "10", "5.00")],
+        };
+        self.take(self.file("G-5521.xml", credit_note(&received.xml())));
+        received.number
+    }
+
     /// An invoice with lines made up of others and an amount collected for a
     /// third party. Gives back its number.
     #[allow(dead_code)]
@@ -387,6 +427,7 @@ impl Demo {
     }
 
     /// Exports the first month, which closes it; what is open is set aside.
+    #[allow(dead_code)]
     pub fn hand_over(&self) {
         let folder = self.folder.path().join("datev");
         std::fs::create_dir_all(&folder).expect("the export folder");
@@ -399,6 +440,7 @@ impl Demo {
     }
 
     /// The tax adviser works with SKR04.
+    #[allow(dead_code)]
     pub fn use_skr04(&self) {
         let mut settings = self.app.settings().expect("settings");
         settings.datev.chart = ChartId::Skr04;

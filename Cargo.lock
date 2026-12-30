@@ -94,7 +94,7 @@ dependencies = [
 
 [[package]]
 name = "accounting"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "einvoice",
@@ -1565,7 +1565,7 @@ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
 name = "datev"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "accounting",
  "chrono",
@@ -1767,7 +1767,7 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
 name = "easy-bizz-app"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "accounting",
  "base64 0.22.1",
@@ -1800,7 +1800,7 @@ dependencies = [
 
 [[package]]
 name = "easy-bizz-desktop"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "dirs 6.0.0",
@@ -1821,6 +1821,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "sys-locale",
  "tempfile",
  "uuid",
  "x11rb",
@@ -1829,7 +1830,7 @@ dependencies = [
 
 [[package]]
 name = "einvoice"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -1857,7 +1858,7 @@ dependencies = [
 
 [[package]]
 name = "einvoice-validate"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "einvoice-validator",
  "einvoice-xml",
@@ -2223,7 +2224,7 @@ dependencies = [
 
 [[package]]
 name = "ext-runtime"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "accounting",
  "base64 0.22.1",
@@ -4026,7 +4027,7 @@ dependencies = [
 
 [[package]]
 name = "intake"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "einvoice",
@@ -5453,7 +5454,7 @@ dependencies = [
 
 [[package]]
 name = "pack-de"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "einvoice-validate",
  "serde",
@@ -8676,7 +8677,7 @@ dependencies = [
 
 [[package]]
 name = "vault"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "aes-gcm",
  "chrono",
@@ -10434,7 +10435,7 @@ dependencies = [
 
 [[package]]
 name = "zugferd"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "einvoice",

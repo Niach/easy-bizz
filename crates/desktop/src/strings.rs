@@ -1,16 +1,22 @@
 //! The words the controls bring themselves (a calendar's buttons, a
-//! field's "Pflichtfeld"), in German.
+//! field's "Pflichtfeld"). The controls speak English on their own.
 
 use std::sync::LazyLock;
 
 use indexmap::IndexMap;
 
+use crate::lang::{self, Language};
+
 static GERMAN: LazyLock<IndexMap<String, String>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../assets/strings.de.json")).expect("strings.de.json")
 });
 
-pub fn german() -> IndexMap<String, String> {
-    GERMAN.clone()
+/// For the app's language.
+pub fn current() -> IndexMap<String, String> {
+    match lang::current() {
+        Language::German => GERMAN.clone(),
+        Language::English => IndexMap::new(),
+    }
 }
 
 #[cfg(test)]

@@ -1,6 +1,8 @@
 //! Buchhaltung: what needs an answer first, then what is booked, then the
 //! month's hand-over to the tax adviser.
 
+use std::path::{Path, PathBuf};
+
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json, to_value};
@@ -11,7 +13,9 @@ use crate::backend::{
     PostingRow, Result, Side, Status, UserError,
 };
 use crate::format::{GermanFormatter, parse_amount};
+use crate::lang::{said, t};
 use crate::router::{Ask, CHANGE, Go, OPEN, Request, Route, Tone, Update};
+use crate::tr;
 
 pub const ROUTES: &[Route] = &[
     Route::new(OPEN, open),
@@ -23,7 +27,9 @@ pub const ROUTES: &[Route] = &[
     Route::new("ablegen", set_aside),
     Route::new("ansehen", look),
     Route::new("export-pruefen", check_export),
-    Route::asking("exportieren", Ask::Folder, export),
+    Route::asking("ordner", Ask::Folder, choose_folder),
+    Route::new("exportieren", export),
+    Route::asking("erneut-exportieren", Ask::Folder, export_again),
 ];
 
 /// Shows the month that was open before, else the newest; an invoice asked
@@ -105,7 +111,7 @@ fn show(backend: &dyn Backend, month: &Month) -> Result<Update> {
     let rows: Vec<Value> = backend.postings(month.month)?.iter().map(posting).collect();
     let closed = month
         .locked_at
-        .map(|at| format!("Abgeschlossen am {}", date(at.date())));
+        .map(|at| tr!("Abgeschlossen am {}", date(at.date())));
     let nothing = rows.is_empty() && open.is_empty();
     Ok(Update::new()
         .set("/month_name", name(month.month))
@@ -117,32 +123,59 @@ fn show(backend: &dyn Backend, month: &Month) -> Result<Update> {
 }
 
 /// The supplier is already named above the reason in all three views.
-pub(super) fn review_text<'a>(party: &str, reason: &'a str) -> &'a str {
+pub(super) fn review_text(party: &str, reason: &str) -> String {
     match reason.strip_prefix(party) {
         Some(" ist ein neuer Lieferant. Bitte bestätigen, auf welches Konto gebucht wird.") => {
-            "Neuer Lieferant. Bitte prüfen Sie das Buchungskonto."
+            t("Neuer Lieferant. Bitte prüfen Sie das Buchungskonto.").into()
         }
-        _ => reason,
+        _ => said(reason),
     }
 }
 
 fn waiting(backend: &dyn Backend, row: &InvoiceRow) -> Result<Value> {
     let reasons = backend.invoice(row.id)?.reasons;
-    let reason = reasons.first().map(|r| r.text.clone()).unwrap_or_default();
+    // Several bills of one supplier often say the same: the date and the
+    // number tell them apart, or at least the file.
+    let day = row.date.unwrap_or_else(|| row.received_at.date_naive());
     let party = super::invoices::name(row);
-    let reason = review_text(party, &reason);
+    let number = row.number.as_deref().filter(|n| !n.trim().is_empty());
+    let known = number.or(row.file_name.as_deref().filter(|f| *f != party));
+    let number = known.map(|n| middle(n, NUMBER_LENGTH));
+    let mut line = vec![date(day)];
+    line.extend(number.clone());
+    line.extend(reasons.first().map(|r| said(&r.short)));
     Ok(json!({
         "id": row.id,
         "party": party,
-        "reason": reason,
+        "line": line.join("  ·  "),
+        "full": known.filter(|n| Some(*n) != number.as_deref()).unwrap_or(""),
         "total": row.gross.map(|g| money(g, row.currency.as_deref().unwrap_or("EUR"))),
     }))
 }
 
+/// So many characters of a number fit beside the date and the reason.
+const NUMBER_LENGTH: usize = 26;
+
+/// `2026/NIEDERLASS…KORREKTUR-2`: the end tells similar numbers apart.
+fn middle(text: &str, most: usize) -> String {
+    let letters: Vec<char> = text.chars().collect();
+    if letters.len() <= most {
+        return text.into();
+    }
+    let end = most / 2;
+    let start = most - 1 - end;
+    let part = |letters: &[char]| letters.iter().collect::<String>();
+    format!(
+        "{}…{}",
+        part(&letters[..start]),
+        part(&letters[letters.len() - end..])
+    )
+}
+
 fn posting(p: &PostingRow) -> Value {
     let state = match (p.reversal, p.reversed) {
-        (true, _) => "Rückbuchung",
-        (_, true) => "Zurückgenommen",
+        (true, _) => t("Rückbuchung"),
+        (_, true) => t("Zurückgenommen"),
         _ => "",
     };
     // Accounts from 70000 are suppliers, theirs grow in Haben; a customer's
@@ -220,7 +253,7 @@ fn question(backend: &dyn Backend, id: InvoiceId) -> Result<Update> {
             account: l.account.to_string(),
             chosen: l.account.to_string(),
             label: if several {
-                format!("{} mit {}", money(l.gross, "EUR"), percent(l.vat_rate))
+                tr!("{} mit {}", money(l.gross, "EUR"), percent(l.vat_rate))
             } else {
                 String::new()
             },
@@ -381,7 +414,7 @@ fn book(backend: &dyn Backend, request: &Request) -> Result<Update> {
     let mut lines = Vec::new();
     for (i, l) in form.lines.iter().enumerate() {
         let Ok(account) = l.account.parse() else {
-            let missing = json!({"account": "Bitte ein Konto wählen."});
+            let missing = json!({"account": t("Bitte ein Konto wählen.")});
             return Ok(Update::new().set(format!("/form/lines/{i}/problems"), missing));
         };
         lines.push(BookingLine {
@@ -403,32 +436,57 @@ fn book(backend: &dyn Backend, request: &Request) -> Result<Update> {
         Ok(more) => more,
         Err(e) => {
             let texts: Vec<String> = match e.fields.as_slice() {
-                [] => vec![e.title, e.detail],
-                fields => fields.iter().map(|f| f.message.clone()).collect(),
+                [] => vec![said(&e.title), said(&e.detail)],
+                fields => fields.iter().map(|f| said(&f.message)).collect(),
             };
             return Ok(Update::new().set("/refused", texts.join("\n").trim()));
         }
     };
     let said = match more {
-        0 => "Gebucht".into(),
-        n => format!("{} Rechnungen dieses Lieferanten gebucht", n + 1),
+        0 => t("Gebucht").into(),
+        n => tr!("{} Rechnungen dieses Lieferanten gebucht", n + 1),
     };
     // The month of the booking date may be another one now.
     let update = reload(backend, request)?.done(said);
     Ok(if request.at("/returning") == true {
         update.go(super::invoice::at(&id.to_string(), Screen::Invoices))
     } else {
-        update
+        to_next(update, request, id)
     })
 }
 
+/// The next waiting invoice has the keys now: the one that followed `done`,
+/// or the first.
+fn to_next(update: Update, request: &Request, done: InvoiceId) -> Update {
+    let ids = |rows: &Value| -> Vec<String> {
+        let rows = rows.as_array().into_iter().flatten();
+        rows.filter_map(|r| Some(r["id"].as_str()?.to_string()))
+            .collect()
+    };
+    let before = ids(request.at("/open"));
+    let Some(at) = before.iter().position(|id| *id == done.to_string()) else {
+        return update;
+    };
+    let left = update.data.iter().rev().find(|(path, _)| path == "/open");
+    let left = left.map(|(_, rows)| ids(rows)).unwrap_or_default();
+    let next = before[at + 1..].iter().find(|id| left.contains(id));
+    match next.or(left.first()) {
+        Some(id) => {
+            let button = format!("open_press.{id}");
+            update.focus(button)
+        }
+        None => update,
+    }
+}
+
 fn set_aside(backend: &dyn Backend, request: &Request) -> Result<Update> {
-    backend.set_aside(asked(request)?)?;
-    let update = reload(backend, request)?.done("Beiseitegelegt, wird nicht gebucht");
+    let id = asked(request)?;
+    backend.set_aside(id)?;
+    let update = reload(backend, request)?.done(t("Beiseitegelegt, wird nicht gebucht"));
     Ok(if request.at("/returning") == true {
         update.go(Go::to(Screen::Invoices))
     } else {
-        update
+        to_next(update, request, id)
     })
 }
 
@@ -451,14 +509,15 @@ fn look(_: &dyn Backend, request: &Request) -> Result<Update> {
 
 // ---- the hand-over ----------------------------------------------------------
 
-/// Says what is in the way before anything happens, else asks.
+/// Says what is in the way before anything happens, else asks for the
+/// folder.
 fn check_export(backend: &dyn Backend, request: &Request) -> Result<Update> {
     let month = current(request)?;
     let blockers = backend.export_blockers(month)?;
     if blockers.is_empty() {
-        return Ok(Update::new().set("/exporting", true));
+        return Ok(Update::new().then("ordner"));
     }
-    let title = format!("{} lässt sich noch nicht exportieren.", name(month));
+    let title = tr!("{} lässt sich noch nicht exportieren.", name(month));
     let settings = backend.settings()?.datev;
     let update = Update::new().say(Tone::Warning, title, blockers.join("\n"));
     // The one thing that is fixed elsewhere: go there.
@@ -468,13 +527,75 @@ fn check_export(backend: &dyn Backend, request: &Request) -> Result<Update> {
     Ok(update)
 }
 
+/// The folder is known: only now does it ask whether to close the month.
+/// Until that is confirmed nothing is written and the month stays open.
+fn choose_folder(backend: &dyn Backend, request: &Request) -> Result<Update> {
+    let folder = chosen_folder(request)?;
+    let month = current(request)?;
+    // The month could be changed while the system's dialog was open.
+    if !backend.export_blockers(month)?.is_empty() {
+        return check_export(backend, request);
+    }
+    let closed: Vec<Period> = backend
+        .months()?
+        .iter()
+        .filter(|m| m.locked_at.is_some())
+        .map(|m| m.month)
+        .collect();
+    let mut later = month.next();
+    while closed.contains(&later) {
+        later = later.next();
+    }
+    Ok(Update::new()
+        .set(
+            "/export",
+            json!({
+                "title": tr!("{} abschließen?", name(month)),
+                "text": tr!("Spätere Änderungen werden im {} gebucht.", name(later)),
+                "folder": folder.display().to_string(),
+                "shown": shown_folder(folder, dirs::home_dir().as_deref()),
+            }),
+        )
+        .set("/exporting", true))
+}
+
+fn chosen_folder(request: &Request) -> Result<&Path> {
+    let folder = request.paths.first();
+    folder
+        .map(PathBuf::as_path)
+        .ok_or_else(|| UserError::new("Es wurde kein Ordner ausgewählt."))
+}
+
+/// `Dokumente / Buchhaltung / Oktober 2026`, from the home folder on.
+fn shown_folder(folder: &Path, home: Option<&Path>) -> String {
+    let inside = home.and_then(|home| folder.strip_prefix(home).ok());
+    match inside.filter(|p| p.components().next().is_some()) {
+        Some(inside) => {
+            let parts: Vec<_> = inside.iter().map(|p| p.to_string_lossy()).collect();
+            parts.join(" / ")
+        }
+        None => folder.display().to_string(),
+    }
+}
+
+/// Closes the month and writes its files where the dialog says.
 fn export(backend: &dyn Backend, request: &Request) -> Result<Update> {
-    let Some(folder) = request.paths.first() else {
+    let folder = request.at("/export/folder").as_str().unwrap_or("");
+    if folder.is_empty() {
         return Err(UserError::new("Es wurde kein Ordner ausgewählt."));
-    };
+    }
+    write_export(backend, request, Path::new(folder))
+}
+
+/// The files of a closed month once more.
+fn export_again(backend: &dyn Backend, request: &Request) -> Result<Update> {
+    write_export(backend, request, chosen_folder(request)?)
+}
+
+fn write_export(backend: &dyn Backend, request: &Request, folder: &Path) -> Result<Update> {
     let month = current(request)?;
     let record = backend.export_datev(month, folder)?;
-    let title = format!(
+    let title = tr!(
         "{} exportiert: {} Dateien in {}",
         name(month),
         record.files.len(),
@@ -487,4 +608,29 @@ fn export(backend: &dyn Backend, request: &Request) -> Result<Update> {
     };
     let update = reload(backend, request)?.set("/exporting", false);
     Ok(update.say(tone, title, record.warnings.join("\n")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_reads_from_home_on() {
+        let home = Path::new("/home/laden");
+        let shown = |folder: &str| shown_folder(Path::new(folder), Some(home));
+        assert_eq!(
+            shown("/home/laden/Dokumente/Oktober 2026"),
+            "Dokumente / Oktober 2026"
+        );
+        assert_eq!(shown("/home/laden"), "/home/laden");
+        assert_eq!(shown("/media/stick"), "/media/stick");
+    }
+
+    #[test]
+    fn a_long_number_keeps_both_ends() {
+        assert_eq!(middle("S-060", 26), "S-060");
+        let long = middle("2026/NIEDERLASSUNG-SÜD/ABTEILUNG-7/KORREKTUR-2", 26);
+        assert_eq!(long, "2026/NIEDERL…7/KORREKTUR-2");
+        assert_eq!(long.chars().count(), 26);
+    }
 }

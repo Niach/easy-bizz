@@ -7,13 +7,14 @@
 //! - [`router`]: from a press to a handler and back.
 //! - [`shell`]: the navigation, the notices, the open screen.
 //! - `menu`: the menu bar of a Mac.
-//! - [`theme`], [`format`](mod@format), [`icons`], [`strings`]: the look and
-//!   the language.
+//! - [`theme`], [`icons`]: the look; [`lang`], [`format`](mod@format),
+//!   [`strings`]: the language.
 
 pub mod app;
 pub mod backend;
 pub mod format;
 pub mod icons;
+pub mod lang;
 #[cfg(target_os = "macos")]
 mod menu;
 mod placement;

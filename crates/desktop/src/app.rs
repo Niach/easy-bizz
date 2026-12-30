@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::backend::*;
+use crate::lang::Language;
 use crate::zugferd_port::Zugferd;
 
 /// The folders of the app on this computer.
@@ -42,6 +43,16 @@ impl Places {
 
     fn note(&self) -> PathBuf {
         self.config.join("easy-bizz.json")
+    }
+
+    fn language_note(&self) -> PathBuf {
+        self.config.join("language")
+    }
+
+    /// The language the person chose, if they did.
+    pub fn language(&self) -> Option<Language> {
+        let code = fs::read_to_string(self.language_note()).ok()?;
+        Language::from_code(code.trim())
     }
 
     /// Copies for other programs to show; emptied at every start.
@@ -206,6 +217,11 @@ fn data_folder(picked: &Path) -> PathBuf {
 }
 
 impl Backend for App {
+    fn keep_language(&self, language: Language) -> Result<()> {
+        fs::create_dir_all(&self.places.config).map_err(io)?;
+        fs::write(self.places.language_note(), language.code()).map_err(io)
+    }
+
     fn start(&self) -> Result<Start> {
         let mut state = self.state();
         if state.locked.is_some() {

@@ -10,9 +10,12 @@ use std::sync::LazyLock;
 use chrono::{Local, Offset, TimeZone};
 use eui_core::format::{
     ByteUnit, DateNames, DateOptions, DateStyle, DateValue, ENGLISH, Formatter, NumberOptions,
-    PluralCategory, RelativeUnit, currency_digits, format_pattern, utc_fields,
+    PluralCategory, RelativeUnit, currency_digits, english_names, format_pattern, utc_fields,
 };
 use rust_decimal::Decimal;
+
+use crate::lang::{self, Language};
+use crate::tr;
 
 /// Keeps a value and its unit on one line (`1.273,82 €`).
 const NBSP: char = '\u{a0}';
@@ -52,14 +55,25 @@ static NAMES: LazyLock<DateNames> = LazyLock::new(|| {
     }
 });
 
-/// The German formatter. Instants are shown in the computer's time zone,
+/// The names in the app's language.
+fn names() -> &'static DateNames {
+    match lang::current() {
+        Language::German => &NAMES,
+        Language::English => english_names(),
+    }
+}
+
+/// The German formatter; in the English app the names are English. Instants are shown in the computer's time zone,
 /// calendar days (`yyyy-mm-dd`) never shift.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct GermanFormatter;
 
 impl Formatter for GermanFormatter {
     fn locale(&self) -> String {
-        "de-DE".into()
+        match lang::current() {
+            Language::German => "de-DE".into(),
+            Language::English => "en-GB".into(),
+        }
     }
 
     fn number(&self, value: f64, options: NumberOptions) -> String {
@@ -117,7 +131,7 @@ impl Formatter for GermanFormatter {
         };
         let fields = utc_fields(value.ms + f64::from(offset) * 60_000.0);
         if let Some(pattern) = &options.format {
-            return format_pattern(pattern, &fields, &NAMES);
+            return format_pattern(pattern, &fields, names());
         }
         let style = options.style.unwrap_or_default();
         let pattern = match style {
@@ -126,18 +140,21 @@ impl Formatter for GermanFormatter {
             DateStyle::Long => "d. MMMM yyyy",
             DateStyle::Full => "EEEE, d. MMMM yyyy",
         };
-        let date = format_pattern(pattern, &fields, &NAMES);
+        let date = format_pattern(pattern, &fields, names());
         if !options.time {
             return date;
         }
         let time = format_pattern("HH:mm", &fields, &NAMES);
         match style {
             DateStyle::Short | DateStyle::Medium => format!("{date}, {time}"),
-            DateStyle::Long | DateStyle::Full => format!("{date} um {time}"),
+            DateStyle::Long | DateStyle::Full => tr!("{} um {}", date, time),
         }
     }
 
     fn relative_time(&self, value: i64, unit: RelativeUnit) -> String {
+        if lang::current() == Language::English {
+            return ENGLISH.relative_time(value, unit);
+        }
         let named = match (unit, value) {
             (RelativeUnit::Second, 0) => Some("jetzt"),
             (RelativeUnit::Minute, 0) => Some("in dieser Minute"),

@@ -5,6 +5,8 @@
 use gpui::{App, KeyBinding, Menu, MenuItem, OsAction, Window, actions};
 use gpui_component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
 
+use crate::lang::t;
+
 actions!(
     easy_bizz,
     [Quit, Hide, HideOthers, ShowAll, Minimize, Zoom, Close]
@@ -26,6 +28,11 @@ pub(crate) fn init(cx: &mut App) {
         KeyBinding::new("cmd-w", Close, None),
     ]);
     // After the keys: the menus show them.
+    show(cx);
+}
+
+/// The menus in the app's language.
+pub(crate) fn show(cx: &mut App) {
     cx.set_menus(menus());
 }
 
@@ -42,25 +49,25 @@ fn on_window(cx: &mut App, f: impl FnOnce(&mut Window) + 'static) {
 fn menus() -> [Menu; 3] {
     [
         Menu::new("easy-bizz").items([
-            MenuItem::action("easy-bizz ausblenden", Hide),
-            MenuItem::action("Andere ausblenden", HideOthers),
-            MenuItem::action("Alle einblenden", ShowAll),
+            MenuItem::action(t("easy-bizz ausblenden"), Hide),
+            MenuItem::action(t("Andere ausblenden"), HideOthers),
+            MenuItem::action(t("Alle einblenden"), ShowAll),
             MenuItem::separator(),
-            MenuItem::action("easy-bizz beenden", Quit),
+            MenuItem::action(t("easy-bizz beenden"), Quit),
         ]),
-        Menu::new("Bearbeiten").items([
-            MenuItem::os_action("Widerrufen", Undo, OsAction::Undo),
-            MenuItem::os_action("Wiederholen", Redo, OsAction::Redo),
+        Menu::new(t("Bearbeiten")).items([
+            MenuItem::os_action(t("Widerrufen"), Undo, OsAction::Undo),
+            MenuItem::os_action(t("Wiederholen"), Redo, OsAction::Redo),
             MenuItem::separator(),
-            MenuItem::os_action("Ausschneiden", Cut, OsAction::Cut),
-            MenuItem::os_action("Kopieren", Copy, OsAction::Copy),
-            MenuItem::os_action("Einsetzen", Paste, OsAction::Paste),
-            MenuItem::os_action("Alles auswählen", SelectAll, OsAction::SelectAll),
+            MenuItem::os_action(t("Ausschneiden"), Cut, OsAction::Cut),
+            MenuItem::os_action(t("Kopieren"), Copy, OsAction::Copy),
+            MenuItem::os_action(t("Einsetzen"), Paste, OsAction::Paste),
+            MenuItem::os_action(t("Alles auswählen"), SelectAll, OsAction::SelectAll),
         ]),
-        Menu::new("Fenster").items([
-            MenuItem::action("Schließen", Close),
-            MenuItem::action("Im Dock ablegen", Minimize),
-            MenuItem::action("Zoomen", Zoom),
+        Menu::new(t("Fenster")).items([
+            MenuItem::action(t("Schließen"), Close),
+            MenuItem::action(t("Im Dock ablegen"), Minimize),
+            MenuItem::action(t("Zoomen"), Zoom),
         ]),
     ]
 }

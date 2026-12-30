@@ -3,8 +3,15 @@ $/state = ""
 $/shown = "alle"
 $/waiting = 0
 $/search = ""
-$/owed = ""
-$/unsaved = ""
+$/view = ""
+$/to_pay = {sum: "", rows: []}
+$/to_get = {sum: "", rows: []}
+$/nothing = ""
+$/nothing_hint = ""
+$/searched = false
+$/filtered = false
+$/unsaved = false
+$/last_backup = ""
 $/backup_name = ""
 $/rows = []
 title = Heading(text="Rechnungen", level="h2")
@@ -12,9 +19,9 @@ import = Button(label=cond(if=$/busy, then="Import läuft …", else="Importiere
 head = Stack(direction="horizontal", justify="between", align="center", style={minHeight: 40}, children=[title, import])
 shown = Segmented(items=[{label: "Alle", value: "alle"}, {label: "Erhalten", value: "erhalten", icon: "arrow-down-left"}, {label: "Gestellt", value: "gestellt", icon: "arrow-up-right"}, {label: "Offen", value: "offen"}, {label: cond(if=lt(a=0, b=$/waiting), then=concat(values=["Zu klären (", $/waiting, ")"]), else="Zu klären"), value: "klaeren"}], value=$/shown)
 search = Input(name="search", label="Suchen", placeholder="Name oder Nummer suchen", variant="box", type="search", value=$/search)
-search_box = Stack(style={width: 280}, children=[search])
+search_clear = Button(icon="ui-close", variant="ghost", size="sm", visible=required(value=$/search), style={position: "absolute", right: 4, top: 4}, on={press: Event("suche-loeschen")})
+search_box = Stack(style={width: 280, position: "relative"}, children=[search, search_clear])
 tools = Stack(direction="horizontal", justify="between", align="center", gap="md", children=[shown, search_box])
-owed = Text(text=$/owed, variant="muted", visible=required(value=$/owed), style={fontVariantNumeric: "tabular-nums"})
 way = Icon(name=$icon, size="sm", tone="primary")
 party = Text(text=$party, variant="label", truncate="end")
 number = Text(text=$number, variant="muted", truncate="end", style={fontVariantNumeric: "tabular-nums"})
@@ -23,12 +30,47 @@ due = Text(text=formatDate(value=$due, format="dd.MM.yyyy"), variant="muted", vi
 total = Text(text=$total, variant="label", align="end", style={fontVariantNumeric: "tabular-nums"})
 badge = Badge(text=$state, variant=$variant, visible=required(value=$state))
 state = Box(style={display: "flex", alignItems: "center", minHeight: 24}, children=[badge])
-list = Table(columns=[{key: "icon", label: "", type: "slot", slot: "way", width: 44}, {key: "party", label: "Name", type: "slot", slot: "party"}, {key: "number", label: "Nummer", type: "slot", slot: "number", width: 148}, {key: "date", label: "Datum", type: "slot", slot: "date", width: 108}, {key: "due", label: "Fällig", type: "slot", slot: "due", width: 108}, {key: "total", label: "Betrag", type: "slot", slot: "total", align: "end", width: 136}, {key: "state", label: "Status", type: "slot", slot: "state", width: 142}], rows=$/rows, rowKey="id", emptyText="Nichts gefunden", slots={way: way, party: party, number: number, date: date, due: due, total: total, state: state}, on={rowPress: Event("zeigen", {id: $id})})
-list_card = Card(padded=false, children=[list])
-unsaved_text = Text(text=$/unsaved, variant="muted", style={flexGrow: 1, flexShrink: 1, minWidth: 0})
-unsaved_save = Button(label="Jetzt sichern", variant="outline", size="sm", disabled=$/busy, on={press: Event("sichern", {name: $/backup_name})})
-unsaved = Stack(direction="horizontal", gap="md", align="center", children=[unsaved_text, unsaved_save], visible=required(value=$/unsaved))
-filled = Stack(gap="lg", children=[unsaved, tools, owed, list_card], visible=eq(a=$/state, b="liste"))
+list = Table(columns=[{key: "icon", label: "", type: "slot", slot: "way", width: 44}, {key: "party", label: "Name", type: "slot", slot: "party"}, {key: "number", label: "Nummer", type: "slot", slot: "number", width: 148}, {key: "date", label: "Datum", type: "slot", slot: "date", width: 108}, {key: "due", label: "Fällig", type: "slot", slot: "due", width: 108}, {key: "total", label: "Betrag", type: "slot", slot: "total", align: "end", width: 136}, {key: "state", label: "Status", type: "slot", slot: "state", width: 142}], rows=$/rows, rowKey="id", slots={way: way, party: party, number: number, date: date, due: due, total: total, state: state}, on={rowPress: Event("zeigen", {id: $id})})
+list_card = Card(padded=false, children=[list], visible=eq(a=$/view, b="liste"))
+pay_title = Text(text="Sie zahlen", variant="label", style={color: "$color.accentForeground", fontSize: 16, fontWeight: 600})
+pay_sum = Text(text=$/to_pay/sum, variant="label", style={color: "$color.accentForeground", fontSize: 16, fontWeight: 600, fontVariantNumeric: "tabular-nums"})
+pay_head = Stack(direction="horizontal", justify="between", align="center", style={backgroundColor: "$color.secondary", paddingVertical: 12, paddingHorizontal: 20}, children=[pay_title, pay_sum])
+pay_party = Text(text=$party, variant="label", truncate="end")
+pay_number = Text(text=$number, variant="muted", truncate="end", style={fontVariantNumeric: "tabular-nums"})
+pay_due = Text(text=$due, truncate="end", style={fontVariantNumeric: "tabular-nums"})
+pay_badge = Badge(text=$state, variant=$variant, visible=required(value=$state))
+pay_state = Box(style={display: "flex", alignItems: "center", minHeight: 24}, children=[pay_badge])
+pay_total = Text(text=$total, variant="label", align="end", style={fontVariantNumeric: "tabular-nums"})
+pay_list = Table(header=false, columns=[{key: "party", label: "Name", type: "slot", slot: "party"}, {key: "number", label: "Nummer", type: "slot", slot: "number", width: 156}, {key: "due", label: "Fällig", type: "slot", slot: "due", width: 184}, {key: "state", label: "Status", type: "slot", slot: "state", width: 128}, {key: "total", label: "Betrag", type: "slot", slot: "total", align: "end", width: 136}], rows=$/to_pay/rows, rowKey="id", slots={party: pay_party, number: pay_number, due: pay_due, state: pay_state, total: pay_total}, on={rowPress: Event("zeigen", {id: $id})})
+pay_group = Stack(gap="none", children=[pay_head, pay_list])
+pay_card = Card(padded=false, children=[pay_group], visible=lt(a=0, b=len(value=$/to_pay/rows)))
+get_title = Text(text="Sie bekommen", variant="label", style={color: "$color.accentForeground", fontSize: 16, fontWeight: 600})
+get_sum = Text(text=$/to_get/sum, variant="label", style={color: "$color.accentForeground", fontSize: 16, fontWeight: 600, fontVariantNumeric: "tabular-nums"})
+get_head = Stack(direction="horizontal", justify="between", align="center", style={backgroundColor: "$color.secondary", paddingVertical: 12, paddingHorizontal: 20}, children=[get_title, get_sum])
+get_party = Text(text=$party, variant="label", truncate="end")
+get_number = Text(text=$number, variant="muted", truncate="end", style={fontVariantNumeric: "tabular-nums"})
+get_due = Text(text=$due, truncate="end", style={fontVariantNumeric: "tabular-nums"})
+get_badge = Badge(text=$state, variant=$variant, visible=required(value=$state))
+get_state = Box(style={display: "flex", alignItems: "center", minHeight: 24}, children=[get_badge])
+get_total = Text(text=$total, variant="label", align="end", style={fontVariantNumeric: "tabular-nums"})
+get_list = Table(header=false, columns=[{key: "party", label: "Name", type: "slot", slot: "party"}, {key: "number", label: "Nummer", type: "slot", slot: "number", width: 156}, {key: "due", label: "Fällig", type: "slot", slot: "due", width: 184}, {key: "state", label: "Status", type: "slot", slot: "state", width: 128}, {key: "total", label: "Betrag", type: "slot", slot: "total", align: "end", width: 136}], rows=$/to_get/rows, rowKey="id", slots={party: get_party, number: get_number, due: get_due, state: get_state, total: get_total}, on={rowPress: Event("zeigen", {id: $id})})
+get_group = Stack(gap="none", children=[get_head, get_list])
+get_card = Card(padded=false, children=[get_group], visible=lt(a=0, b=len(value=$/to_get/rows)))
+owed = Stack(gap="lg", children=[pay_card, get_card], visible=eq(a=$/view, b="offen"))
+nothing_title = Heading(text=$/nothing, level="h4", style={textAlign: "center"})
+nothing_hint = Text(text=$/nothing_hint, variant="muted", align="center", visible=required(value=$/nothing_hint))
+nothing_clear = Button(label="Suche löschen", variant="outline", disabled=$/busy, on={press: Event("suche-loeschen")})
+nothing_all = Button(label="In allen Rechnungen suchen", disabled=$/busy, visible=$/filtered, on={press: Event("alle-durchsuchen")})
+nothing_go = Stack(direction="horizontal", gap="md", justify="center", style={paddingTop: 8}, children=[nothing_clear, nothing_all], visible=$/searched)
+nothing_stack = Stack(gap="sm", align="center", style={paddingVertical: 24}, children=[nothing_title, nothing_hint, nothing_go])
+nothing = Card(children=[nothing_stack], visible=eq(a=$/view, b="nichts"))
+unsaved_title = Text(text="Neuere Rechnungen sind noch nicht gesichert.", variant="label", style={fontSize: 16, fontWeight: 600})
+unsaved_last = Text(text=$/last_backup, variant="muted", visible=required(value=$/last_backup))
+unsaved_text = Stack(gap="xs", style={flexShrink: 1, minWidth: 0}, children=[unsaved_title, unsaved_last])
+unsaved_save = Button(label="Jetzt sichern", variant="outline", disabled=$/busy, on={press: Event("sichern", {name: $/backup_name})})
+unsaved_row = Stack(direction="horizontal", align="center", style={gap: 48, paddingVertical: 12, paddingHorizontal: 20}, children=[unsaved_text, unsaved_save])
+unsaved = Card(padded=false, children=[unsaved_row], visible=$/unsaved)
+filled = Stack(gap="lg", children=[unsaved, tools, owed, list_card, nothing], visible=eq(a=$/state, b="liste"))
 empty_icon = Icon(name="arrow-down", tone="primary")
 empty_disc = Box(style={display: "flex", alignItems: "center", justifyContent: "center", width: 56, height: 56, borderRadius: "$radius.full", backgroundColor: "$color.accent"}, children=[empty_icon])
 empty_text = Text(text="Ziehen Sie Rechnungen hierher oder wählen Sie Dateien aus.", align="center")

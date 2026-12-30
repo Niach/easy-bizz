@@ -14,7 +14,9 @@ use crate::backend::{
     Backend, Customer, Draft, DraftLine, FieldProblem, IssueFormat, Preview, Result, TaxFree,
 };
 use crate::format::parse_amount;
+use crate::lang::{said, t};
 use crate::router::{CHANGE, Go, OPEN, Request, Route, Update, problems};
+use crate::tr;
 
 pub const ROUTES: &[Route] = &[
     Route::new(OPEN, open),
@@ -88,6 +90,14 @@ impl Default for Line {
             rate: "19".into(),
             taxed: "19".into(),
         }
+    }
+}
+
+impl Line {
+    /// Something typed is no number, or the tax rate is still to be chosen.
+    fn has_no_sum(&self, without_rate: bool) -> bool {
+        let wrong = |text: &str| !text.trim().is_empty() && parse_number(text).is_none();
+        wrong(&self.quantity) || wrong(&self.price) || (self.rate.is_empty() && !without_rate)
     }
 }
 
@@ -320,8 +330,16 @@ fn show(backend: &dyn Backend, request: &Request, update: Update, form: &Form) -
     let (draft, wrong) = form.draft();
     let preview = backend.preview(&draft)?;
     let customers = backend.customers()?;
+    // Without every number there is no sum, rather than a wrong one.
+    let small_business = backend.settings()?.company.small_business;
+    let unknown = form.lines.iter().any(|l| l.has_no_sum(small_business));
+    let totals = if unknown {
+        json!({"lines": [], "gross": "–", "breakdown": "", "known": false})
+    } else {
+        sums(&preview)
+    };
     let mut update = update
-        .set("/sums", sums(&preview))
+        .set("/sums", totals)
         .set("/without_vat", form.without_vat())
         .set("/xrechnung", form.format == "xrechnung")
         .set("/suggestions", suggestions(&customers, &form.customer.name));
@@ -329,10 +347,13 @@ fn show(backend: &dyn Backend, request: &Request, update: Update, form: &Form) -
         update = update.set(format!("/form/lines/{i}/menu"), line_menu(form, line));
     }
     for (i, line) in preview.content.lines.iter().enumerate() {
-        update = update.set(
-            format!("/form/lines/{i}/total"),
-            money(line.net.unwrap_or_default(), "EUR"),
-        );
+        let typed = form.lines.get(i);
+        let total = if typed.is_some_and(|l| l.has_no_sum(true)) {
+            "–".into()
+        } else {
+            money(line.net.unwrap_or_default(), "EUR")
+        };
+        update = update.set(format!("/form/lines/{i}/total"), total);
     }
     if request.at("/tried") == &Value::Bool(true) {
         update = mark(update, form, &all_problems(form, wrong, preview.problems));
@@ -343,13 +364,13 @@ fn show(backend: &dyn Backend, request: &Request, update: Update, form: &Form) -
 /// What can be done with a line besides filling it in.
 fn line_menu(form: &Form, line: &Line) -> Value {
     let description = if line.described {
-        "Beschreibung entfernen"
+        t("Beschreibung entfernen")
     } else {
-        "Beschreibung hinzufügen"
+        t("Beschreibung hinzufügen")
     };
     let mut items = vec![json!({"label": description, "value": "beschreibung"})];
     if form.lines.len() > 1 {
-        items.push(json!({"label": "Position entfernen", "value": "weg", "destructive": true}));
+        items.push(json!({"label": t("Position entfernen"), "value": "weg", "destructive": true}));
     }
     items.into()
 }
@@ -413,7 +434,7 @@ fn mark(update: Update, form: &Form, found: &[FieldProblem]) -> Update {
                 let field = if field == "vat_rate" { "rate" } else { field };
                 lines[i]
                     .entry(field.to_string())
-                    .or_insert_with(|| p.message.clone().into());
+                    .or_insert_with(|| said(&p.message).into());
             }
             _ if FIELDS.contains(&p.field.as_str()) => {}
             _ => rest.push(p),
@@ -423,11 +444,14 @@ fn mark(update: Update, form: &Form, found: &[FieldProblem]) -> Update {
         update = update.set(format!("/form/lines/{i}/problems"), Value::Object(line));
     }
     let settings = rest.iter().any(|p| p.field.starts_with("company"));
-    let rest: Vec<Value> = rest.iter().map(|p| json!({"text": p.message})).collect();
+    let rest: Vec<Value> = rest
+        .iter()
+        .map(|p| json!({"text": said(&p.message)}))
+        .collect();
     let summary = match found.len() {
         0 => String::new(),
-        1 => "Bitte prüfen Sie eine Angabe.".into(),
-        n => format!("Bitte prüfen Sie {n} Angaben."),
+        1 => t("Bitte prüfen Sie eine Angabe.").into(),
+        n => tr!("Bitte prüfen Sie {} Angaben.", n),
     };
     update
         .set("/summary", summary)
@@ -436,16 +460,31 @@ fn mark(update: Update, form: &Form, found: &[FieldProblem]) -> Update {
         .set("/rest_in_settings", settings)
 }
 
+/// The totals as the core calculates them, and how they come about:
+/// `219,00 € + 14,28 € (7 %) + 2,85 € (19 %)`.
 fn sums(preview: &Preview) -> Value {
-    let mut sums = vec![json!({"label": "Netto", "value": money(preview.net, "EUR")})];
+    let mut breakdown = money(preview.net, "EUR");
+    for v in &preview.content.vat {
+        let rate = percent(v.rate.unwrap_or_default());
+        breakdown.push_str(&format!(" + {} ({rate})", money(v.vat, "EUR")));
+    }
+    if preview.vat.is_zero() {
+        breakdown.clear();
+    }
+    let mut sums = vec![json!({"label": t("Netto"), "value": money(preview.net, "EUR")})];
     for v in &preview.content.vat {
         let label = match &v.exemption {
             Some(reason) => reason.clone(),
-            None => format!("Umsatzsteuer {}", percent(v.rate.unwrap_or_default())),
+            None => tr!("Umsatzsteuer {}", percent(v.rate.unwrap_or_default())),
         };
         sums.push(json!({"label": label, "value": money(v.vat, "EUR")}));
     }
-    json!({"lines": sums, "gross": money(preview.gross, "EUR")})
+    json!({
+        "lines": sums,
+        "gross": money(preview.gross, "EUR"),
+        "breakdown": breakdown,
+        "known": true,
+    })
 }
 
 /// Known customers that could be meant; none once the name is complete.
@@ -580,7 +619,7 @@ fn ask_without_vat(backend: &dyn Backend, request: &Request, form: Form) -> Resu
     let now = backend.preview(&draft)?;
     let then = backend.preview(&without_vat(&form).draft().0)?;
     let rate = |l: &Line| match l.rate.as_str() {
-        "" => "offen".to_string(),
+        "" => t("offen").to_string(),
         rate => format!("{rate}\u{a0}%"),
     };
     let rows: Vec<Value> = form
@@ -590,7 +629,7 @@ fn ask_without_vat(backend: &dyn Backend, request: &Request, form: Form) -> Resu
         .enumerate()
         .map(|(i, (l, shown))| {
             let name = match l.name.trim() {
-                "" => format!("Position {}", i + 1),
+                "" => tr!("Position {}", i + 1),
                 name => name.to_string(),
             };
             json!({"name": name, "from": rate(l), "net": money(shown.net.unwrap_or_default(), "EUR")})
@@ -605,19 +644,19 @@ fn ask_without_vat(backend: &dyn Backend, request: &Request, form: Form) -> Resu
     rates.sort_by_key(|r| r.parse::<u32>().ok());
     let rates: Vec<String> = rates.iter().map(|r| format!("{r}\u{a0}%")).collect();
     let asked = json!({
-        "text": format!(
+        "text": tr!(
             "{} Positionen ändern sich. Wählen Sie anschließend den Grund für 0\u{a0}%.",
-            if two { "Beide".to_string() } else { format!("Alle {}", form.lines.len()) },
+            if two { t("Beide").to_string() } else { tr!("Alle {}", form.lines.len()) },
         ),
         "rows": rows,
         // An amount that is no number yet has no total to show.
         "from": if wrong.is_empty() { money(now.gross, "EUR") } else { String::new() },
         "to": money(then.gross, "EUR"),
         "keep": match rates.as_slice() {
-            [one] => format!("Mit „Zurück“ bleibt es bei {one}."),
-            several => format!("Mit „Zurück“ bleiben {} erhalten.", several.join(" und ")),
+            [one] => tr!("Mit „Zurück“ bleibt es bei {}.", one),
+            several => tr!("Mit „Zurück“ bleiben {} erhalten.", several.join(t(" und "))),
         },
-        "confirm": format!("{} auf 0\u{a0}% setzen", if two { "Beide" } else { "Alle" }),
+        "confirm": tr!("{} auf 0\u{a0}% setzen", if two { t("Beide") } else { t("Alle") }),
     });
     Ok(set_lines(backend, request, form)?
         .set("/zero", asked)
@@ -662,17 +701,18 @@ fn check_form(backend: &dyn Backend, mut form: Form, kept: &str) -> Result<Updat
             .set("/address", "")
             .set("/addressing", true));
     }
-    let mut question = format!(
-        "Rechnung {} an {} über {gross}. Danach lässt sie sich nicht mehr ändern, nur stornieren.",
+    let mut question = tr!(
+        "Rechnung {} an {} über {}. Danach lässt sie sich nicht mehr ändern, nur stornieren.",
         preview.number,
         customer.name.trim(),
+        gross,
     );
     // A new name over the details of another customer: another one, or the
     // same with a new name. Only the person knows.
     if stored(customer, &known).is_none()
         && let Some(other) = known.iter().find(|c| shares(customer, c))
     {
-        question.push_str(&format!(
+        question.push_str(&tr!(
             "\n\nBitte prüfen: Adresse oder Kundendaten sind bisher die von {}.",
             other.name
         ));
@@ -756,17 +796,17 @@ fn addresses(typed: &Customer, last: &Customer, known: &[Customer], gross: &str)
     };
     let differ = details(typed) != details(&last_time);
     let what = if address(typed) == address(last) {
-        "Die Angaben im Entwurf weichen vom letzten Beleg ab."
+        t("Die Angaben im Entwurf weichen vom letzten Beleg ab.")
     } else {
-        "Die Adresse im Entwurf weicht vom letzten Beleg ab."
+        t("Die Adresse im Entwurf weicht vom letzten Beleg ab.")
     };
     json!({
         "who": format!("{} · {gross}", last.name),
         "text": what,
         "options": [
-            {"value": "entwurf", "label": "Im Entwurf", "address": address(typed),
+            {"value": "entwurf", "label": t("Im Entwurf"), "address": address(typed),
              "more": if differ { more(typed) } else { String::new() }},
-            {"value": "zuletzt", "label": format!("Zuletzt für {} verwendet", last.name),
+            {"value": "zuletzt", "label": tr!("Zuletzt für {} verwendet", last.name),
              "address": address(last),
              "more": if differ { more(&last_time) } else { String::new() }},
         ],
@@ -804,7 +844,7 @@ fn issue(backend: &dyn Backend, request: &Request) -> Result<Update> {
     let invoice = backend.issue(id)?;
     let number = backend.invoice(invoice)?.row.number.unwrap_or_default();
     Ok(fill(backend, Update::new(), Form::default())?
-        .done(format!("Rechnung {number} ausgestellt"))
+        .done(tr!("Rechnung {} ausgestellt", number))
         .go(super::invoice::at(&invoice.to_string(), Screen::Invoices)))
 }
 
@@ -818,7 +858,9 @@ fn more(backend: &dyn Backend, request: &Request) -> Result<Update> {
     if !form.id.is_nil() {
         backend.delete_draft(form.id)?;
     }
-    Ok(empty.done("Entwurf gelöscht").go(Go::to(Screen::Invoices)))
+    Ok(empty
+        .done(t("Entwurf gelöscht"))
+        .go(Go::to(Screen::Invoices)))
 }
 
 fn to_settings(_: &dyn Backend, _: &Request) -> Result<Update> {

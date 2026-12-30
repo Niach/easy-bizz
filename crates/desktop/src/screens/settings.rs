@@ -9,10 +9,13 @@ use serde_json::{json, to_value};
 use super::extensions;
 use super::setup::{key_lines, write_key};
 use crate::backend::{Backend, ChartId, Company, FieldProblem, Result, UserError};
+use crate::lang::{self, Language, t};
 use crate::router::{Ask, OPEN, Request, Route, Tone, Update};
+use crate::tr;
 
 pub const ROUTES: &[Route] = &[
     Route::new(OPEN, open),
+    Route::new("sprache", choose_language),
     Route::new("speichern", save),
     Route::asking("logo-waehlen", Ask::File, choose_logo),
     Route::new("logo-entfernen", remove_logo),
@@ -56,7 +59,10 @@ fn open(backend: &dyn Backend, request: &Request) -> Result<Update> {
     };
     // Empty while it can be chosen.
     let chart_note = if backend.chart_fixed()? {
-        format!("Kontenrahmen: {chart}. Er steht seit dem ersten Export fest.")
+        tr!(
+            "Kontenrahmen: {}. Er steht seit dem ersten Export fest.",
+            chart
+        )
     } else {
         String::new()
     };
@@ -73,6 +79,7 @@ fn open(backend: &dyn Backend, request: &Request) -> Result<Update> {
     let tab = request.at("/tab").as_str().unwrap_or("");
     let update = Update::new()
         .set("/tab", if tab.is_empty() { "firma" } else { tab })
+        .set("/language", lang::current().code())
         .set("/form", to_value(form).expect("plain values"))
         .set("/chart_note", chart_note)
         .set("/next", next)
@@ -84,13 +91,34 @@ fn open(backend: &dyn Backend, request: &Request) -> Result<Update> {
     // The rest is there to work with, whatever is wrong with the logo.
     let update = match backend.logo() {
         Ok(logo) => update.set("/logo", picture(logo)),
-        Err(e) => {
-            update
-                .set("/logo", "")
-                .say(Tone::Warning, "Ihr Logo lässt sich nicht lesen.", e.detail)
-        }
+        Err(e) => update.set("/logo", "").say(
+            Tone::Warning,
+            t("Ihr Logo lässt sich nicht lesen."),
+            e.detail,
+        ),
     };
     extensions::show(backend, update)
+}
+
+/// The app's language, at once and from now on.
+pub(super) fn speak(backend: &dyn Backend, request: &Request) -> Result<Update> {
+    let chosen = request.at("/language").as_str().unwrap_or("");
+    let language = Language::from_code(chosen).unwrap_or_default();
+    backend.keep_language(language)?;
+    lang::set(language);
+    Ok(Update::new().language())
+}
+
+fn choose_language(backend: &dyn Backend, request: &Request) -> Result<Update> {
+    let mut update = speak(backend, request)?;
+    // What the app wrote is written again; what was typed stays.
+    let ours = ["/chart_note", "/backup_name", "/backed_up", "/extension"];
+    let again = open(backend, request)?.data;
+    let again = again
+        .into_iter()
+        .filter(|(path, _)| ours.contains(&&**path));
+    update.data.extend(again);
+    Ok(update)
 }
 
 /// The most pixels a side of the logo gets on the screen.
@@ -112,12 +140,12 @@ fn choose_logo(backend: &dyn Backend, request: &Request) -> Result<Update> {
     backend.set_logo(file)?;
     Ok(Update::new()
         .set("/logo", picture(backend.logo()?))
-        .done("Logo gespeichert"))
+        .done(t("Logo gespeichert")))
 }
 
 fn remove_logo(backend: &dyn Backend, _: &Request) -> Result<Update> {
     backend.remove_logo()?;
-    Ok(Update::new().set("/logo", "").done("Logo entfernt"))
+    Ok(Update::new().set("/logo", "").done(t("Logo entfernt")))
 }
 
 /// `RE-2027-0012` → `12`
@@ -159,17 +187,17 @@ fn save(backend: &dyn Backend, request: &Request) -> Result<Update> {
     {
         backend.set_next_number(next)?;
     }
-    Ok(open(backend, request)?.done("Einstellungen gespeichert"))
+    Ok(open(backend, request)?.done(t("Einstellungen gespeichert")))
 }
 
 pub(super) fn backup_name(today: NaiveDate) -> String {
-    format!("easy-bizz Sicherung {today}.zip")
+    tr!("easy-bizz Sicherung {}.zip", today)
 }
 
 fn backed_up(backend: &dyn Backend, today: NaiveDate) -> Result<String> {
     Ok(match backend.last_backup()? {
-        Some(at) => format!("Letzte Sicherung {}", extensions::moment(at, today)),
-        None => "Noch keine Sicherung".into(),
+        Some(at) => tr!("Letzte Sicherung {}", extensions::moment(at, today)),
+        None => t("Noch keine Sicherung").into(),
     })
 }
 
@@ -183,7 +211,7 @@ pub(super) fn make_backup(backend: &dyn Backend, request: &Request) -> Result<Up
         return Err(UserError::new("Es wurde keine Datei ausgewählt."));
     };
     backend.backup(file)?;
-    Ok(Update::new().done(format!("Sicherung gespeichert: {}", file.display())))
+    Ok(Update::new().done(tr!("Sicherung gespeichert: {}", file.display())))
 }
 
 /// The backup becomes the open data; what was open stays where it is.
@@ -192,7 +220,9 @@ fn restore(backend: &dyn Backend, request: &Request) -> Result<Update> {
         return Err(UserError::new("Es wurde keine Datei ausgewählt."));
     };
     backend.restore(file)?;
-    Ok(Update::new().done("Sicherung wiederhergestellt").restart())
+    Ok(Update::new()
+        .done(t("Sicherung wiederhergestellt"))
+        .restart())
 }
 
 fn show_key(backend: &dyn Backend, _: &Request) -> Result<Update> {
@@ -201,7 +231,7 @@ fn show_key(backend: &dyn Backend, _: &Request) -> Result<Update> {
 
 fn save_key(backend: &dyn Backend, request: &Request) -> Result<Update> {
     write_key(backend, request)?;
-    Ok(Update::new().done("Wiederherstellungsschlüssel gespeichert"))
+    Ok(Update::new().done(t("Wiederherstellungsschlüssel gespeichert")))
 }
 
 #[cfg(test)]

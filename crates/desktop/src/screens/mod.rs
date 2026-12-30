@@ -21,6 +21,7 @@ use rust_decimal::prelude::ToPrimitive;
 use serde_json::{Value, json};
 
 use crate::format::GermanFormatter;
+use crate::lang::t;
 use crate::router::Route;
 
 pub(crate) use extensions::summary as fetch_summary;
@@ -233,16 +234,16 @@ fn percent(rate: Decimal) -> String {
     format!("{}\u{a0}%", number(rate))
 }
 
-/// The UN/ECE units invoices use, in German; any other code as it is.
+/// The UN/ECE units invoices use, in words; any other code as it is.
 fn unit(code: &str) -> &str {
     match code {
-        "C62" | "H87" | "EA" | "PCE" | "XPP" => "Stück",
-        "HUR" => "Std.",
-        "MIN" => "Min.",
-        "DAY" => "Tage",
-        "WEE" => "Wochen",
-        "MON" => "Monate",
-        "ANN" => "Jahre",
+        "C62" | "H87" | "EA" | "PCE" | "XPP" => t("Stück"),
+        "HUR" => t("Std."),
+        "MIN" => t("Min."),
+        "DAY" => t("Tage"),
+        "WEE" => t("Wochen"),
+        "MON" => t("Monate"),
+        "ANN" => t("Jahre"),
         "KGM" => "kg",
         "GRM" => "g",
         "TNE" => "t",
@@ -252,11 +253,11 @@ fn unit(code: &str) -> &str {
         "MTQ" => "m³",
         "LTR" => "l",
         "KWH" => "kWh",
-        "LS" => "pauschal",
+        "LS" => t("pauschal"),
         "P1" => "%",
-        "SET" => "Set",
-        "PR" => "Paar",
-        "XPK" | "XPA" => "Packung",
+        "SET" => t("Set"),
+        "PR" => t("Paar"),
+        "XPK" | "XPA" => t("Packung"),
         code => code,
     }
 }

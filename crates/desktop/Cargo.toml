@@ -33,6 +33,8 @@ gpui-component-assets = { package = "gpui-kit-assets", version = "=0.9.0" }
 chrono = { version = "0.4.45", default-features = false, features = ["std", "clock"] }
 # Where the operating system keeps an app's data.
 dirs = "6.0.0"
+# Its language.
+sys-locale = "0.3.2"
 futures = { version = "0.3", default-features = false, features = ["std"] }
 indexmap = "2"
 rust_decimal = { version = "1.43.0", default-features = false, features = ["std"] }

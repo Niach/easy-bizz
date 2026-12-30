@@ -8,6 +8,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use eui_core::express::compile;
+use eui_core::format::Formatter;
+use eui_core::surface::SurfaceCommand;
 use eui_core::theme::{Mode, ResolvedTheme};
 use eui_gpui::host::{ActionEvent, HostPlugin, InputEvent};
 use eui_gpui::runtime::{ExponentialHost, HostIssue, HostOptions};
@@ -22,6 +25,7 @@ use serde_json::{Map, Value, json};
 
 use crate::backend::{Backend, Fetched, Result, UserError};
 use crate::format::GermanFormatter;
+use crate::lang::{self, said, t};
 use crate::router::{self, Ask, CHANGE, Go, Notice, OPEN, Request, Tone, Update};
 use crate::screens::{IMPORT, Screen, fetch_summary};
 use crate::theme::{self, Appearance};
@@ -151,10 +155,24 @@ pub struct Shell {
     focus: FocusHandle,
     /// Another screen is open: Tab starts there, not where it was pressed.
     unfocus: bool,
+    /// What an answer gave the keys to, once it is painted.
+    focus_on: Option<(Screen, String)>,
     notice: bool,
     /// Counts the notices, so a timer closes only its own.
     notices: usize,
     queues: HashMap<Screen, Queue>,
+}
+
+/// A surface as A2UI messages, in the app's language.
+fn messages(id: &str) -> Vec<Value> {
+    let compiled = match id {
+        BAR => compile(BAR_SURFACE, id),
+        NOTICE => compile(NOTICE_SURFACE, id),
+        id => Screen::from_id(id).map_or(Ok(Vec::new()), Screen::messages),
+    };
+    let mut messages = compiled.unwrap_or_else(|e| panic!("{id}: {e}"));
+    messages.iter_mut().for_each(lang::surface);
+    messages
 }
 
 impl Shell {
@@ -203,13 +221,13 @@ impl Shell {
             scrolls: HashMap::new(),
             focus,
             unfocus: true,
+            focus_on: None,
             notice: false,
             notices: 0,
             queues: HashMap::new(),
         };
-        for (id, source) in [(BAR, BAR_SURFACE), (NOTICE, NOTICE_SURFACE)] {
-            let messages = eui_core::express::compile(source, id);
-            shell.create(id, messages.unwrap_or_else(|e| panic!("{id}: {e}")), cx);
+        for id in [BAR, NOTICE] {
+            shell.create(id, messages(id), cx);
         }
         shell.open(Screen::Setup, cx);
         shell.fetch_on_time(cx);
@@ -247,7 +265,7 @@ impl Shell {
             let notice = Notice {
                 tone: Tone::Done,
                 title: fetch_summary(fetched),
-                detail: "Aus Ihrem E-Mail-Postfach".into(),
+                detail: t("Aus Ihrem E-Mail-Postfach").into(),
             };
             self.notify(notice, cx);
         } else if let Some(problem) = fetched.problem.as_ref().filter(|p| p.permanent) {
@@ -274,9 +292,7 @@ impl Shell {
         self.unfocus |= self.screen != screen;
         self.screen = screen;
         if self.host.read(cx).surface(screen.id()).is_none() {
-            let messages = screen.messages();
-            let messages = messages.unwrap_or_else(|e| panic!("{}: {e}", screen.id()));
-            self.create(screen.id(), messages, cx);
+            self.create(screen.id(), messages(screen.id()), cx);
         }
         let tab = match screen {
             Screen::Invoice => self.data(screen.id(), cx).and_then(|d| {
@@ -299,9 +315,7 @@ impl Shell {
                 self.scrolls.remove(&screen);
             }
             if self.host.read(cx).surface(screen.id()).is_none() {
-                let messages = screen.messages();
-                let messages = messages.unwrap_or_else(|e| panic!("{}: {e}", screen.id()));
-                self.create(screen.id(), messages, cx);
+                self.create(screen.id(), messages(screen.id()), cx);
             }
             for (path, value) in go.data {
                 self.set(screen.id(), &path, value, cx);
@@ -373,7 +387,7 @@ impl Shell {
                 files: ask != Ask::Folder,
                 directories: ask == Ask::Folder,
                 multiple: ask == Ask::Files,
-                prompt: Some("Auswählen".into()),
+                prompt: Some(t("Auswählen").into()),
             }))
         };
         cx.spawn(async move |this, cx| {
@@ -486,6 +500,18 @@ impl Shell {
                 if let Some(file) = update.show {
                     cx.open_with_system(&file);
                 }
+                if let Some(event) = update.then
+                    && self.screen == screen
+                {
+                    self.submit(Request::new(screen, event), cx);
+                }
+                if let Some(id) = update.focus {
+                    self.focus_on = Some((screen, id));
+                    cx.notify();
+                }
+                if update.language {
+                    self.relabel(cx);
+                }
                 if update.restart {
                     self.restart(cx);
                     return;
@@ -525,9 +551,9 @@ impl Shell {
         self.notice = true;
         self.notices += 1;
         for (path, value) in [
-            ("/kind", kind),
-            ("/title", &notice.title),
-            ("/detail", &notice.detail),
+            ("/kind", kind.into()),
+            ("/title", said(&notice.title)),
+            ("/detail", said(&notice.detail)),
         ] {
             self.set(NOTICE, path, value.into(), cx);
         }
@@ -597,15 +623,36 @@ impl Shell {
             }
         };
         let (id, view) = &views[next];
-        let field = view.update(cx, |view, cx| {
-            view.focus_next(back, window, cx)
-                .and_then(|index| Some((view.origin(), view.frame(index)?)))
-        });
-        if let Some((origin, frame)) = field
+        let index = view.update(cx, |view, cx| view.focus_next(back, window, cx));
+        if let Some(index) = index
             && *id == self.screen.id()
         {
-            let top = origin.y + px(frame.y);
+            self.reveal(view, index, cx);
+        }
+        cx.notify();
+    }
+
+    /// Scrolls the screen to a component of its surface.
+    fn reveal(&mut self, view: &Entity<SurfaceView>, index: u32, cx: &App) {
+        let view = view.read(cx);
+        if let Some(frame) = view.frame(index) {
+            let top = view.origin().y + px(frame.y);
             self.scroll_to(top, top + px(frame.h));
+        }
+    }
+
+    /// Gives the keys to a component of the open screen.
+    fn focus_component(&mut self, screen: Screen, id: &str, cx: &mut Context<Self>) {
+        let Some(view) = self
+            .surface(screen.id(), cx)
+            .filter(|_| screen == self.screen)
+        else {
+            return;
+        };
+        let focus = SurfaceCommand::Focus { id: id.into() };
+        view.update(cx, |view, cx| view.command(&focus, cx));
+        if let Some(index) = view.read(cx).index_of(id) {
+            self.reveal(&view, index, cx);
         }
         cx.notify();
     }
@@ -648,17 +695,45 @@ impl Shell {
                 host.receive_trusted(message, cx);
             }
         });
+        self.configure(id, cx);
+    }
+
+    /// The language, today's date and the mode of a surface.
+    fn configure(&self, id: &str, cx: &mut Context<Self>) {
         let Some(view) = self.host.read(cx).surface(id) else {
             return;
         };
         view.update(cx, |view, cx| {
             let mut settings = view.surface().settings().clone();
-            settings.locale = "de-DE".into();
-            settings.strings = strings::german();
+            settings.locale = GermanFormatter.locale();
+            settings.strings = strings::current();
             settings.today = Some(chrono::Local::now().date_naive().to_string());
             view.surface_mut().set_settings(settings);
             view.set_mode(self.mode, cx);
         });
+    }
+
+    /// The words of every surface once more, in the language chosen now. What
+    /// was typed stays.
+    fn relabel(&mut self, cx: &mut Context<Self>) {
+        let screens = Screen::ALL.map(Screen::id);
+        for id in [BAR, NOTICE].into_iter().chain(screens) {
+            if self.surface(id, cx).is_none() {
+                continue;
+            }
+            for message in messages(id) {
+                let Some(components) = message.pointer("/createSurface/components") else {
+                    continue;
+                };
+                let update = json!({"version": "1.0", "updateComponents": {"surfaceId": id, "components": components}});
+                self.host
+                    .update(cx, |host, cx| host.receive_trusted(&update, cx));
+            }
+            self.configure(id, cx);
+        }
+        #[cfg(target_os = "macos")]
+        crate::menu::show(cx);
+        cx.notify();
     }
 
     /// Puts a value into a surface's data, as a field would.
@@ -704,6 +779,12 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if std::mem::take(&mut self.unfocus) {
             window.focus(&self.focus, cx);
+        }
+        // It is there to be focused after this frame.
+        if let Some((screen, id)) = self.focus_on.take() {
+            cx.defer_in(window, move |this, _, cx| {
+                this.focus_component(screen, &id, cx);
+            });
         }
         let color = |token| theme::color(&self.theme, self.mode, token);
         let host = self.host.read(cx);
@@ -779,7 +860,7 @@ impl Render for Shell {
                     .bg(color("accent"))
                     .text_color(color("accentForeground"))
                     .text_size(px(20.0))
-                    .child("Zum Importieren loslassen"),
+                    .child(t("Zum Importieren loslassen")),
             );
         div()
             .key_context(KEYS)
