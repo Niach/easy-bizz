@@ -12,6 +12,7 @@ authors.workspace = true
 accounting = { path = "../accounting", features = ["intake"] }
 chrono = { version = "0.4.45", default-features = false, features = ["std", "clock", "serde"] }
 datev = { path = "../datev" }
+docread = { path = "../docread" }
 einvoice = { path = "../einvoice" }
 einvoice-validate = { path = "../einvoice-validate" }
 ext-runtime = { path = "../ext-runtime" }

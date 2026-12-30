@@ -10,8 +10,9 @@ mkdir -p "$OUT/smoke"
 smoke() { # <image> <screenshot name> <setup> <command>
   echo "== $2"
   "$DOCKER" run --rm --init -v "$OUT:/out" -v "$PACKAGING/linux/smoke-in-container.sh:/smoke.sh:ro" \
+    -v "$PACKAGING/smoke-reader.sh:/smoke-reader.sh:ro" -v "$ROOT/crates/docread/tests/files/s_a_gut.pdf:/scan.pdf:ro" \
     -e "APP_ID=$APP_ID" -e "OWNER=$(id -u):$(id -g)" "$1" \
-    bash -euc "($3) >/tmp/setup.log 2>&1 || { tail -30 /tmp/setup.log; exit 1; }; bash /smoke.sh /out/smoke/$2.png $4"
+    bash -euc "($3) >/tmp/setup.log 2>&1 || { tail -30 /tmp/setup.log; exit 1; }; bash /smoke-reader.sh /scan.pdf $4; bash /smoke.sh /out/smoke/$2.png $4"
 }
 
 # OpenGL here: the software Vulkan driver of Ubuntu 22.04 (Mesa 23.2 llvmpipe)

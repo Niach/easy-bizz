@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use accounting::handoff::BooksSnapshot;
 use chrono::{DateTime, NaiveDate, Utc};
+use docread::Rate;
 use serde::{Deserialize, Serialize};
 use vault::keys::ContentKey;
 
@@ -15,6 +16,7 @@ use crate::drafts::{Counters, Customer, Draft};
 use crate::error::{Error, Result};
 use crate::export::ExportRecord;
 use crate::extensions::Added;
+use crate::readings::Readings;
 use crate::sending::{Sent, SmtpAccount};
 use crate::settings::Settings;
 use crate::view::InvoiceId;
@@ -47,6 +49,9 @@ pub(crate) struct Desk {
     pub sent: BTreeMap<InvoiceId, Sent>,
     /// When an invoice was paid. A note of the owner: it books nothing.
     pub paid: BTreeMap<InvoiceId, NaiveDate>,
+    /// The amounts by VAT rate of invoices without readable data, as the
+    /// owner confirmed them.
+    pub rates: BTreeMap<InvoiceId, Vec<Rate>>,
     /// When the last backup was made.
     pub backed_up: Option<DateTime<Utc>>,
 }
@@ -73,6 +78,8 @@ pub(crate) struct StateFile {
     aad: Vec<u8>,
     logo: PathBuf,
     logo_aad: Vec<u8>,
+    readings: PathBuf,
+    readings_aad: Vec<u8>,
 }
 
 impl StateFile {
@@ -83,6 +90,8 @@ impl StateFile {
             aad: format!("easybizz.state.v1:{workspace}").into_bytes(),
             logo: dir.join("logo.bin"),
             logo_aad: format!("easybizz.logo.v1:{workspace}").into_bytes(),
+            readings: dir.join("readings.bin"),
+            readings_aad: format!("easybizz.readings.v1:{workspace}").into_bytes(),
         }
     }
 
@@ -98,6 +107,21 @@ impl StateFile {
     pub fn save(&self, state: &State) -> Result<()> {
         let json = serde_json::to_vec(state).map_err(|e| Error::Damaged(e.to_string()))?;
         Ok(write_atomic(&self.path, &self.key.seal(&json, &self.aad))?)
+    }
+
+    /// What the reader found. Lost or from another version, the documents are
+    /// read again.
+    pub fn readings(&self) -> Readings {
+        let sealed = fs::read(&self.readings).ok();
+        let json = sealed.and_then(|s| self.key.open(&s, &self.readings_aad).ok());
+        json.and_then(|j| serde_json::from_slice(&j).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save_readings(&self, readings: &Readings) -> Result<()> {
+        let json = serde_json::to_vec(readings).map_err(|e| Error::Damaged(e.to_string()))?;
+        let sealed = self.key.seal(&json, &self.readings_aad);
+        Ok(write_atomic(&self.readings, &sealed)?)
     }
 
     /// The logo has a file of its own: the state is written with every

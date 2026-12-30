@@ -476,6 +476,7 @@ fn a_plain_pdf_is_typed_in_and_a_flyer_set_aside() {
             partner: "Großmarkt".into(),
             net: dec("100"),
             vat: dec("19"),
+            ..Details::default()
         },
     )
     .unwrap();
@@ -520,6 +521,7 @@ fn a_month_is_exported_for_datev_and_locked() {
         partner: "Großmarkt".into(),
         net: dec("100"),
         vat: dec("19"),
+        ..Details::default()
     };
     ws.set_details(open, details).unwrap();
     assert!(refused(ws.datev_export(march, out.path())), "open review");
@@ -835,6 +837,7 @@ fn only_what_is_still_to_pay_is_open() {
         partner: "Großmarkt".into(),
         net: dec("100"),
         vat: dec("19"),
+        ..Details::default()
     };
     ws.set_details(scan, details).unwrap();
     let r = row(&ws, scan);

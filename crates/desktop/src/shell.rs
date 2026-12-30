@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use eui_core::express::compile;
 use eui_core::format::Formatter;
-use eui_core::surface::SurfaceCommand;
+use eui_core::surface::{Frame, SurfaceCommand};
 use eui_core::theme::{Mode, ResolvedTheme};
 use eui_gpui::host::{ActionEvent, HostPlugin, InputEvent};
 use eui_gpui::runtime::{ExponentialHost, HostIssue, HostOptions};
@@ -18,7 +18,7 @@ use eui_gpui::view::SurfaceView;
 use futures::channel::oneshot;
 use gpui::{
     App, Context, Div, Entity, ExternalPaths, FocusHandle, KeyBinding, PathPromptOptions, Pixels,
-    ScrollHandle, SharedString, WeakEntity, Window, WindowAppearance, actions, div, point,
+    ScrollHandle, SharedString, WeakEntity, Window, WindowAppearance, actions, canvas, div, point,
     prelude::*, px,
 };
 use serde_json::{Map, Value, json};
@@ -26,8 +26,9 @@ use serde_json::{Map, Value, json};
 use crate::backend::{Backend, Fetched, Result, UserError};
 use crate::format::GermanFormatter;
 use crate::lang::{self, said, t};
-use crate::router::{self, Ask, CHANGE, Go, Notice, OPEN, Request, Tone, Update};
-use crate::screens::{IMPORT, Screen, fetch_summary};
+use crate::paper::{self, Paper};
+use crate::router::{self, Action, Ask, CHANGE, FIELD, Go, Notice, OPEN, Request, Tone, Update};
+use crate::screens::{BACK, IMPORT, Screen, fetch_summary};
 use crate::theme::{self, Appearance};
 use crate::{icons, strings};
 
@@ -42,17 +43,27 @@ const CONTENT_PADDING: f32 = 32.0;
 const CONTENT_SIDE: f32 = 56.0;
 /// A window narrower than this spends its width on the content instead.
 const ROOMY: f32 = 1100.0;
+/// From here on a page fits beside its form.
+const BESIDE: f32 = 1040.0;
 /// The notice: its width, its distance from the window's edge, and the room
 /// the content leaves for it at its end.
 const NOTICE_WIDTH: f32 = 600.0;
 const NOTICE_SPACE: f32 = 24.0;
 const NOTICE_ROOM: f32 = 136.0;
+/// The buttons at the foot of a screen that has the whole window.
+const FOOT: f32 = 72.0;
 
 /// How long a notice about something that worked stays.
 const NOTICE_TIME: Duration = Duration::from_secs(8);
+/// The same with a button in it: that takes a moment more.
+const OFFER_TIME: Duration = Duration::from_secs(20);
 
 /// How often the app looks whether an extension's next fetch is due.
 const FETCH_TICK: Duration = Duration::from_secs(60);
+
+/// How often the app looks for a PDF to read, and how often the list says
+/// how far it is.
+const READ_TICK: Duration = Duration::from_secs(3);
 
 /// The room a field reached by Tab keeps to the edge of the content.
 const FOCUS_SPACE: f32 = 40.0;
@@ -61,7 +72,10 @@ const KEYS: &str = "EasyBizz";
 /// A text field on a screen: one of several lines would type the Tab.
 const FIELD_KEYS: &str = "EasyBizz > Input && !ExponentialUiModal";
 
-actions!(easy_bizz, [NextField, PreviousField]);
+actions!(
+    easy_bizz,
+    [NextField, PreviousField, PageUp, PageDown, OtherSide, Leave]
+);
 
 /// Tab goes through everything one can press or fill in. gpui-component's own
 /// Tab, bound for the whole window, knows text fields only. An open dialog
@@ -71,17 +85,24 @@ pub(crate) fn bind_keys(cx: &mut App) {
         cx.bind_keys([
             KeyBinding::new("tab", NextField, Some(keys)),
             KeyBinding::new("shift-tab", PreviousField, Some(keys)),
+            KeyBinding::new("pageup", PageUp, Some(keys)),
+            KeyBinding::new("pagedown", PageDown, Some(keys)),
+            KeyBinding::new("f6", OtherSide, Some(keys)),
         ]);
     }
+    cx.bind_keys([KeyBinding::new("escape", Leave, Some(KEYS))]);
 }
 
 /// Something the person did, and waits for.
 fn is_action(request: &Request) -> bool {
-    request.event != OPEN && request.event != CHANGE
+    ![OPEN, CHANGE, FIELD].contains(&request.event.as_str())
 }
 
 /// Where surface events enter the shell.
 struct Events(WeakEntity<Shell>);
+
+/// The room a surface leaves for the [`Paper`].
+const PAPER: &str = "paper";
 
 impl Events {
     /// After the surface's own update: the shell writes to that surface.
@@ -157,7 +178,17 @@ pub struct Shell {
     unfocus: bool,
     /// What an answer gave the keys to, once it is painted.
     focus_on: Option<(Screen, String)>,
+    /// What an answer brings into view, once it is painted.
+    reveal: Option<(Screen, String)>,
+    /// The field of [`Screen::Review`] that has the keys.
+    field: Option<&'static str>,
+    /// The page of a PDF beside its form.
+    paper: Entity<Paper>,
+    /// Where it lies, as the surface was painted last.
+    paper_room: Option<Frame>,
     notice: bool,
+    /// The button in it.
+    offer: Option<Action>,
     /// Counts the notices, so a timer closes only its own.
     notices: usize,
     queues: HashMap<Screen, Queue>,
@@ -186,6 +217,12 @@ impl Shell {
         let theme = theme::load().unwrap_or_else(|issues| panic!("theme.json: {issues:#?}"));
         let mode = appearance.mode(window.appearance());
         theme::apply(&theme, mode, cx);
+
+        let paper = cx.new(|_| Paper::new(backend.clone()));
+        cx.subscribe(&paper, |this, _, said: &paper::Said, cx| {
+            this.paper_said(said, cx);
+        })
+        .detach();
 
         let options = HostOptions {
             theme: Some(theme.clone()),
@@ -222,7 +259,12 @@ impl Shell {
             focus,
             unfocus: true,
             focus_on: None,
+            field: None,
+            reveal: None,
+            paper,
+            paper_room: None,
             notice: false,
+            offer: None,
             notices: 0,
             queues: HashMap::new(),
         };
@@ -231,7 +273,41 @@ impl Shell {
         }
         shell.open(Screen::Setup, cx);
         shell.fetch_on_time(cx);
+        shell.read_in_the_background(cx);
         shell
+    }
+
+    /// Reads the plain PDFs that wait, one after the other, as long as the
+    /// window is open. The list says how far it is.
+    fn read_in_the_background(&self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            // Read, and not said yet.
+            let mut unsaid = false;
+            let mut said = std::time::Instant::now();
+            loop {
+                let Ok(backend) = this.update(cx, |this, _| this.backend.clone()) else {
+                    return;
+                };
+                let next = cx.background_spawn(async move { backend.read_next() });
+                let more = next.await.unwrap_or(false);
+                unsaid |= more;
+                if unsaid && (!more || said.elapsed() >= READ_TICK) {
+                    (unsaid, said) = (false, std::time::Instant::now());
+                    let told = this.update(cx, |this, cx| {
+                        if this.screen == Screen::Invoices {
+                            this.enqueue(Request::new(Screen::Invoices, OPEN), cx);
+                        }
+                    });
+                    if told.is_err() {
+                        return;
+                    }
+                }
+                if !more {
+                    cx.background_executor().timer(READ_TICK).await;
+                }
+            }
+        })
+        .detach();
     }
 
     /// Fetches in the background as long as the window is open. New invoices
@@ -266,6 +342,7 @@ impl Shell {
                 tone: Tone::Done,
                 title: fetch_summary(fetched),
                 detail: t("Aus Ihrem E-Mail-Postfach").into(),
+                action: None,
             };
             self.notify(notice, cx);
         } else if let Some(problem) = fetched.problem.as_ref().filter(|p| p.permanent) {
@@ -273,6 +350,7 @@ impl Shell {
                 tone: Tone::Warning,
                 title: "Das E-Mail-Postfach wird nicht mehr abgerufen.".into(),
                 detail: problem.text.clone(),
+                action: None,
             };
             self.notify(notice, cx);
         }
@@ -299,6 +377,8 @@ impl Shell {
                 let from = d.get("back")?.as_str()?;
                 Screen::from_id(from)
             }),
+            // No tab of its own, and no bar either.
+            screen if screen.full() => Some(Screen::Invoices),
             _ => None,
         };
         self.set(BAR, "/screen", tab.unwrap_or(screen).id().into(), cx);
@@ -337,6 +417,7 @@ impl Shell {
             }
         }
         self.queues.clear();
+        self.paper.update(cx, |paper, cx| paper.clear(cx));
         self.home = Screen::default();
         self.open(Screen::Setup, cx);
     }
@@ -426,7 +507,15 @@ impl Shell {
                     self.open(screen, cx);
                 }
             }
-            NOTICE => self.close_notice(cx),
+            NOTICE => {
+                let offer = self.offer.take().filter(|_| event.name == "aktion");
+                self.close_notice(cx);
+                if let Some(offer) = offer {
+                    let request = Request::new(offer.screen, offer.event);
+                    let values = offer.values;
+                    self.submit(Request { values, ..request }, cx);
+                }
+            }
             id => {
                 if let Some(screen) = Screen::from_id(id) {
                     let request = Request::new(screen, &event.name);
@@ -505,6 +594,13 @@ impl Shell {
                 {
                     self.submit(Request::new(screen, event), cx);
                 }
+                if let Some(paper) = update.paper {
+                    self.show_paper(paper, cx);
+                }
+                if let Some(id) = update.reveal {
+                    self.reveal = Some((screen, id));
+                    cx.notify();
+                }
                 if let Some(id) = update.focus {
                     self.focus_on = Some((screen, id));
                     cx.notify();
@@ -531,11 +627,94 @@ impl Shell {
         self.run_next(screen, cx);
     }
 
+    /// The page shows the place that belongs to the field with the keys. The
+    /// surfaces do not say when a field gets them.
+    fn follow_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let has_keys = |view: &gpui::App, field: &&str| {
+            let view = self.surface(Screen::Review.id(), view)?.read(view);
+            let index = view.index_of(&format!("{field}.field"))?;
+            (view.focused() == Some(index)).then_some(())
+        };
+        let field = match self.screen {
+            Screen::Review => Screen::REVIEWED
+                .into_iter()
+                .find(|field| has_keys(cx, field).is_some()),
+            _ => None,
+        };
+        if self.field == field {
+            return;
+        }
+        self.field = field;
+        let Some(field) = field else { return };
+        cx.defer_in(window, move |this, _, cx| {
+            let mut request = Request::new(Screen::Review, FIELD);
+            request.values.insert("field".into(), field.into());
+            this.submit(request, cx);
+        });
+    }
+
+    fn show_paper(&mut self, change: router::Paper, cx: &mut Context<Self>) {
+        let screen = self.screen;
+        self.paper.update(cx, |paper, cx| paper.enter(screen, cx));
+        self.paper.update(cx, |paper, cx| match change {
+            router::Paper::Turn(page) => paper.turn(page, cx),
+            router::Paper::Zoom(zoom) => paper.zoom(zoom, cx),
+            router::Paper::Show {
+                id,
+                place,
+                top,
+                next,
+            } => paper.show(id, place, top, next, cx),
+        });
+    }
+
+    fn page_key(&mut self, up: bool, cx: &mut Context<Self>) {
+        if matches!(self.screen, Screen::Review | Screen::Document) {
+            self.paper.update(cx, |paper, cx| paper.page_key(up, cx));
+        } else {
+            cx.propagate();
+        }
+    }
+
+    /// In a small window: from the form to the page and back.
+    fn other_side(&mut self, cx: &mut Context<Self>) {
+        let id = self.screen.id();
+        let data = self.data(id, cx).unwrap_or_default();
+        if self.screen == Screen::Review && data["narrow"] == true {
+            let other = if data["side"] == "beleg" {
+                "angaben"
+            } else {
+                "beleg"
+            };
+            self.set(id, "/side", other.into(), cx);
+        }
+    }
+
+    /// For the buttons beside the pages.
+    fn paper_said(&mut self, news: &paper::Said, cx: &mut Context<Self>) {
+        if !self.screen.full() {
+            return;
+        }
+        let id = self.screen.id();
+        match news {
+            paper::Said::Turned(page) => self.set(id, "/page", (*page).into(), cx),
+            paper::Said::Zoomed { out, more, fit } => {
+                let zoom = json!({"out": out, "in": more, "fit": fit});
+                self.set(id, "/zoom", zoom, cx);
+            }
+            paper::Said::Opened(pages) => {
+                self.set(id, "/pages", pages.map_or(Value::Null, Value::from), cx);
+                self.set(id, "/unshown", pages.is_none().into(), cx);
+            }
+        }
+    }
+
     fn fail(&mut self, error: UserError, cx: &mut Context<Self>) {
         let notice = Notice {
             tone: Tone::Error,
             title: error.title,
             detail: error.detail,
+            action: None,
         };
         self.notify(notice, cx);
     }
@@ -554,12 +733,21 @@ impl Shell {
             ("/kind", kind.into()),
             ("/title", said(&notice.title)),
             ("/detail", said(&notice.detail)),
+            (
+                "/action",
+                notice.action.as_ref().map_or("", |a| a.label).into(),
+            ),
         ] {
             self.set(NOTICE, path, value.into(), cx);
         }
+        let time = match notice.action {
+            Some(_) => OFFER_TIME,
+            None => NOTICE_TIME,
+        };
+        self.offer = notice.action;
         if notice.tone == Tone::Done {
             let mine = self.notices;
-            let timer = cx.background_executor().timer(NOTICE_TIME);
+            let timer = cx.background_executor().timer(time);
             cx.spawn(async move |this, cx| {
                 timer.await;
                 let _ = this.update(cx, |this, cx| {
@@ -595,7 +783,8 @@ impl Shell {
     fn move_focus(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
         let mut round = vec![self.screen.id()];
         round.extend(self.notice.then_some(NOTICE));
-        round.extend((self.screen != Screen::Setup).then_some(BAR));
+        let bar = self.screen != Screen::Setup && !self.screen.full();
+        round.extend(bar.then_some(BAR));
         let views: Vec<_> = round
             .into_iter()
             .filter_map(|id| Some((id, self.surface(id, cx)?)))
@@ -651,10 +840,21 @@ impl Shell {
         };
         let focus = SurfaceCommand::Focus { id: id.into() };
         view.update(cx, |view, cx| view.command(&focus, cx));
-        if let Some(index) = view.read(cx).index_of(id) {
+        if screen.full() {
+            self.scroll_inside(screen, id, cx);
+        } else if let Some(index) = view.read(cx).index_of(id) {
             self.reveal(&view, index, cx);
         }
         cx.notify();
+    }
+
+    /// Brings a component into view in the scroller of its surface.
+    fn scroll_inside(&mut self, screen: Screen, id: &str, cx: &mut Context<Self>) {
+        if let Some(view) = self.surface(screen.id(), cx) {
+            let scroll = SurfaceCommand::ScrollIntoView { id: id.into() };
+            view.update(cx, |view, cx| view.command(&scroll, cx));
+            cx.notify();
+        }
     }
 
     /// Scrolls the screen just as far as it takes to see from `top` to
@@ -775,6 +975,34 @@ impl Shell {
     }
 }
 
+impl Shell {
+    /// After the surface is laid out: the paper goes where it has room now.
+    fn follow_room(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let (this, before) = (cx.entity().downgrade(), self.paper_room);
+        let view = self.surface(self.screen.id(), cx);
+        canvas(
+            move |_, _, cx| {
+                let room = view.and_then(|view| {
+                    let view = view.read(cx);
+                    view.frame(view.index_of(PAPER)?)
+                });
+                let room = room.filter(|r| r.w > 1.0 && r.h > 1.0);
+                if room != before {
+                    cx.defer(move |cx| {
+                        let _ = this.update(cx, |this, cx| {
+                            this.paper_room = room;
+                            cx.notify();
+                        });
+                    });
+                }
+            },
+            |_, (), _, _| {},
+        )
+        .absolute()
+        .size_0()
+    }
+}
+
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if std::mem::take(&mut self.unfocus) {
@@ -786,7 +1014,30 @@ impl Render for Shell {
                 this.focus_component(screen, &id, cx);
             });
         }
+        if let Some((screen, id)) = self.reveal.take() {
+            cx.defer_in(window, move |this, _, cx| {
+                this.scroll_inside(screen, &id, cx);
+            });
+        }
+        self.follow_field(window, cx);
+        let full = self.screen.full();
+        if full && let Some(view) = self.surface(self.screen.id(), cx) {
+            let height = window.viewport_size().height;
+            // Too narrow for a page beside its form: one at a time.
+            let narrow = Value::from(window.viewport_size().width < px(BESIDE));
+            if self
+                .data(self.screen.id(), cx)
+                .is_some_and(|d| d["narrow"] != narrow)
+            {
+                self.set(self.screen.id(), "/narrow", narrow, cx);
+            }
+            view.update(cx, |view, cx| {
+                view.set_viewport_height(height.into(), cx);
+                view.set_fill_height(true, cx);
+            });
+        }
         let color = |token| theme::color(&self.theme, self.mode, token);
+        let room = full.then(|| self.follow_room(cx));
         let host = self.host.read(cx);
         let setup = self.screen == Screen::Setup;
         // One scroller per screen, so each keeps its place.
@@ -805,7 +1056,7 @@ impl Render for Shell {
         // or goes; the content gets room to scroll clear of it.
         let notice = div()
             .absolute()
-            .bottom(px(NOTICE_SPACE))
+            .bottom(px(NOTICE_SPACE + if full { FOOT } else { 0.0 }))
             .left_0()
             .w_full()
             .flex()
@@ -837,6 +1088,24 @@ impl Render for Shell {
                     }))
                     .children(host.surface(self.screen.id())),
             );
+        // It scrolls inside: its head and its buttons stay.
+        let whole = full.then(|| {
+            div()
+                .relative()
+                .size_full()
+                .children(host.surface(self.screen.id()))
+                .children(self.paper_room.map(|room| {
+                    div()
+                        .absolute()
+                        .left(px(room.x))
+                        .top(px(room.y))
+                        .w(px(room.w))
+                        .h(px(room.h))
+                        .occlude()
+                        .child(self.paper.clone())
+                }))
+                .children(room)
+        });
         let drop_here = div()
             .id("ablage")
             .absolute()
@@ -871,14 +1140,27 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &PreviousField, window, cx| {
                 this.move_focus(true, window, cx);
             }))
+            .on_action(cx.listener(|this, _: &PageUp, _, cx| this.page_key(true, cx)))
+            .on_action(cx.listener(|this, _: &PageDown, _, cx| this.page_key(false, cx)))
+            .on_action(cx.listener(|this, _: &OtherSide, _, cx| this.other_side(cx)))
+            .on_action(cx.listener(|this, _: &Leave, _, cx| match this.screen {
+                Screen::Document => this.submit(Request::new(Screen::Document, BACK), cx),
+                _ => cx.propagate(),
+            }))
             .size_full()
             .relative()
             .flex()
             .flex_col()
             .bg(color("background"))
             .text_color(color("foreground"))
-            .when(!setup, |el| el.child(bar))
-            .child(content)
+            .when(!setup && !full, |el| el.child(bar))
+            .map(|el| {
+                if full {
+                    el.children(whole)
+                } else {
+                    el.child(content)
+                }
+            })
             .when(self.notice, |el| el.child(notice))
             .when(!setup, |el| el.child(drop_here))
     }

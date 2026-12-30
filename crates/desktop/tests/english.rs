@@ -91,6 +91,13 @@ fn every_screen_speaks_english_and_german_again(cx: &mut TestAppContext) {
     let demo = Demo::new();
     let copy = demo.take_in_twice();
     let credit = demo.take_in_credit();
+    demo.take_in_pdfs(&[
+        "s_a_unlesbar",
+        "c_gutschrift",
+        "a_normal",
+        "n_agb",
+        "n_angebot",
+    ]);
     let backend = demo.app.clone();
     cx.update(init);
     let mut shell = None;
@@ -137,6 +144,26 @@ fn every_screen_speaks_english_and_german_again(cx: &mut TestAppContext) {
     for id in ids {
         app.show(id);
         german(&app.data(Screen::Invoice), &texts, "rechnung", &mut left);
+    }
+    // Plain PDFs: what is no invoice, and each one to confirm.
+    let (list, review) = (Screen::Invoices, Screen::Review);
+    app.open(list);
+    app.submit(list, "aussortieren", json!({}));
+    german(
+        &app.data(Screen::SortOut),
+        &texts,
+        "aussortieren",
+        &mut left,
+    );
+    app.open(list);
+    app.submit(list, "pruefen", json!({}));
+    for _ in 0..3 {
+        // Asks for what is missing.
+        app.put(review, "/form/number", "".into());
+        app.submit(review, "bestaetigen", json!({}));
+        assert_eq!(app.data(review)["marks"]["number"], "fehlt");
+        german(&app.data(review), &texts, "pruefen", &mut left);
+        app.submit(review, "ueberspringen", json!({}));
     }
     assert_eq!(left, Vec::<String>::new());
 

@@ -108,6 +108,22 @@
         "de": "USt-IdNr. Empfänger",
         "en": "Buyer VAT ID"
       }
+    },
+    {
+      "name": "seller_iban",
+      "type": "iban",
+      "label": {
+        "de": "IBAN Lieferant",
+        "en": "Supplier IBAN"
+      }
+    },
+    {
+      "name": "payment_reference",
+      "type": "string",
+      "label": {
+        "de": "Verwendungszweck",
+        "en": "Payment reference"
+      }
     }
   ],
   "date_field": "invoice_date",

@@ -3,16 +3,15 @@
 
 use std::path::{Path, PathBuf};
 
-use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json, to_value};
 
 use super::{Screen, date, day, money, percent};
 use crate::backend::{
-    Backend, Booking, BookingLine, Details, FieldProblem, InvoiceId, InvoiceRow, Month, Period,
-    PostingRow, Result, Side, Status, UserError,
+    Backend, Booking, BookingLine, InvoiceId, InvoiceRow, Month, Period, PostingRow, Result, Side,
+    Status, UserError,
 };
-use crate::format::{GermanFormatter, parse_amount};
+use crate::format::GermanFormatter;
 use crate::lang::{said, t};
 use crate::router::{Ask, CHANGE, Go, OPEN, Request, Route, Tone, Update};
 use crate::tr;
@@ -22,7 +21,6 @@ pub const ROUTES: &[Route] = &[
     Route::new(CHANGE, find_accounts),
     Route::new("monat", choose),
     Route::new("klaeren", ask),
-    Route::new("angaben", enter_details),
     Route::new("buchen", book),
     Route::new("ablegen", set_aside),
     Route::new("ansehen", look),
@@ -58,7 +56,11 @@ fn open(backend: &dyn Backend, request: &Request) -> Result<Update> {
         .set("/months", options)
         .set("/month", id(month.month))
         .set("/wanted", "")
-        .set("/returning", wanted.is_some())
+        .set(
+            "/returning",
+            wanted.is_some() && request.at("/stay") != true,
+        )
+        .set("/stay", false)
         .set("/state", "liste");
     if let Some(wanted) = wanted {
         update.data.extend(question(backend, wanted)?.data);
@@ -206,7 +208,6 @@ fn posting(p: &PostingRow) -> Value {
 struct Form {
     lines: Vec<Line>,
     remember: bool,
-    details: Entered,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -222,19 +223,14 @@ struct Line {
     gross: String,
 }
 
-/// What a plain PDF says, typed in by the person.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default)]
-struct Entered {
-    number: String,
-    date: Option<String>,
-    partner: String,
-    net: String,
-    vat: String,
-}
-
 fn ask(backend: &dyn Backend, request: &Request) -> Result<Update> {
-    Ok(question(backend, request.value("id")?)?.set("/returning", false))
+    let id: InvoiceId = request.value("id")?;
+    let detail = backend.invoice(id)?;
+    // A plain PDF: first what it says, then its booking.
+    if detail.content.is_none() && detail.row.gross.is_none() {
+        return Ok(Update::new().go(super::review::at(&id.to_string(), Screen::Bookkeeping)));
+    }
+    Ok(question(backend, id)?.set("/returning", false))
 }
 
 fn question(backend: &dyn Backend, id: InvoiceId) -> Result<Update> {
@@ -244,7 +240,6 @@ fn question(backend: &dyn Backend, id: InvoiceId) -> Result<Update> {
     let currency = row.currency.as_deref().unwrap_or("EUR");
     let booked = matches!(row.status, Status::Booked | Status::Locked);
     let copy = row.duplicate_of.is_some();
-    let incomplete = detail.content.is_none() && row.gross.is_none();
     let several = proposal.lines.len() > 1;
     let mut lines: Vec<Line> = proposal
         .lines
@@ -262,7 +257,7 @@ fn question(backend: &dyn Backend, id: InvoiceId) -> Result<Update> {
         })
         .collect();
     // Nothing proposed: the person chooses the account and the rate.
-    let free = lines.is_empty() && !incomplete;
+    let free = lines.is_empty();
     if free {
         lines.push(Line {
             rate: "19".into(),
@@ -285,12 +280,6 @@ fn question(backend: &dyn Backend, id: InvoiceId) -> Result<Update> {
     let form = Form {
         lines,
         remember: !booked,
-        details: Entered {
-            number: row.number.clone().unwrap_or_default(),
-            date: row.date.map(|d| d.to_string()),
-            partner: row.partner.clone().unwrap_or_default(),
-            ..Entered::default()
-        },
     };
     let mut line = vec![];
     line.extend(row.number.clone());
@@ -308,7 +297,6 @@ fn question(backend: &dyn Backend, id: InvoiceId) -> Result<Update> {
                 "party": super::invoices::name(row),
                 "line": line.join(" · "),
                 "reasons": reasons,
-                "incomplete": incomplete,
                 "free": free,
                 "booked": booked,
                 "copy": copy,
@@ -351,61 +339,6 @@ fn asked(request: &Request) -> Result<InvoiceId> {
     let id = request.at("/asked/id").as_str().unwrap_or("");
     id.parse()
         .map_err(|_| UserError::new("Die Rechnung wurde nicht gefunden."))
-}
-
-/// The amounts of a plain PDF; then the booking can be proposed.
-fn enter_details(backend: &dyn Backend, request: &Request) -> Result<Update> {
-    let id = asked(request)?;
-    let entered = request.form::<Form>()?.details;
-    let mut wrong = Vec::new();
-    let mut problem = |field: &str, message: &str| {
-        wrong.push(FieldProblem {
-            field: format!("details.{field}"),
-            message: message.into(),
-        });
-    };
-    for (field, text, message) in [
-        ("partner", &entered.partner, "Der Name fehlt."),
-        ("number", &entered.number, "Die Rechnungsnummer fehlt."),
-    ] {
-        if text.trim().is_empty() {
-            problem(field, message);
-        }
-    }
-    let date = entered.date.as_deref().and_then(|d| d.parse().ok());
-    if date.is_none() {
-        problem("date", "Das Rechnungsdatum fehlt.");
-    }
-    let net = parse_amount(&entered.net);
-    if net.is_none() {
-        problem("net", "Bitte den Betrag ohne Umsatzsteuer angeben.");
-    }
-    let vat = if entered.vat.trim().is_empty() {
-        Some(Decimal::ZERO)
-    } else {
-        parse_amount(&entered.vat)
-    };
-    if vat.is_none() {
-        problem("vat", "Das ist kein Betrag.");
-    }
-    let (Some(date), Some(net), Some(vat), true) = (date, net, vat, wrong.is_empty()) else {
-        return Ok(Update::new().set("/problems", crate::router::problems(&wrong)));
-    };
-    let details = Details {
-        number: entered.number,
-        date,
-        due_date: None,
-        partner: entered.partner,
-        net,
-        vat,
-    };
-    backend.set_details(id, &details).map_err(|mut e| {
-        for p in &mut e.fields {
-            p.field = format!("details.{}", p.field);
-        }
-        e
-    })?;
-    question(backend, id)
 }
 
 fn book(backend: &dyn Backend, request: &Request) -> Result<Update> {

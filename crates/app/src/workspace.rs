@@ -6,6 +6,7 @@
 //! | `vault/` | the vault: sealed originals and the hash-chained event log |
 //! | `state.bin` | settings, books, drafts and counters, sealed |
 //! | `logo.bin` | the logo on invoices, if there is one, sealed |
+//! | `readings.bin` | what the reader found in plain PDFs: suggestions, until the owner confirms them, sealed |
 //! | `cursors.json` | where intake extensions stopped |
 //! | `lock` | held while the workspace is open |
 //!
@@ -34,6 +35,7 @@ use crate::check::{self, CheckResult};
 use crate::error::{Error, FieldProblem, Result};
 use crate::keys::{KeyStore, MasterKey};
 use crate::reading::{Container, Reading, format_label, stored_profile};
+use crate::readings::Readings;
 use crate::reasons;
 use crate::settings::Settings;
 use crate::stages::{self, Posting};
@@ -97,7 +99,8 @@ pub struct Workspace {
     pub(crate) accounting: Accounting,
     pub(crate) settings: Settings,
     pub(crate) desk: Desk,
-    state: StateFile,
+    pub(crate) state: StateFile,
+    pub(crate) readings: Readings,
     pub(crate) zugferd: Arc<dyn ZugferdPort>,
     /// Check results by SHA-256: an original never changes.
     checks: Mutex<BTreeMap<Sha256, CheckResult>>,
@@ -381,6 +384,7 @@ impl Workspace {
         bundled::install(&mut intake, space)?;
         let issue = intake::Manifest::parse(ISSUE_MANIFEST, intake.vault().types())?;
         intake.install(issue, space)?;
+        let readings = state.readings();
         Ok(Self {
             dir: dir.into(),
             key,
@@ -390,6 +394,7 @@ impl Workspace {
             settings,
             desk,
             state,
+            readings,
             zugferd,
             checks: Mutex::default(),
             dues: Mutex::default(),
@@ -411,7 +416,7 @@ impl Workspace {
                 .collect()
         };
         for id in &open {
-            self.intake.propose(*id)?;
+            self.hand_over(*id)?;
         }
         if !open.is_empty() {
             self.save()?;
@@ -652,6 +657,7 @@ impl Workspace {
             duplicate_of: self.first_copy(d),
             paid,
             open: false,
+            suggested: self.suggested(d).map(Box::new),
             file_name: d.provenance.original_name.clone(),
             received_at: d.provenance.received_at,
         };
@@ -708,12 +714,7 @@ impl Workspace {
             .filter_map(|d| self.row(d, &books))
             .filter(|r| filter.matches(r))
             .collect();
-        rows.sort_by_key(|r| {
-            std::cmp::Reverse((
-                r.date.unwrap_or_else(|| r.received_at.date_naive()),
-                r.received_at,
-            ))
-        });
+        rows.sort_by_key(|r| std::cmp::Reverse((r.day(), r.received_at)));
         rows
     }
 

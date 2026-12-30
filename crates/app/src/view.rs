@@ -10,6 +10,7 @@ pub use accounting::Direction;
 pub use vault::Guid as InvoiceId;
 
 use crate::check::CheckResult;
+use crate::readings::Suggested;
 
 /// What an import was.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -136,6 +137,9 @@ pub struct InvoiceRow {
     pub paid: Option<NaiveDate>,
     /// Still to be paid.
     pub open: bool,
+    /// What the reader found in a plain PDF that waits. Nothing counts it
+    /// until the owner confirms it.
+    pub suggested: Option<Box<Suggested>>,
     /// The file name it came with.
     pub file_name: Option<String>,
     /// When it arrived.
@@ -143,6 +147,14 @@ pub struct InvoiceRow {
 }
 
 impl InvoiceRow {
+    /// The day it belongs to in a list.
+    pub(crate) fn day(&self) -> NaiveDate {
+        let suggested = self.suggested.as_ref().and_then(|s| s.date);
+        self.date
+            .or(suggested)
+            .unwrap_or_else(|| self.received_at.date_naive())
+    }
+
     /// Whether there is anything to pay at all, paid by now or not.
     pub(crate) fn payable(&self) -> bool {
         self.kind == InvoiceKind::Invoice
@@ -180,7 +192,12 @@ pub struct Filter {
 
 impl Filter {
     pub(crate) fn matches(&self, r: &InvoiceRow) -> bool {
-        let day = r.date.unwrap_or_else(|| r.received_at.date_naive());
+        let day = r.day();
+        let none = (None, None);
+        let (partner, number) = match &r.suggested {
+            Some(s) => (s.supplier.as_ref(), s.number.as_ref()),
+            None => none,
+        };
         let text = self.text.as_deref().unwrap_or("").trim().to_lowercase();
         self.direction.is_none_or(|d| d == r.direction)
             && self
@@ -193,6 +210,8 @@ impl Filter {
                 || [&r.partner, &r.number, &r.file_name]
                     .into_iter()
                     .flatten()
+                    .chain(partner)
+                    .chain(number)
                     .any(|t| t.to_lowercase().contains(&text)))
     }
 }

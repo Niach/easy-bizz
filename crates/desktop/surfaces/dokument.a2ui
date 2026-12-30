@@ -1,0 +1,39 @@
+$/busy = false
+$/id = ""
+$/file = ""
+$/fresh = false
+$/narrow = false
+$/back = {to: "", label: ""}
+$/page = 0
+$/pages = null
+$/unshown = false
+$/zoom = {out: true, in: true, fit: false}
+back = Button(label=$/back/label, icon="ui-back", variant="ghost", disabled=$/busy, on={press: Event("zurueck")})
+back_box = Stack(direction="horizontal", style={flexGrow: 1, flexBasis: 0, marginLeft: -12}, children=[back])
+title = Heading(text=$/file, level="h4", style={flexShrink: 1, minWidth: 0})
+program = Button(label="In anderem Programm öffnen", variant="outline", disabled=$/busy, on={press: Event("programm")})
+save = Button(label="Kopie speichern", variant="outline", disabled=$/busy, on={press: Event("speichern", {name: $/file})})
+goes = Stack(direction="horizontal", gap="md", children=[program, save], visible=not(value=$/unshown))
+goes_box = Stack(direction="horizontal", justify="end", style={flexGrow: 1, flexBasis: 0}, children=[goes])
+head = Stack(direction="horizontal", align="center", children=[back_box, title, goes_box], style={flexShrink: 0, height: 64, paddingHorizontal: 32, backgroundColor: "$color.card", borderBottomWidth: 1, borderColor: "$color.border"})
+page_back = Button(icon="chevron-left", label="Vorherige Seite", variant="outline", size="icon", disabled=or(values=[$/unshown, eq(a=$/page, b=0)]), on={press: Event("blaettern", {way: "back"})})
+page_text = Text(text=concat(values=["Seite ", add(a=$/page, b=1), " von ", $/pages]), style={flexShrink: 0, fontVariantNumeric: "tabular-nums"})
+page_next = Button(icon="chevron-right", label="Nächste Seite", variant="outline", size="icon", disabled=not(value=lt(a=add(a=$/page, b=1), b=$/pages)), on={press: Event("blaettern", {way: "next"})})
+turn = Stack(direction="horizontal", gap="sm", align="center", style={flexShrink: 0}, children=[page_back, page_text, page_next], visible=and(values=[required(value=$/pages), lt(a=1, b=$/pages)]))
+zoom_out = Button(icon="minus", label="Verkleinern", variant="outline", size="icon", disabled=not(value=$/zoom/out), on={press: Event("zoom", {way: "out"})})
+zoom_in = Button(icon="plus", label="Vergrößern", variant="outline", size="icon", disabled=not(value=$/zoom/in), on={press: Event("zoom", {way: "in"})})
+zoom_fit = Button(label="Auf Breite", variant="secondary", size="sm", visible=not(value=$/zoom/fit), on={press: Event("zoom", {way: "fit"})})
+zoom_unfit = Button(label="Auf Breite", variant="outline", size="sm", visible=$/zoom/fit, on={press: Event("zoom", {way: "fit"})})
+zooms = Stack(direction="horizontal", gap="sm", align="center", style={flexShrink: 0}, children=[zoom_out, zoom_in, zoom_fit, zoom_unfit])
+gap = Stack(style={flexGrow: 1})
+tools = Stack(direction="horizontal", gap="md", align="center", children=[turn, gap, zooms], visible=not(value=$/unshown), style={flexShrink: 0, height: 52, paddingHorizontal: 16, backgroundColor: "$color.card", borderBottomWidth: 1, borderColor: "$color.border"})
+paper = Stack(children=[], visible=not(value=$/unshown), style={flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 0})
+unshown_title = Heading(text="PDF kann nicht angezeigt werden.", level="h4", style={textAlign: "center"})
+unshown_hint = Text(text="Die Datei ist möglicherweise beschädigt oder passwortgeschützt.", variant="muted", align="center")
+unshown_program = Button(label="In anderem Programm öffnen", variant="outline", disabled=$/busy, on={press: Event("programm")})
+unshown_save = Button(label="Kopie speichern", variant="outline", disabled=$/busy, on={press: Event("speichern", {name: $/file})})
+unshown_go = Stack(direction="horizontal", gap="sm", justify="center", wrap=true, style={paddingTop: 8}, children=[unshown_program, unshown_save])
+unshown = Stack(gap="sm", justify="center", align="center", children=[unshown_title, unshown_hint, unshown_go], visible=$/unshown, style={flexGrow: 1, padding: 24, backgroundColor: "$color.card"})
+sheet = Stack(gap="none", children=[tools, paper, unshown], style={flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, minHeight: 0, overflow: "hidden", backgroundColor: "$color.muted", borderWidth: 1, borderColor: "$color.border", borderRadius: "$radius.xl"})
+body = Stack(direction="horizontal", align="stretch", children=[sheet], style={flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 0, paddingVertical: 20, paddingHorizontal: 32})
+root = Stack(gap="none", children=[head, body], style={height: "100%"})

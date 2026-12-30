@@ -39,6 +39,7 @@ mod extensions;
 mod issue;
 mod keys;
 mod reading;
+mod readings;
 mod reasons;
 mod sending;
 mod settings;
@@ -54,6 +55,10 @@ pub use bookings::{
     AccountInfo, Booking, BookingLine, Details, PostingRow, PostingState, Proposal,
 };
 pub use check::{CheckResult, FindingLevel, FormatProblem, RuleFinding, Verdict};
+pub use docread::worker::{self as reader, Reader};
+pub use docread::{
+    Area, Error as ReadError, Kind, Known, Other, Suggestion, Value, iban_is_valid, parse_date,
+};
 pub use drafts::{Customer, Draft, DraftLine, IssueFormat, TaxFree};
 pub use error::{Error, FieldProblem, Result};
 pub use export::{ExportRecord, Month};
@@ -62,6 +67,7 @@ pub use extensions::{
 };
 pub use issue::Preview;
 pub use keys::{FixedKeyStore, KeyStore, MasterKey, OsKeyStore};
+pub use readings::{Queue, ReadJob, Suggested};
 pub use sending::{Letter, NetOutbox, Outbox, SendJob, Sent, SmtpAccount};
 pub use settings::{Company, Datev, Settings};
 pub use view::{

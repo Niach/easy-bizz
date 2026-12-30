@@ -200,6 +200,20 @@ impl Recognise for EInvoiceRecogniser {
         if let Some(v) = &inv.buyer.vat_identifier {
             set("buyer_vat_id", FieldValue::String(v.clone()));
         }
+        if doc_type == "eingangsrechnung"
+            && let Some(pay) = &inv.payment_instructions
+        {
+            // One that is no IBAN (another country's account) stays out.
+            let mut accounts = pay.credit_transfers.iter();
+            let iban = accounts.find_map(|t| vault::doctype::normalise_iban(&t.account_identifier));
+            if let Some(iban) = iban {
+                set("seller_iban", FieldValue::Iban(iban));
+            }
+            if let Some(text) = &pay.remittance_information {
+                let words: Vec<&str> = text.split_whitespace().collect();
+                set("payment_reference", FieldValue::String(words.join(" ")));
+            }
+        }
         set("net_total", money(inv.totals.total_without_vat));
         if let Some(v) = inv.totals.vat_total {
             set("vat_total", money(v));

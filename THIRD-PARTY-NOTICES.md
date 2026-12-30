@@ -23,6 +23,14 @@ versions and checksums: [`crates/pack-de/artefacts/README.md`](crates/pack-de/ar
 The crates `einvoice-validator` and `einvoice-xsd` carry artefacts of the same
 publishers under the same licences.
 
+### Reading PDFs (`crates/docread`)
+
+| What | Publisher | Licence |
+|---|---|---|
+| Text recognition models PP-OCRv5_mobile_det and latin_PP-OCRv5_mobile_rec with its character list, passed on unchanged | PaddlePaddle, PaddleOCR: <https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx>, <https://huggingface.co/PaddlePaddle/latin_PP-OCRv5_mobile_rec_onnx> | [Apache-2.0](LICENSE-APACHE) |
+| Fonts for PDFs that do not bring their own, inside the crate `hayro-font` | PDFium authors, Foxit Software Inc.: <https://pdfium.googlesource.com/pdfium/> | [BSD-3-Clause](crates/docread/licences/PDFium-fonts.txt) |
+| CMap resources, inside the crate `hayro-cmap` | Adobe: <https://github.com/adobe-type-tools/cmap-resources> | [BSD-3-Clause](crates/docread/licences/Adobe-cmap-resources.txt) |
+
 ### Fonts and icons (`crates/desktop/assets`)
 
 | What | Source | Licence |

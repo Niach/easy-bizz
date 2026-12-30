@@ -1,0 +1,29 @@
+$/busy = false
+$/state = ""
+$/rows = []
+$/chosen = 0
+$/all = false
+$/some = false
+back = Button(label="Rechnungen", icon="ui-back", variant="ghost", disabled=$/busy, on={press: Event("zurueck")})
+back_box = Stack(direction="horizontal", style={marginLeft: -12}, children=[back])
+head = Stack(direction="horizontal", align="center", children=[back_box], style={flexShrink: 0, height: 64, paddingHorizontal: 32, backgroundColor: "$color.card", borderBottomWidth: 1, borderColor: "$color.border"})
+title = Heading(text="Vermutlich keine Rechnungen", level="h2")
+hint = Text(text="Nur ausgewählte Dateien werden beiseitegelegt. Nichts wird gelöscht.")
+words = Stack(gap="sm", children=[title, hint])
+file = Text(text=$file, variant="label", truncate="end")
+from = Text(text=$from, variant="muted", truncate="end")
+why = Text(text=$why, variant="muted", truncate="end")
+pick = Checkbox(name="pick", label="", checked=$chosen)
+list = Table(columns=[{key: "pick", label: "", type: "slot", slot: "pick", width: 56}, {key: "file", label: "Datei", type: "slot", slot: "file"}, {key: "from", label: "Absender oder Textanfang", type: "slot", slot: "from"}, {key: "why", label: "Grund", type: "slot", slot: "why"}], rows=$/rows, rowKey="id", slots={pick: pick, file: file, from: from, why: why}, on={rowPress: Event("ansehen", {id: $id})})
+list_card = Card(padded=false, children=[list])
+all = Checkbox(name="all", label="Alle auswählen", checked=$/all, indeterminate=$/some, on={change: Event("alle")})
+all_row = Stack(direction="horizontal", children=[all], style={paddingHorizontal: 20})
+list_group = Stack(gap="md", children=[all_row, list_card])
+column = Stack(gap="lg", children=[words, list_group], visible=eq(a=$/state, b="da"), style={width: "100%", maxWidth: 1088, marginHorizontal: "auto"})
+body = Stack(gap="none", children=[column], style={flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 0, overflowY: "auto", paddingVertical: 32, paddingHorizontal: 32})
+chosen = Text(text=concat(values=[$/chosen, " von ", len(value=$/rows), " ausgewählt"]), style={fontVariantNumeric: "tabular-nums"})
+cancel = Button(label="Abbrechen", variant="outline", disabled=$/busy, on={press: Event("zurueck")})
+aside = Button(label=concat(values=["Beiseitelegen (", $/chosen, ")"]), disabled=or(values=[$/busy, eq(a=$/chosen, b=0)]), on={press: Event("ablegen")})
+goes = Stack(direction="horizontal", gap="md", children=[cancel, aside])
+foot = Stack(direction="horizontal", justify="between", align="center", children=[chosen, goes], style={flexShrink: 0, height: 72, paddingHorizontal: 32, backgroundColor: "$color.card", borderTopWidth: 1, borderColor: "$color.border"})
+root = Stack(gap="none", children=[head, body, foot], style={height: "100%"})

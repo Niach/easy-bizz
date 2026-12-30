@@ -421,7 +421,7 @@ fn payment(content: &Content, row: &InvoiceRow, favour: bool, currency: &str) ->
 }
 
 /// In groups of four.
-fn iban(text: &str) -> String {
+pub(super) fn iban(text: &str) -> String {
     let plain: Vec<char> = text.chars().filter(|c| !c.is_whitespace()).collect();
     let groups: Vec<String> = plain.chunks(4).map(|g| g.iter().collect()).collect();
     groups.join(" ")
@@ -433,15 +433,11 @@ fn back(_: &dyn Backend, request: &Request) -> Result<Update> {
 }
 
 fn show_original(backend: &dyn Backend, request: &Request) -> Result<Update> {
-    Ok(Update::new().show(backend.view_copy(id(request)?)?))
+    super::document::show(backend, id(request)?, Screen::Invoice)
 }
 
 fn save_copy(backend: &dyn Backend, request: &Request) -> Result<Update> {
-    let Some(file) = request.paths.first() else {
-        return Err(UserError::new("Es wurde keine Datei ausgewählt."));
-    };
-    backend.save_copy(id(request)?, file)?;
-    Ok(Update::new().done(tr!("Gespeichert: {}", file.display())))
+    super::document::save(backend, id(request)?, request)
 }
 
 /// Opens the mail with everything filled in; without an account, the place
@@ -605,9 +601,15 @@ fn set_aside(backend: &dyn Backend, request: &Request) -> Result<Update> {
     Ok(back(backend, request)?.done(t("Beiseitegelegt, wird nicht gebucht")))
 }
 
-/// To the question accounting has about it.
-fn book(_: &dyn Backend, request: &Request) -> Result<Update> {
-    let id = id(request)?.to_string();
+/// To the question accounting has about it; of a plain PDF first to what it
+/// says.
+fn book(backend: &dyn Backend, request: &Request) -> Result<Update> {
+    let id = id(request)?;
+    let detail = backend.invoice(id)?;
+    let id = id.to_string();
+    if detail.content.is_none() && detail.row.gross.is_none() {
+        return Ok(Update::new().go(super::review::at(&id, Screen::Invoice)));
+    }
     Ok(Update::new().go(Go::to(Screen::Bookkeeping).with("/wanted", id)))
 }
 
@@ -638,6 +640,7 @@ mod tests {
             paid: None,
             open: false,
             file_name: None,
+            suggested: None,
             received_at: Default::default(),
         }
     }

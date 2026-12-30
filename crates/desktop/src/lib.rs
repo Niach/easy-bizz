@@ -5,6 +5,7 @@
 //!   core behind it.
 //! - [`screens`]: the surfaces and the routes that answer their events.
 //! - [`router`]: from a press to a handler and back.
+//! - `paper`: the page of a PDF beside its form.
 //! - [`shell`]: the navigation, the notices, the open screen.
 //! - `menu`: the menu bar of a Mac.
 //! - [`theme`], [`icons`]: the look; [`lang`], [`format`](mod@format),
@@ -17,6 +18,7 @@ pub mod icons;
 pub mod lang;
 #[cfg(target_os = "macos")]
 mod menu;
+mod paper;
 mod placement;
 pub mod router;
 pub mod screens;

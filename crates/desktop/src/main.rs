@@ -4,12 +4,25 @@
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use easy_bizz_app::OsKeyStore;
+use cap::Cap;
+use easy_bizz_app::{OsKeyStore, reader};
 use easy_bizz_desktop::app::{App, Places, WORKER};
 use easy_bizz_desktop::lang::{self, Language};
 
+/// Unlimited, but for the process that opens files from strangers.
+#[global_allocator]
+static MEMORY: Cap<std::alloc::System> = Cap::new(std::alloc::System, usize::MAX);
+
 fn main() -> ExitCode {
-    if std::env::args().nth(1).as_deref() == Some(WORKER) {
+    let task = std::env::args().nth(1);
+    if task.as_deref() == Some(reader::WORKER) {
+        let limited = MEMORY.set_limit(reader::MEMORY).is_ok();
+        return match limited && reader::worker_main().is_ok() {
+            true => ExitCode::SUCCESS,
+            false => ExitCode::FAILURE,
+        };
+    }
+    if task.as_deref() == Some(WORKER) {
         return match easy_bizz_app::worker_main() {
             0 => ExitCode::SUCCESS,
             _ => ExitCode::FAILURE,

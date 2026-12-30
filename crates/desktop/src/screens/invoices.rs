@@ -9,8 +9,8 @@ use serde_json::{Value, json};
 use super::settings::{backup_name, make_backup};
 use super::{Screen, date as shown_date, day, money};
 use crate::backend::{
-    Backend, Direction, Draft, Filter, Imported, ImportedFile, InvoiceKind, InvoiceRow, Result,
-    Status,
+    Backend, Direction, Draft, Filter, Imported, ImportedFile, InvoiceId, InvoiceKind, InvoiceRow,
+    Result, Status, Suggested,
 };
 use crate::lang::{said, t};
 use crate::router::{Ask, CHANGE, Go, OPEN, Request, Route, Tone, Update};
@@ -19,11 +19,17 @@ use crate::tr;
 /// The event that takes files in, also when they are dropped.
 pub const IMPORT: &str = "importieren";
 
+/// The event that takes back what was put aside.
+pub(super) const TAKE_BACK: &str = "zurueckholen";
+
 pub const ROUTES: &[Route] = &[
     Route::new(OPEN, open),
     Route::new(CHANGE, list),
     Route::asking(IMPORT, Ask::Files, import),
     Route::new("zeigen", show),
+    Route::new("aussortieren", sort_out),
+    Route::new("pruefen", review),
+    Route::new(TAKE_BACK, take_back),
     Route::new("alle-durchsuchen", search_all),
     Route::new("suche-loeschen", clear_search),
     Route::asking("sichern", Ask::Save, back_up),
@@ -33,9 +39,26 @@ fn open(backend: &dyn Backend, request: &Request) -> Result<Update> {
     let some = !backend.invoices(&Filter::default())?.is_empty() || !backend.drafts()?.is_empty();
     let state = if some { "liste" } else { "leer" };
     let today = Local::now().date_naive();
+    let queue = backend.queue()?;
+    let busy = queue.read < queue.total;
     let unsaved = backup_due(backend.last_backup()?, backend.unsaved_since()?, today);
     Ok(list(backend, request)?
         .set("/state", state)
+        .set(
+            "/reading",
+            json!({
+                "shown": busy || !queue.sort_out.is_empty() || !queue.review.is_empty(),
+                "busy": busy,
+                "text": match (busy, queue.total) {
+                    (true, total) => tr!("{} von {} gelesen", queue.read, total),
+                    (false, 1) => t("1 Datei gelesen").into(),
+                    (false, total) => tr!("{} Dateien gelesen", total),
+                },
+                "percent": 100 * queue.read / queue.total.max(1),
+                "sort_out": queue.sort_out.len(),
+                "review": queue.review.len(),
+            }),
+        )
         .set("/unsaved", unsaved.is_some())
         .set("/last_backup", unsaved.unwrap_or_default())
         .set("/backup_name", backup_name(today)))
@@ -234,7 +257,33 @@ fn draft_row(backend: &dyn Backend, draft: &Draft) -> Result<Value> {
 
 const DRAFT: &str = "entwurf:";
 
+/// A plain PDF that waits: what the reader found, to be confirmed.
+fn suggested_row(invoice: &InvoiceRow, s: &Suggested) -> Value {
+    let supplier = s.supplier.as_deref();
+    json!({
+        "id": format!("{SUGGESTED}{}", invoice.id),
+        "icon": "arrow-down-left",
+        "party": supplier.or(invoice.file_name.as_deref()).unwrap_or(t("Ohne Namen")),
+        "number": s.number,
+        "date": day(s.date),
+        "due": day(s.due_date),
+        "total": s.gross.map(|g| match s.kind {
+            InvoiceKind::Invoice => money(g, "EUR"),
+            InvoiceKind::CreditNote => money(-g, "EUR"),
+        }),
+        "state": if s.hard_to_read { t("Kaum lesbar") } else { t("Vorschlag") },
+        "variant": "secondary",
+    })
+}
+
+const SUGGESTED: &str = "vorschlag:";
+
 fn row(invoice: &InvoiceRow, amount: Option<Decimal>, today: NaiveDate) -> Value {
+    if invoice.status == Status::Review
+        && let Some(suggested) = &invoice.suggested
+    {
+        return suggested_row(invoice, suggested);
+    }
     // Only what is out of the ordinary is worth a word, and only what is
     // still to be done is worth a colour (`outline`, orange in theme.json).
     let (state, variant) = if invoice.cancelled_by.is_some() {
@@ -287,10 +336,28 @@ pub(super) fn name(invoice: &InvoiceRow) -> &str {
 
 fn show(_: &dyn Backend, request: &Request) -> Result<Update> {
     let id = request.text("id");
+    if let Some(id) = id.strip_prefix(SUGGESTED) {
+        return Ok(Update::new().go(super::review::at(id, Screen::Invoices)));
+    }
     Ok(Update::new().go(match id.strip_prefix(DRAFT) {
         Some(draft) => Go::to(Screen::NewInvoice).with("/wanted", draft),
         None => super::invoice::at(id, Screen::Invoices),
     }))
+}
+
+fn sort_out(_: &dyn Backend, _: &Request) -> Result<Update> {
+    Ok(Update::new().go(Go::to(Screen::SortOut)))
+}
+
+/// All that wait, one after the other.
+fn review(_: &dyn Backend, _: &Request) -> Result<Update> {
+    Ok(Update::new().go(super::review::at("", Screen::Invoices)))
+}
+
+fn take_back(backend: &dyn Backend, request: &Request) -> Result<Update> {
+    let ids: Vec<InvoiceId> = request.value("ids")?;
+    backend.take_back(&ids)?;
+    open(backend, request)
 }
 
 fn import(backend: &dyn Backend, request: &Request) -> Result<Update> {
@@ -345,7 +412,6 @@ fn summary(files: &[ImportedFile]) -> (Tone, String, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::backend::InvoiceId;
 
     #[test]
     fn an_import_is_summed_up_in_one_line() {
@@ -429,6 +495,7 @@ mod tests {
             paid: None,
             open: true,
             file_name: None,
+            suggested: None,
             received_at: Default::default(),
         };
         let (from_us, to_us) = (Direction::Outgoing, Direction::Incoming);

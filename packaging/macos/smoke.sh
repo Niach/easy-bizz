@@ -9,6 +9,7 @@ hdiutil attach "$OUT/$BIN_NAME-$VERSION-universal.dmg" -mountpoint "$mnt" -nobro
 pid=""
 trap '[ -z "$pid" ] || kill "$pid" 2>/dev/null || true; hdiutil detach "$mnt" -force >/dev/null' EXIT
 lipo -archs "$mnt/$APP_NAME.app/Contents/MacOS/$BIN_NAME"
+bash "$PACKAGING/smoke-reader.sh" "$ROOT/crates/docread/tests/files/s_a_gut.pdf" "$mnt/$APP_NAME.app/Contents/MacOS/$BIN_NAME"
 "$mnt/$APP_NAME.app/Contents/MacOS/$BIN_NAME" >"$OUT/smoke/macos.log" 2>&1 &
 pid=$!
 for _ in $(seq 20); do

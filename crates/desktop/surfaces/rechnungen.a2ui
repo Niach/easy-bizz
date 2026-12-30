@@ -14,6 +14,7 @@ $/unsaved = false
 $/last_backup = ""
 $/backup_name = ""
 $/rows = []
+$/reading = {shown: false, busy: false, text: "", percent: 0, sort_out: 0, review: 0}
 title = Heading(text="Rechnungen", level="h2")
 import = Button(label=cond(if=$/busy, then="Import läuft …", else="Importieren"), icon="arrow-down", disabled=$/busy, visible=eq(a=$/state, b="liste"), on={press: Event("importieren")})
 head = Stack(direction="horizontal", justify="between", align="center", style={minHeight: 40}, children=[title, import])
@@ -70,7 +71,15 @@ unsaved_text = Stack(gap="xs", style={flexShrink: 1, minWidth: 0}, children=[uns
 unsaved_save = Button(label="Jetzt sichern", variant="outline", disabled=$/busy, on={press: Event("sichern", {name: $/backup_name})})
 unsaved_row = Stack(direction="horizontal", align="center", style={gap: 48, paddingVertical: 12, paddingHorizontal: 20}, children=[unsaved_text, unsaved_save])
 unsaved = Card(padded=false, children=[unsaved_row], visible=$/unsaved)
-filled = Stack(gap="lg", children=[unsaved, tools, owed, list_card, nothing], visible=eq(a=$/state, b="liste"))
+reading_busy = Text(text=$/reading/text, visible=$/reading/busy, style={flexShrink: 0, fontVariantNumeric: "tabular-nums"})
+reading_done = Text(text=$/reading/text, variant="label", visible=not(value=$/reading/busy))
+reading_bar = Progress(value=$/reading/percent, visible=$/reading/busy, style={width: 160})
+reading_state = Stack(direction="horizontal", gap="md", align="center", children=[reading_busy, reading_done, reading_bar], style={flexGrow: 1, flexShrink: 1, minWidth: 0})
+reading_sort = Button(label=concat(values=["Aussortieren (", $/reading/sort_out, ")"]), variant="outline", disabled=$/busy, visible=lt(a=0, b=$/reading/sort_out), on={press: Event("aussortieren")})
+reading_review = Button(label=concat(values=["Belege prüfen (", $/reading/review, ")"]), disabled=$/busy, visible=lt(a=0, b=$/reading/review), on={press: Event("pruefen")})
+reading_row = Stack(direction="horizontal", gap="md", align="center", style={minHeight: 40, paddingVertical: 12, paddingHorizontal: 20}, children=[reading_state, reading_sort, reading_review])
+reading = Card(padded=false, children=[reading_row], visible=$/reading/shown)
+filled = Stack(gap="lg", children=[unsaved, reading, tools, owed, list_card, nothing], visible=eq(a=$/state, b="liste"))
 empty_icon = Icon(name="arrow-down", tone="primary")
 empty_disc = Box(style={display: "flex", alignItems: "center", justifyContent: "center", width: 56, height: 56, borderRadius: "$radius.full", backgroundColor: "$color.accent"}, children=[empty_icon])
 empty_text = Text(text="Ziehen Sie Rechnungen hierher oder wählen Sie Dateien aus.", align="center")

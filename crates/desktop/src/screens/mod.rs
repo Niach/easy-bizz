@@ -6,12 +6,15 @@
 //! ([`with_problems`]), so a surface never spells that out.
 
 mod bookkeeping;
+mod document;
 mod extensions;
 mod invoice;
 mod invoices;
 mod new_invoice;
+mod review;
 mod settings;
 mod setup;
+mod sort_out;
 
 use chrono::NaiveDate;
 use eui_core::express::{ExpressError, compile};
@@ -20,10 +23,12 @@ use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
 use serde_json::{Value, json};
 
+use crate::backend::{Backend, Result as Answer};
 use crate::format::GermanFormatter;
 use crate::lang::t;
-use crate::router::Route;
+use crate::router::{Paper, Request, Route, Update, Zoom};
 
+pub(crate) use document::BACK;
 pub(crate) use extensions::summary as fetch_summary;
 pub use invoices::IMPORT;
 
@@ -38,17 +43,35 @@ pub enum Screen {
     NewInvoice,
     Bookkeeping,
     Settings,
+    /// A plain PDF beside what it seems to say.
+    Review,
+    /// The PDFs that are probably no invoices.
+    SortOut,
+    /// A PDF on the whole window.
+    Document,
 }
 
 impl Screen {
-    pub const ALL: [Screen; 6] = [
+    pub const ALL: [Screen; 9] = [
         Screen::Setup,
         Screen::Invoices,
         Screen::Invoice,
         Screen::NewInvoice,
         Screen::Bookkeeping,
         Screen::Settings,
+        Screen::Review,
+        Screen::SortOut,
+        Screen::Document,
     ];
+
+    /// It has the whole window, without the navigation bar, and scrolls
+    /// inside.
+    pub fn full(self) -> bool {
+        matches!(self, Screen::Review | Screen::SortOut | Screen::Document)
+    }
+
+    /// The fields of [`Screen::Review`].
+    pub(crate) const REVIEWED: [&str; 11] = review::FIELDS;
 
     /// The ones the navigation bar leads to, in its order.
     pub const TABS: [Screen; 4] = [
@@ -68,6 +91,9 @@ impl Screen {
             Screen::NewInvoice => "neue-rechnung",
             Screen::Bookkeeping => "buchhaltung",
             Screen::Settings => "einstellungen",
+            Screen::Review => "pruefen",
+            Screen::SortOut => "aussortieren",
+            Screen::Document => "dokument",
         }
     }
 
@@ -83,6 +109,9 @@ impl Screen {
             Screen::NewInvoice => include_str!("../../surfaces/neue-rechnung.a2ui"),
             Screen::Bookkeeping => include_str!("../../surfaces/buchhaltung.a2ui"),
             Screen::Settings => include_str!("../../surfaces/einstellungen.a2ui"),
+            Screen::Review => include_str!("../../surfaces/pruefen.a2ui"),
+            Screen::SortOut => include_str!("../../surfaces/aussortieren.a2ui"),
+            Screen::Document => include_str!("../../surfaces/dokument.a2ui"),
         }
     }
 
@@ -101,6 +130,9 @@ impl Screen {
             Screen::NewInvoice => new_invoice::ROUTES,
             Screen::Bookkeeping => bookkeeping::ROUTES,
             Screen::Settings => settings::ROUTES,
+            Screen::Review => review::ROUTES,
+            Screen::SortOut => sort_out::ROUTES,
+            Screen::Document => document::ROUTES,
         }
     }
 
@@ -190,6 +222,25 @@ fn with_problems(message: &mut Value) {
     }
 }
 
+/// To the page before or after the one on show.
+fn turn_page(_: &dyn Backend, request: &Request) -> Answer<Update> {
+    let pages = request.at("/pages").as_u64().unwrap_or(1).max(1);
+    let page = request.at("/page").as_u64().unwrap_or(0);
+    let page = match request.text("way") {
+        "back" => page.saturating_sub(1),
+        _ => (page + 1).min(pages - 1),
+    };
+    Ok(Update::new().paper(Paper::Turn(page as usize)))
+}
+
+fn zoom(_: &dyn Backend, request: &Request) -> Answer<Update> {
+    Ok(Update::new().paper(Paper::Zoom(match request.text("way") {
+        "out" => Zoom::Out,
+        "in" => Zoom::In,
+        _ => Zoom::Fit,
+    })))
+}
+
 /// A date as the surfaces take it, `null` when there is none.
 fn day(date: Option<NaiveDate>) -> Value {
     date.map_or(Value::Null, |d| d.to_string().into())
@@ -267,7 +318,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
-    use crate::router::{CHANGE, OPEN};
+    use crate::router::{CHANGE, FIELD, OPEN};
 
     /// The `event.name` of every action in a compiled surface.
     fn events(value: &Value, found: &mut BTreeSet<String>) {
@@ -291,12 +342,12 @@ mod tests {
                 .unwrap_or_else(|e| panic!("{}: {e}", screen.id()));
             let mut fired = BTreeSet::new();
             messages.iter().for_each(|m| events(m, &mut fired));
-            // The shell fires these.
+            // The shell fires these, or the button in a notice.
             let routed: BTreeSet<String> = screen
                 .routes()
                 .iter()
                 .map(|r| r.event.to_string())
-                .filter(|e| e != OPEN && e != CHANGE)
+                .filter(|e| ![OPEN, CHANGE, FIELD, invoices::TAKE_BACK].contains(&e.as_str()))
                 .collect();
             assert_eq!(fired, routed, "{}", screen.id());
             assert!(screen.route(OPEN).is_some());

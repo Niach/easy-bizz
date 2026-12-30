@@ -20,6 +20,9 @@ pub use easy_bizz_app::{
     MailAccount, Month, Period, PostingRow, PostingState, Preview, Proposal, Reason, Sent,
     Settings, Side, SmtpAccount, Status, TaxFree, Verdict,
 };
+pub use easy_bizz_app::{
+    Area, Kind, Other, Queue, Suggested, Suggestion, Value, iban_is_valid, parse_date,
+};
 
 /// Something went wrong, said in the user's words: what happened, and if it
 /// helps, what to do about it.
@@ -107,6 +110,15 @@ pub struct ImportedFile {
     pub result: Imported,
 }
 
+/// A drawn page.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Page {
+    /// Upright.
+    pub png: Vec<u8>,
+    /// The height of every page by its width.
+    pub shapes: Vec<f32>,
+}
+
 /// The app core as the screens see it.
 pub trait Backend: Send + Sync + 'static {
     /// Remembers the app's language on this computer.
@@ -178,8 +190,24 @@ pub trait Backend: Send + Sync + 'static {
     /// Books an invoice, or corrects its booking. Returns how many waiting
     /// invoices of the same supplier were booked along with it.
     fn book(&self, id: InvoiceId, booking: &Booking) -> Result<usize>;
-    fn set_details(&self, id: InvoiceId, details: &Details) -> Result<()>;
     fn set_aside(&self, id: InvoiceId) -> Result<()>;
+
+    /// Reads the next plain PDF that waits. `false` if all are read. It may
+    /// take seconds; everything else goes on meanwhile.
+    fn read_next(&self) -> Result<bool>;
+    /// The plain PDFs that wait: read, to sort out, to confirm.
+    fn queue(&self) -> Result<Queue>;
+    /// What a plain PDF seems to say, once it is read.
+    fn suggestion(&self, id: InvoiceId) -> Result<Option<Suggestion>>;
+    /// A page of a PDF, the first is 0.
+    fn page(&self, id: InvoiceId, page: usize) -> Result<Page>;
+    /// Takes over what the person confirmed about a plain PDF, and books it
+    /// if accounting has no question.
+    fn confirm_details(&self, id: InvoiceId, details: &Details) -> Result<Status>;
+    /// Puts some aside; the others are looked at one by one.
+    fn sort_out(&self, aside: &[InvoiceId], keep: &[InvoiceId]) -> Result<()>;
+    /// Takes back what was put aside.
+    fn take_back(&self, ids: &[InvoiceId]) -> Result<()>;
     fn export_blockers(&self, month: Period) -> Result<Vec<String>>;
     fn export_datev(&self, month: Period, folder: &Path) -> Result<ExportRecord>;
 

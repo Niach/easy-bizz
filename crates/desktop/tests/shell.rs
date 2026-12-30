@@ -10,9 +10,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use easy_bizz_app::mail::NetMail;
-use easy_bizz_app::{FixedKeyStore, KeyStore, MasterKey, Runner};
+use easy_bizz_app::{FixedKeyStore, KeyStore, MasterKey, Reader, Runner};
 use easy_bizz_desktop::app::{App, Places};
-use easy_bizz_desktop::backend::{Backend, Filter, InvoiceId, MailAccount};
+use easy_bizz_desktop::backend::{Backend, Filter, InvoiceId, MailAccount, Status};
 use easy_bizz_desktop::init;
 use easy_bizz_desktop::router::Request;
 use easy_bizz_desktop::screens::Screen;
@@ -774,7 +774,8 @@ fn invoices_are_fetched_from_a_mailbox(cx: &mut TestAppContext) {
     let runner = Runner::process(env!("CARGO_BIN_EXE_easy-bizz"));
     demo.app = Arc::new(
         App::new(places, Box::new(FixedKeyStore::new([7; 32])))
-            .with_outside(runner, Box::new(Mailbox)),
+            .with_outside(runner, Box::new(Mailbox))
+            .with_reader(Reader::Here),
     );
     let mut app = start(cx, &demo);
     let (settings, id) = (Screen::Settings, "einstellungen");
@@ -839,8 +840,9 @@ fn what_waits_is_found_and_settled_among_the_invoices(cx: &mut TestAppContext) {
     assert_eq!(rows.len(), 4);
     let row = |id: InvoiceId| rows.iter().find(|r| r["id"] == id.to_string()).unwrap();
     let receipt = rows.iter().find(|r| r["party"] == "Kassenbon.pdf").unwrap();
-    assert_eq!(receipt["state"], "Zu klären");
-    assert_eq!(receipt["variant"], "outline");
+    // Nothing but a picture of nothing: there is no text to read.
+    assert_eq!(receipt["state"], "Kaum lesbar");
+    assert_eq!(receipt["variant"], "secondary");
     assert_eq!(row(copy)["state"], "Doppelt");
     // It waits as well, but being late comes first.
     assert_eq!(row(first)["state"], "Überfällig");
@@ -981,7 +983,8 @@ fn invoices_arrive_from_a_real_mail_server(cx: &mut TestAppContext) {
         let runner = Runner::process(env!("CARGO_BIN_EXE_easy-bizz"));
         demo.app = Arc::new(
             App::new(places, Box::new(FixedKeyStore::new([7; 32])))
-                .with_outside(runner, Box::new(NetMail::with_roots(roots))),
+                .with_outside(runner, Box::new(NetMail::with_roots(roots)))
+                .with_reader(Reader::Here),
         );
     };
     let mut demo = Demo::empty();
@@ -1604,4 +1607,265 @@ fn many_waiting_items_are_told_apart_and_done_one_after_the_other(cx: &mut TestA
     app.click_dialog(books.id(), "skip");
     assert_eq!(app.data(books, "/open").as_array().unwrap().len(), 1);
     assert!(app.has_focus(books.id(), &format!("open_press.{}", ids[0])));
+}
+
+/// The document the review shows, by the name of its file.
+const FILE: &str = "/doc/file";
+
+impl Window<'_> {
+    /// Agrees to what is uncertain, one after the other, as Enter and
+    /// "Stimmt" lead a person through it.
+    fn agree_to_all(&mut self) -> usize {
+        let marks = self.data(Screen::Review, "/marks");
+        let marks = marks.as_object().unwrap().clone();
+        let mut agreed = 0;
+        for (field, _) in marks.iter().filter(|(_, m)| *m == "unsicher") {
+            self.click(Screen::Review.id(), &format!("{field}_agree"));
+            assert_eq!(self.data(Screen::Review, &format!("/marks/{field}")), "");
+            agreed += 1;
+        }
+        agreed
+    }
+
+    fn resize(&mut self, width: f32, height: f32) {
+        self.cx.simulate_resize(size(px(width), px(height)));
+        self.settle();
+    }
+}
+
+#[gpui::test]
+fn read_pdfs_count_only_once_a_person_has_confirmed_them(cx: &mut TestAppContext) {
+    let demo = Demo::empty();
+    demo.take_in_pdfs(&["b_gemischt", "a_normal"]);
+    let mut app = start(cx, &demo);
+    let (list, review) = (Screen::Invoices, Screen::Review);
+    let id = review.id();
+    // A suggestion only: not booked, no sum counts it.
+    let status = |id: InvoiceId| demo.app.invoice(id).unwrap().row;
+    let queue = demo.app.queue().unwrap();
+    assert_eq!(queue.review.len(), 2);
+    for waits in &queue.review {
+        assert_eq!(status(*waits).status, Status::Review);
+        assert_eq!(status(*waits).gross, None);
+    }
+    app.submit(list, "pruefen", json!({}));
+    assert_eq!(app.screen(), review);
+    assert_eq!(app.data(review, FILE), "a_normal.pdf");
+    assert_eq!(app.data(review, "/doc/count"), "1 von 2");
+
+    // What is missing or wrong stands in the way.
+    let gross = app.data(review, "/form/gross");
+    app.agree_to_all();
+    app.put(review, "/form/gross", "1,00".into());
+    app.click(id, "confirm");
+    assert_eq!(app.data(review, FILE), "a_normal.pdf");
+    let said = app.data(review, "/problems/gross");
+    assert!(said.as_str().unwrap().starts_with("Netto und MwSt."));
+    app.put(review, "/form/gross", gross);
+    app.put(review, "/form/number", "".into());
+    app.click(id, "confirm");
+    assert_eq!(app.data(review, "/marks/number"), "fehlt");
+    assert!(app.has_focus(id, "number.field"));
+    assert_eq!(status(queue.review[1]).gross, None);
+    app.cx.simulate_input("R-77");
+    app.settle();
+
+    // Confirmed with what the person typed; the next one is there.
+    app.click(id, "confirm");
+    assert_eq!(app.data(review, FILE), "b_gemischt.pdf");
+    assert_eq!(app.data(review, "/doc/count"), "2 von 2");
+    let row = status(queue.review[1]);
+    assert_eq!(row.number.as_deref(), Some("R-77"));
+    assert!(row.gross.is_some());
+    // Skipped, it stays as it was.
+    app.click(id, "skip");
+    assert_eq!(app.screen(), list);
+    assert_eq!(status(queue.review[0]).gross, None);
+    assert_eq!(demo.app.queue().unwrap().review.len(), 1);
+}
+
+#[gpui::test]
+fn what_is_uncertain_is_compared_first(cx: &mut TestAppContext) {
+    let demo = Demo::empty();
+    demo.take_in_pdfs(&["s_a_unlesbar"]);
+    let mut app = start(cx, &demo);
+    let review = Screen::Review;
+    app.submit(Screen::Invoices, "pruefen", json!({}));
+    assert_eq!(app.data(review, "/doc/hard"), true);
+    app.put(review, "/form/kind", "rechnung".into());
+    for (field, text) in [
+        ("partner", "Nordpapier GmbH"),
+        ("number", "R-1"),
+        ("date", "28.12.2026"),
+        ("net", "100,00"),
+        ("vat", "19,00"),
+        ("gross", "119,00"),
+    ] {
+        app.put(review, &format!("/form/{field}"), text.into());
+    }
+    // One value is only a guess of the reader.
+    app.put(review, "/unsure", json!({"number": "R-1"}));
+    app.click(review.id(), "confirm");
+    assert_eq!(app.screen(), review);
+    assert_eq!(app.data(review, "/marks/number"), "unsicher");
+    assert_ne!(app.data(review, "/problems/number"), Value::Null);
+    assert_eq!(app.agree_to_all(), 1);
+    assert_eq!(app.data(review, "/problems/number"), Value::Null);
+    app.click(review.id(), "confirm");
+    assert_eq!(app.screen(), Screen::Invoices);
+    assert!(demo.app.queue().unwrap().review.is_empty());
+}
+
+#[gpui::test]
+fn enter_goes_through_the_fields_and_confirms_nothing(cx: &mut TestAppContext) {
+    let demo = Demo::empty();
+    demo.take_in_pdfs(&["a_normal"]);
+    let mut app = start(cx, &demo);
+    let id = Screen::Review.id();
+    app.submit(Screen::Invoices, "pruefen", json!({}));
+    app.click(id, "partner.field");
+    let after = [
+        "vat_id",
+        "number",
+        "date",
+        "due_date",
+        "net",
+        "vat",
+        "gross",
+        "due",
+        "iban",
+        "reference",
+    ];
+    for field in after {
+        app.key("enter");
+        assert!(app.has_focus(id, &format!("{field}.field")), "{field}");
+        assert_eq!(app.data(Screen::Review, "/field"), field);
+    }
+    app.key("enter");
+    assert!(app.has_focus(id, "confirm"));
+    assert_eq!(app.screen(), Screen::Review);
+    assert_eq!(demo.app.queue().unwrap().review.len(), 1);
+}
+
+#[gpui::test]
+fn a_document_that_is_no_invoice_is_put_aside_and_taken_back(cx: &mut TestAppContext) {
+    let demo = Demo::empty();
+    demo.take_in_pdfs(&["b_gemischt", "a_normal"]);
+    let mut app = start(cx, &demo);
+    let review = Screen::Review;
+    app.submit(Screen::Invoices, "pruefen", json!({}));
+    app.put(review, "/form/number", "von Hand".into());
+    let first = demo.app.queue().unwrap().review[1];
+    app.click(review.id(), "aside");
+    assert_eq!(app.data(review, FILE), "b_gemischt.pdf");
+    let status = || demo.app.invoice(first).unwrap().row.status;
+    assert_eq!(status(), Status::SetAside);
+    assert_eq!(
+        app.notice().as_deref(),
+        Some("Beiseitegelegt, wird nicht gebucht")
+    );
+    app.click("hinweis", "action");
+    assert_eq!(status(), Status::Review);
+    assert_eq!(app.data(review, FILE), "a_normal.pdf");
+}
+
+#[gpui::test]
+fn what_is_no_invoice_is_sorted_out_in_one_go(cx: &mut TestAppContext) {
+    let demo = Demo::empty();
+    demo.take_in_pdfs(&["n_agb", "n_werbung", "n_lieferschein", "a_normal"]);
+    let mut app = start(cx, &demo);
+    let (list, sort) = (Screen::Invoices, Screen::SortOut);
+    app.submit(list, "aussortieren", json!({}));
+    let id = sort.id();
+    assert_eq!(app.screen(), sort);
+    assert_eq!(app.data(sort, "/rows").as_array().unwrap().len(), 3);
+    // Looking at one keeps the choice.
+    let chosen = app.data(sort, "/chosen");
+    let first = app.data(sort, "/rows/0/id");
+    app.submit(sort, "ansehen", json!({"id": first}));
+    assert_eq!(app.screen(), Screen::Document);
+    app.key("escape");
+    assert_eq!(app.screen(), sort);
+    assert_eq!(app.data(sort, "/chosen"), chosen);
+    // All, then none, then all again.
+    if app.data(sort, "/all") != true {
+        app.submit(sort, "alle", json!({}));
+    }
+    assert_eq!(app.data(sort, "/chosen"), 3);
+    app.submit(sort, "alle", json!({}));
+    assert_eq!(app.data(sort, "/chosen"), 0);
+    app.submit(sort, "alle", json!({}));
+
+    app.click(id, "aside");
+    assert_eq!(app.screen(), list);
+    assert_eq!(app.notice().as_deref(), Some("3 Dateien beiseitegelegt"));
+    assert!(demo.app.queue().unwrap().sort_out.is_empty());
+    // Nothing is gone, and it comes back.
+    let first: InvoiceId = first.as_str().unwrap().parse().unwrap();
+    let kept = demo.app.invoice(first).unwrap();
+    assert_eq!(kept.row.status, Status::SetAside);
+    app.click("hinweis", "action");
+    assert_eq!(demo.app.queue().unwrap().sort_out.len(), 3);
+}
+
+#[gpui::test]
+fn a_pdf_opens_inside_the_app(cx: &mut TestAppContext) {
+    let demo = Demo::empty();
+    demo.take_in_pdfs(&["a_normal", "g_zwei"]);
+    demo.take(demo.file("kaputt.pdf", b"%PDF-1.7\nnichts"));
+    let mut app = start(cx, &demo);
+    let (list, one, viewer) = (Screen::Invoices, Screen::Invoice, Screen::Document);
+    let of = |name: &str| {
+        let rows = demo.app.invoices(&Filter::default()).unwrap();
+        let named = |id: &InvoiceId| demo.app.invoice(*id).unwrap().file.name == name;
+        rows.iter().map(|r| r.id).find(named).unwrap()
+    };
+    app.show(of("g_zwei.pdf"));
+    app.submit(one, "oeffnen", json!({}));
+    assert_eq!(app.screen(), viewer);
+    assert_eq!(app.data(viewer, "/file"), "g_zwei.pdf");
+    assert_eq!(app.data(viewer, "/pages"), 2);
+    assert_eq!(app.data(viewer, "/unshown"), false);
+    app.click(viewer.id(), "page_next");
+    assert_eq!(app.data(viewer, "/page"), 1);
+    app.key("pageup");
+    assert_eq!(app.data(viewer, "/page"), 0);
+    // It fits: there is no use for the button yet.
+    assert_eq!(app.data(viewer, "/zoom/fit"), false);
+    app.click(viewer.id(), "zoom_in");
+    assert_eq!(app.data(viewer, "/zoom/fit"), true);
+    app.key("escape");
+    assert_eq!(app.screen(), one);
+
+    // A broken file is said, and the app goes on.
+    app.go(list);
+    app.show(of("kaputt.pdf"));
+    app.submit(one, "oeffnen", json!({}));
+    assert_eq!(app.screen(), viewer);
+    assert_eq!(app.data(viewer, "/file"), "kaputt.pdf");
+    assert_eq!(app.data(viewer, "/unshown"), true);
+    app.key("escape");
+    assert_eq!(app.screen(), one);
+    app.submit(one, "oeffnen", json!({}));
+    assert_eq!(app.data(viewer, "/unshown"), true);
+}
+
+#[gpui::test]
+fn a_small_window_shows_the_document_or_the_form(cx: &mut TestAppContext) {
+    let demo = Demo::empty();
+    demo.take_in_pdfs(&["a_normal"]);
+    let mut app = start(cx, &demo);
+    let review = Screen::Review;
+    app.submit(Screen::Invoices, "pruefen", json!({}));
+    assert_eq!(app.data(review, "/narrow"), false);
+    assert!(app.shows(review.id(), "paper") && app.shows(review.id(), "form"));
+    app.resize(960.0, 900.0);
+    assert_eq!(app.data(review, "/narrow"), true);
+    assert!(!app.shows(review.id(), "paper") && app.shows(review.id(), "form"));
+    app.key("f6");
+    assert!(app.shows(review.id(), "paper") && !app.shows(review.id(), "form"));
+    // What stands in the way is shown, whatever side was there.
+    app.put(review, "/form/number", "".into());
+    app.click(review.id(), "confirm");
+    assert!(app.has_focus(review.id(), "number.field"));
 }

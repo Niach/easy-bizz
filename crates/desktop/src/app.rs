@@ -7,7 +7,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use easy_bizz_app::mail::{MailTransport, NetMail};
-use easy_bizz_app::{KeyStore, NetOutbox, Outbox, Runner, Workspace, ZugferdPort};
+use easy_bizz_app::{
+    KeyStore, NetOutbox, Outbox, ReadError, Reader, Runner, Workspace, ZugferdPort,
+};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -119,8 +121,15 @@ pub struct App {
     /// Held during a fetch, so there is one at a time.
     outside: Mutex<Outside>,
     outbox: Box<dyn Outbox>,
+    /// Where PDFs are opened.
+    reader: Reader,
+    /// Held while a file is read, so there is one at a time.
+    reading: Mutex<()>,
     state: Mutex<State>,
 }
+
+/// Sharp in half a window of a fine screen, and good on a whole one.
+const PAGE_WIDTH: u32 = 1800;
 
 fn io(e: std::io::Error) -> UserError {
     Error::Io(e).into()
@@ -136,6 +145,8 @@ impl App {
                 mail: Box::new(NetMail::default()),
             }),
             outbox: Box::new(NetOutbox::default()),
+            reader: std::env::current_exe().map_or(Reader::Here, Reader::Process),
+            reading: Mutex::default(),
             state: Mutex::new(State {
                 workspace: None,
                 locked: None,
@@ -153,6 +164,12 @@ impl App {
     /// Another way for mail to go out, for tests.
     pub fn with_outbox(mut self, outbox: Box<dyn Outbox>) -> Self {
         self.outbox = outbox;
+        self
+    }
+
+    /// Another place to read PDFs, for tests.
+    pub fn with_reader(mut self, reader: Reader) -> Self {
+        self.reader = reader;
         self
     }
 
@@ -487,12 +504,66 @@ impl Backend for App {
         })
     }
 
-    fn set_details(&self, id: InvoiceId, details: &Details) -> Result<()> {
-        self.with(|ws| ws.set_details(id, details.clone()))
-    }
-
     fn set_aside(&self, id: InvoiceId) -> Result<()> {
         self.with(|ws| ws.set_aside(id))
+    }
+
+    fn read_next(&self) -> Result<bool> {
+        let _one = self.reading.lock().unwrap_or_else(PoisonError::into_inner);
+        let job = match &mut self.state().workspace {
+            Some(ws) => ws.next_to_read()?,
+            None => None,
+        };
+        let Some(job) = job else {
+            return Ok(false);
+        };
+        let found = job.run(&self.reader);
+        self.with(|ws| ws.read(&job, found))?;
+        Ok(true)
+    }
+
+    fn queue(&self) -> Result<Queue> {
+        self.with(|ws| Ok(ws.queue()))
+    }
+
+    fn suggestion(&self, id: InvoiceId) -> Result<Option<Suggestion>> {
+        self.with(|ws| Ok(ws.suggestion(id).cloned()))
+    }
+
+    fn page(&self, id: InvoiceId, page: usize) -> Result<Page> {
+        let (bytes, turns) = self.with(|ws| {
+            let turns = ws.suggestion(id).map(|s| s.turns.clone());
+            Ok((ws.original(id)?, turns.unwrap_or_default()))
+        })?;
+        let turn = |page: usize| turns.get(page).copied().unwrap_or_default();
+        let drawn = self.reader.picture(bytes, page, PAGE_WIDTH, turn(page));
+        let (png, mut shapes) = drawn.map_err(|e| match e {
+            ReadError::Locked => UserError::new("Die PDF ist mit einem Passwort geschützt."),
+            _ => UserError::new("PDF kann nicht angezeigt werden."),
+        })?;
+        for (page, shape) in shapes.iter_mut().enumerate() {
+            if turn(page) % 2 == 1 {
+                *shape = 1.0 / *shape;
+            }
+        }
+        Ok(Page { png, shapes })
+    }
+
+    fn confirm_details(&self, id: InvoiceId, details: &Details) -> Result<Status> {
+        self.with(|ws| ws.confirm_details(id, details.clone()))
+    }
+
+    fn sort_out(&self, aside: &[InvoiceId], keep: &[InvoiceId]) -> Result<()> {
+        self.with(|ws| {
+            for id in aside {
+                ws.set_aside(*id)?;
+            }
+            ws.keep_for_review(keep)
+        })
+    }
+
+    fn take_back(&self, ids: &[InvoiceId]) -> Result<()> {
+        self.with(|ws| ws.take_back(ids))
     }
 
     fn export_blockers(&self, month: Period) -> Result<Vec<String>> {

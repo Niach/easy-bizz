@@ -4,6 +4,7 @@
 //! | booking kind | what happens |
 //! |---|---|
 //! | `incoming_invoice`, `outgoing_invoice` | the original is read as an e-invoice, [`invoice::propose`] |
+//! | the same with a payload | the payload is a [`Stated`] invoice: what a person confirmed about a file that is no e-invoice |
 //! | `cash_closing` | the payload is a [`CashClosing`] (intake adds `source_document`), [`cash::propose`] |
 //! | `cash_receipt` | **no postings**: the receipt is linked `part_of` its closing and `booked_as` the closing's postings |
 //! | anything else | nothing |
@@ -21,7 +22,9 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use einvoice::model::{Invoice, VatBreakdown};
 use intake::{Handoff, PostingHandoff, PostingRequest};
+use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use vault::{BookingKind, Guid, Link, LinkKind, LinkTarget};
@@ -41,6 +44,57 @@ pub struct ClosingKey {
     /// Z_NR.
     #[serde(deserialize_with = "crate::cash::z_number")]
     pub z_number: String,
+}
+
+/// What a person confirmed about a received invoice that is no e-invoice.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Stated {
+    /// Its number.
+    pub number: String,
+    /// Its date.
+    pub date: chrono::NaiveDate,
+    /// A credit note; the amounts are positive all the same.
+    pub credit_note: bool,
+    /// The supplier's name.
+    pub supplier: String,
+    /// The supplier's VAT ID.
+    pub vat_id: Option<String>,
+    /// Rate in percent, net amount and VAT. Empty if the rates are unknown.
+    pub vat: Vec<(Decimal, Decimal, Decimal)>,
+    /// Total with VAT.
+    pub gross: Decimal,
+    /// Still to pay.
+    pub due: Decimal,
+}
+
+impl Stated {
+    fn invoice(self) -> Invoice {
+        let mut invoice = Invoice {
+            number: self.number,
+            issue_date: self.date,
+            type_code: if self.credit_note { "381" } else { "380" }.into(),
+            currency_code: "EUR".into(),
+            ..Invoice::default()
+        };
+        invoice.seller.name = self.supplier;
+        invoice.seller.vat_identifier = self.vat_id;
+        invoice.vat_breakdown = self
+            .vat
+            .into_iter()
+            .map(|(rate, net, vat)| VatBreakdown {
+                taxable_amount: net,
+                tax_amount: vat,
+                // Why there is no VAT, the owner says with the account.
+                category_code: if rate.is_zero() { "E" } else { "S" }.into(),
+                rate: Some(rate),
+                ..VatBreakdown::default()
+            })
+            .collect();
+        invoice.totals.total_with_vat = self.gross;
+        invoice.totals.prepaid_amount =
+            Some(self.gross - self.due).filter(|paid| *paid > Decimal::ZERO);
+        invoice
+    }
 }
 
 /// The [`Books`] as stored: plain lists, without the chart (it ships with the
@@ -249,12 +303,20 @@ impl Books {
     }
 
     fn invoice(&mut self, r: &PostingRequest, direction: Direction) -> Result<Outcome, String> {
-        let doc = einvoice::read(&r.original).map_err(|e| format!("not an e-invoice: {e}"))?;
+        let invoice = match &r.payload {
+            Some(stated) => serde_json::from_value::<Stated>(stated.clone())
+                .map_err(|e| format!("the stated invoice: {e}"))?
+                .invoice(),
+            None => {
+                let doc = einvoice::read(&r.original);
+                doc.map_err(|e| format!("not an e-invoice: {e}"))?.invoice
+            }
+        };
         Ok(invoice::propose(
             self.chart,
             &self.rules,
             &mut self.parties,
-            &doc.invoice,
+            &invoice,
             direction,
             r.guid.uuid(),
         ))

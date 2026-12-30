@@ -76,7 +76,132 @@ fn look_at(demo: &Demo, shell: &mut Shell, number: &str, cx: &mut Context<Shell>
     press(shell, "zeigen", json!({"id": id}), cx);
 }
 
+/// The reader's test files: invoices, and what is none.
+const PDFS: &[&str] = &[
+    "n_agb",
+    "n_angebot",
+    "n_auftrag",
+    "n_datenschutz",
+    "n_lieferschein",
+    "n_mahnung",
+    "n_preise",
+    "n_versand",
+    "n_werbung",
+    "c_gutschrift",
+    "s_a_unlesbar",
+    "g_zwei",
+    "s_b_schief",
+    "a_normal",
+];
+
+/// Takes them in and opens one of them beside its form.
+fn review(demo: &Demo, shell: &mut Shell, name: &str, cx: &mut Context<Shell>) {
+    demo.take_in_pdfs(PDFS);
+    let all = demo
+        .app
+        .invoices(&Default::default())
+        .expect("the invoices");
+    let file = format!("{name}.pdf");
+    let row = all.iter().find(|r| r.file_name.as_ref() == Some(&file));
+    let id = row.expect("it was taken in").id;
+    press(
+        shell,
+        "zeigen",
+        json!({"id": format!("vorschlag:{id}")}),
+        cx,
+    );
+}
+
 const VIEWS: &[View] = &[
+    view(
+        "belege",
+        Data::Filled,
+        Screen::Invoices,
+        &[
+            |d, _, _| d.take_in_pdfs(PDFS),
+            |_, s, cx| s.open(Screen::Invoices, cx),
+        ],
+    ),
+    view(
+        "belege-lesen",
+        Data::Filled,
+        Screen::Invoices,
+        &[
+            |d, _, _| d.take_in_pdfs(PDFS),
+            |_, s, cx| s.open(Screen::Invoices, cx),
+            |_, s, cx| {
+                let reading = json!({"shown": true, "busy": true, "percent": 49,
+                    "text": easy_bizz_desktop::tr!("{} von {} gelesen", 74, 150),
+                    "sort_out": 8, "review": 66});
+                s.put("rechnungen", "/reading", reading, cx)
+            },
+        ],
+    ),
+    view(
+        "beleg-pruefen",
+        Data::Filled,
+        Screen::Invoices,
+        &[|d, s, cx| review(d, s, "g_zwei", cx)],
+    ),
+    view(
+        "beleg-pruefen-scan",
+        Data::Filled,
+        Screen::Invoices,
+        &[|d, s, cx| review(d, s, "s_b_schief", cx)],
+    ),
+    view(
+        "beleg-pruefen-unlesbar",
+        Data::Filled,
+        Screen::Invoices,
+        &[
+            |d, s, cx| review(d, s, "s_a_unlesbar", cx),
+            |_, s, cx| press(s, "bestaetigen", json!({}), cx),
+        ],
+    ),
+    view(
+        "beleg-pruefen-gutschrift",
+        Data::Filled,
+        Screen::Invoices,
+        &[|d, s, cx| review(d, s, "c_gutschrift", cx)],
+    ),
+    view(
+        "beleg-pruefen-seite",
+        Data::Filled,
+        Screen::Invoices,
+        &[
+            |d, s, cx| review(d, s, "a_normal", cx),
+            |_, s, cx| press(s, "weiter", json!({"field": "vat"}), cx),
+            |_, s, cx| s.put("pruefen", "/side", "beleg".into(), cx),
+        ],
+    ),
+    view(
+        "aussortieren",
+        Data::Filled,
+        Screen::Invoices,
+        &[|d, s, cx| {
+            d.take_in_pdfs(PDFS);
+            press(s, "aussortieren", json!({}), cx)
+        }],
+    ),
+    view(
+        "dokument",
+        Data::Filled,
+        Screen::Invoices,
+        &[
+            |d, s, cx| look_at(d, s, "RE-2026-0004", cx),
+            |_, s, cx| press(s, "oeffnen", json!({}), cx),
+        ],
+    ),
+    view(
+        "dokument-fehler",
+        Data::Filled,
+        Screen::Invoices,
+        &[
+            |d, s, cx| look_at(d, s, "RE-2026-0004", cx),
+            |_, s, cx| press(s, "oeffnen", json!({}), cx),
+            |_, s, cx| s.put("dokument", "/unshown", true.into(), cx),
+        ],
+    ),
     view("einrichten", Data::Fresh, Screen::Setup, &[]),
     view(
         "einrichten-fehler",

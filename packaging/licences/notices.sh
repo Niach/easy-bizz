@@ -30,6 +30,9 @@ for f in "$ROOT"/crates/desktop/assets/fonts/*-OFL.txt; do
   section "Font $(basename "$f" -OFL.txt) (SIL Open Font License 1.1)" "$f"
 done
 section "Lucide icons" "$ROOT/crates/desktop/assets/icons/Lucide-LICENSE.txt"
+for f in "$ROOT"/crates/docread/licences/*.txt; do
+  section "For reading PDFs: $(basename "$f" .txt) (BSD-3-Clause)" "$f"
+done
 for f in "$ROOT"/crates/pack-de/artefacts/LICENSES/*.txt; do
   section "Validation artefacts: $(basename "$f" .txt)" "$f"
 done

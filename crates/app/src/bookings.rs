@@ -6,9 +6,11 @@
 //! (Generalumkehr) and books anew.
 
 use accounting::chart::TaxDirection;
+use accounting::handoff::Stated;
 use accounting::rules::{SupplierAccount, SupplierRule};
 use accounting::{Chart, Ledger, Party, PartyRole, Period, Posting, PostingId, ReviewReason, Side};
 use chrono::NaiveDate;
+use docread::Rate;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use vault::{Document, FieldValue, Fields, LinkKind, LinkTarget, Money};
@@ -116,10 +118,13 @@ pub struct PostingRow {
     pub state: PostingState,
 }
 
-/// What a document without invoice data (a plain PDF) says, typed in by the
-/// owner.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// What a document without invoice data (a plain PDF) says, as the owner
+/// confirmed it. Amounts are in EUR and positive, also on a credit note.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Details {
+    /// A credit note: the money goes the other way.
+    pub credit_note: bool,
     /// The invoice number.
     pub number: String,
     /// The invoice date.
@@ -128,12 +133,29 @@ pub struct Details {
     pub due_date: Option<NaiveDate>,
     /// The supplier.
     pub partner: String,
-    /// Total without VAT, in EUR.
+    /// The supplier's VAT ID, empty if there is none.
+    pub vat_id: String,
+    /// Total without VAT.
     #[serde(with = "rust_decimal::serde::float")]
     pub net: Decimal,
-    /// VAT, in EUR.
+    /// VAT.
     #[serde(with = "rust_decimal::serde::float")]
     pub vat: Decimal,
+    /// Still to pay; all of it if empty.
+    #[serde(with = "rust_decimal::serde::float_option")]
+    pub due: Option<Decimal>,
+    /// The account to pay to, empty if there is none.
+    pub iban: String,
+    /// What to write on the transfer.
+    pub reference: String,
+}
+
+/// The rate the VAT was charged at, if there is only one that fits.
+fn single_rate(net: Decimal, vat: Decimal) -> Option<Decimal> {
+    [19, 7, 0]
+        .into_iter()
+        .map(Decimal::from)
+        .find(|r| (net * r / Decimal::ONE_HUNDRED - vat).abs() <= Decimal::new(2, 2))
 }
 
 fn refused<T>(text: impl Into<String>) -> Result<T> {
@@ -317,24 +339,23 @@ impl Workspace {
                 })
                 .collect();
         }
-        // Typed in by the owner: one rate, if the amounts say which.
-        if let (true, None, Some(net), Some(gross)) =
-            (lines.is_empty(), &detail.content, row.net, row.gross)
-        {
-            let rate = [19, 7, 0].into_iter().map(Decimal::from).find(|r| {
-                (net * r / Decimal::ONE_HUNDRED - (gross - net)).abs() <= Decimal::new(2, 2)
-            });
-            lines.extend(rate.and_then(|vat_rate| {
-                let account = match row.direction {
-                    Direction::Incoming => books.chart.goods_account(vat_rate),
-                    Direction::Outgoing => books.chart.revenue_account(vat_rate),
-                }?;
-                Some(BookingLine {
-                    account,
-                    vat_rate,
-                    gross,
+        // Confirmed by the owner, but not accepted yet.
+        if lines.is_empty() && detail.content.is_none() {
+            lines = self
+                .rates(id, row)
+                .into_iter()
+                .filter_map(|r| {
+                    let account = match row.direction {
+                        Direction::Incoming => books.chart.goods_account(r.rate),
+                        Direction::Outgoing => books.chart.revenue_account(r.rate),
+                    }?;
+                    Some(BookingLine {
+                        account,
+                        vat_rate: r.rate,
+                        gross: r.net + r.vat,
+                    })
                 })
-            }));
+                .collect();
         }
         Ok(Proposal {
             invoice: id,
@@ -367,7 +388,9 @@ impl Workspace {
                 "Der Name des Lieferanten fehlt.",
             ));
         }
-        for (field, a) in [("net", details.net), ("vat", details.vat)] {
+        let gross = details.net + details.vat;
+        let due = details.due.unwrap_or(gross);
+        for (field, a) in [("net", details.net), ("vat", details.vat), ("due", due)] {
             if a.round_dp(2) != a {
                 problems.push(FieldProblem::new(
                     field,
@@ -375,6 +398,11 @@ impl Workspace {
                 ));
             }
         }
+        let iban = vault::doctype::normalise_iban(&details.iban);
+        if iban.is_none() && !details.iban.trim().is_empty() {
+            problems.push(FieldProblem::new("iban", "Die IBAN ist nicht richtig."));
+        }
+        let vat_id: String = details.vat_id.split_whitespace().collect();
         if !problems.is_empty() {
             return Err(Error::Invalid(problems));
         }
@@ -397,8 +425,12 @@ impl Workspace {
             (partner, FieldValue::String(details.partner.trim().into())),
             ("net_total", money(details.net)),
             ("vat_total", money(details.vat)),
-            ("gross_total", money(details.net + details.vat)),
-            ("amount_due", money(details.net + details.vat)),
+            ("gross_total", money(gross)),
+            ("amount_due", money(due)),
+            (
+                "type_code",
+                FieldValue::String(if details.credit_note { "381" } else { "380" }.into()),
+            ),
         ]
         .into_iter()
         .map(|(k, v)| (k.to_string(), v))
@@ -406,7 +438,93 @@ impl Workspace {
         if let Some(d) = details.due_date {
             fields.insert("due_date".into(), FieldValue::Date(d));
         }
-        Ok(self.intake.vault_mut().set_fields(id, fields)?)
+        let reference: Vec<&str> = details.reference.split_whitespace().collect();
+        if row.direction == Direction::Incoming {
+            if !vat_id.is_empty() {
+                fields.insert(
+                    "seller_vat_id".into(),
+                    FieldValue::String(vat_id.to_uppercase()),
+                );
+            }
+            if let Some(iban) = iban {
+                fields.insert("seller_iban".into(), FieldValue::Iban(iban));
+            }
+            if !reference.is_empty() {
+                fields.insert(
+                    "payment_reference".into(),
+                    FieldValue::String(reference.join(" ")),
+                );
+            }
+        }
+        self.intake.vault_mut().set_fields(id, fields)?;
+        // As the document lists them, as long as the owner left the totals.
+        let read = self.readings.suggestion(id).map(|s| s.rates.clone());
+        let read = read.unwrap_or_default();
+        let sum = |f: fn(&Rate) -> Decimal| read.iter().map(f).sum::<Decimal>();
+        if !read.is_empty() && (sum(|r| r.net), sum(|r| r.vat)) == (details.net, details.vat) {
+            self.desk.rates.insert(id, read);
+        } else {
+            self.desk.rates.remove(&id);
+        }
+        self.save()?;
+        self.forget_reading(id)
+    }
+
+    /// The amounts by VAT rate of an invoice without readable data; empty if
+    /// they are not known.
+    fn rates(&self, id: InvoiceId, row: &InvoiceRow) -> Vec<Rate> {
+        if let Some(rates) = self.desk.rates.get(&id) {
+            return rates.clone();
+        }
+        let (Some(net), Some(gross)) = (row.net, row.gross) else {
+            return Vec::new();
+        };
+        let vat = gross - net;
+        let rate = single_rate(net, vat);
+        rate.map(|rate| Rate { rate, net, vat })
+            .into_iter()
+            .collect()
+    }
+
+    /// Takes over what the owner confirmed about a plain PDF and lets
+    /// accounting book it, by the same rules as an e-invoice. A second one
+    /// with this supplier and number waits instead.
+    pub fn confirm_details(&mut self, id: InvoiceId, details: Details) -> Result<Status> {
+        self.set_details(id, details)?;
+        let row = self.invoice_row(id)?.1;
+        if row.duplicate_of.is_some() {
+            return Ok(row.status);
+        }
+        self.accept(id)
+    }
+
+    /// Hands a filed document to accounting; for a plain PDF with what the
+    /// owner confirmed about it.
+    pub(crate) fn hand_over(&mut self, id: InvoiceId) -> Result<()> {
+        let (d, row) = self.invoice_row(id)?;
+        let plain =
+            Reading::of(&self.original(id)?, self.zugferd.as_ref()).is_ok_and(|r| r.xml.is_none());
+        if plain
+            && row.direction == Direction::Incoming
+            && let (Some(number), Some(date), Some(supplier), Some(gross)) =
+                (&row.number, row.date, &row.partner, row.gross)
+        {
+            let rates = self.rates(id, &row).into_iter();
+            let stated = Stated {
+                number: number.clone(),
+                date,
+                credit_note: row.kind == InvoiceKind::CreditNote,
+                supplier: supplier.clone(),
+                vat_id: crate::workspace::string(&d.fields, "seller_vat_id"),
+                vat: rates.map(|r| (r.rate, r.net, r.vat)).collect(),
+                gross,
+                due: row.amount_due.unwrap_or(gross),
+            };
+            let stated = serde_json::to_value(stated).map_err(|e| Error::Damaged(e.to_string()))?;
+            self.intake.set_payload(id, stated);
+        }
+        self.intake.propose(id)?;
+        Ok(())
     }
 
     /// Everything a filed invoice needs is there.
@@ -444,7 +562,7 @@ impl Workspace {
             self.require_complete(&d)?;
             self.intake.vault_mut().file(id)?;
             self.desk.set_aside.remove(&id);
-            self.intake.propose(id)?;
+            self.hand_over(id)?;
             self.save()?;
         }
         Ok(self.invoice_row(id)?.1.status)
@@ -491,6 +609,14 @@ impl Workspace {
         self.save()
     }
 
+    /// Takes documents back that were put aside: they wait again.
+    pub fn take_back(&mut self, ids: &[InvoiceId]) -> Result<()> {
+        for id in ids {
+            self.desk.set_aside.remove(id);
+        }
+        self.save()
+    }
+
     /// Books an invoice from review, as proposed or changed.
     pub fn confirm(&mut self, id: InvoiceId, booking: &Booking) -> Result<()> {
         let (d, row) = self.invoice_row(id)?;
@@ -527,6 +653,8 @@ impl Workspace {
             (Some(i), Direction::Outgoing) => Party::from_buyer(&i.buyer),
             (None, _) => Party {
                 name: row.partner.clone().unwrap_or_default(),
+                vat_id: crate::workspace::string(&d.fields, "seller_vat_id")
+                    .filter(|_| row.direction == Direction::Incoming),
                 ..Party::default()
             },
         };

@@ -1,0 +1,23 @@
+[package]
+name = "docread"
+description = "Reads normal PDFs on this computer: their text layer, text recognition for scans, and suggestions for the data of an invoice."
+version.workspace = true
+edition.workspace = true
+rust-version = "1.99"
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["std", "serde"] }
+# PDF pages, in Rust only.
+hayro = "0.10.0"
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+# Runs the two recognition models, in Rust only.
+rten = "0.28.0"
+rust_decimal = { version = "1.43.0", default-features = false, features = ["std", "serde-with-str"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2.0.21"
+
+[lints]
+workspace = true

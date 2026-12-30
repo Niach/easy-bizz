@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
-use crate::backend::{Backend, FieldProblem, Result, UserError};
+use crate::backend::{Area, Backend, FieldProblem, InvoiceId, Result, UserError};
 use crate::lang::said;
 use crate::screens::Screen;
 
@@ -23,6 +23,10 @@ pub const OPEN: &str = "open";
 /// The event a screen may answer: something was typed or chosen in a field.
 /// Of several in a row only the last one runs.
 pub const CHANGE: &str = "change";
+
+/// The event of a field that has the keys now. The person does not wait for
+/// the answer.
+pub const FIELD: &str = "feld";
 
 /// One thing that happened on a screen.
 #[derive(Debug, Clone, PartialEq)]
@@ -87,11 +91,48 @@ pub enum Tone {
 }
 
 /// Something the app says above the screen.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Notice {
     pub tone: Tone,
     pub title: String,
     pub detail: String,
+    /// What the person can do about it.
+    pub action: Option<Action>,
+}
+
+/// A button in a notice.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Action {
+    pub label: &'static str,
+    pub screen: Screen,
+    pub event: &'static str,
+    /// The event's context.
+    pub values: Map<String, Value>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Zoom {
+    In,
+    Out,
+    /// As wide as there is room.
+    Fit,
+}
+
+/// What happens to the page beside the form.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Paper {
+    Show {
+        id: InvoiceId,
+        /// On which page, the first is 0. Framed, and brought into view.
+        place: Option<(usize, Area)>,
+        /// From the top, also if it is on show already.
+        top: bool,
+        /// The document that probably comes after this one.
+        next: Option<InvoiceId>,
+    },
+    /// To the top of a page.
+    Turn(usize),
+    Zoom(Zoom),
 }
 
 /// What a handler changes.
@@ -102,6 +143,9 @@ pub struct Update {
     pub go: Option<Go>,
     /// The component that has the keys now, scrolled into view.
     pub focus: Option<String>,
+    /// A component to scroll into view; the keys stay where they are.
+    pub reveal: Option<String>,
+    pub paper: Option<Paper>,
     /// An event of the same screen that follows, as if it was pressed.
     pub then: Option<&'static str>,
     /// A file for the system's own program to show.
@@ -154,7 +198,27 @@ impl Update {
             tone,
             title: title.into(),
             detail: detail.into(),
+            action: None,
         });
+        self
+    }
+
+    /// A button in the notice.
+    pub fn offer(mut self, action: Action) -> Self {
+        if let Some(notice) = &mut self.notice {
+            notice.action = Some(action);
+        }
+        self
+    }
+
+    /// Changes the page beside the form.
+    pub fn paper(mut self, paper: Paper) -> Self {
+        self.paper = Some(paper);
+        self
+    }
+
+    pub fn reveal(mut self, id: impl Into<String>) -> Self {
+        self.reveal = Some(id.into());
         self
     }
 

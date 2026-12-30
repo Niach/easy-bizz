@@ -396,6 +396,12 @@ impl Intake {
         Ok(PutOutcome::Filed { guid, proposed })
     }
 
+    /// What accounting gets to know about a document the next time it is
+    /// handed over, besides the original.
+    pub fn set_payload(&mut self, guid: Guid, payload: serde_json::Value) {
+        self.payloads.insert(guid, payload);
+    }
+
     /// Hands a filed document to accounting (also after a person filed it
     /// from the inbox) and records what accounting did: `booked_as` links
     /// to its bookings, further links, and back to the inbox if accounting

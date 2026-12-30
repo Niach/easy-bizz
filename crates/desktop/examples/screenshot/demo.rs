@@ -8,7 +8,7 @@ use std::sync::Arc;
 use easy_bizz_app::mail::{
     MailAttachment, MailBatch, MailError, MailMessage, MailRequest, MailTransport, Skipped,
 };
-use easy_bizz_app::{Error, FixedKeyStore, Outbox, Runner};
+use easy_bizz_app::{Error, FixedKeyStore, Outbox, Reader, Runner};
 use easy_bizz_desktop::app::{App, Places};
 use easy_bizz_desktop::backend::{
     Backend, Booking, ChartId, Company, Customer, Draft, DraftLine, Filter, InvoiceId, MailAccount,
@@ -287,7 +287,8 @@ impl Demo {
         let places = Places::inside(folder.path());
         let app = App::new(places, Box::new(FixedKeyStore::new([7; 32])))
             .with_outside(Runner::InProcess, Box::new(Mailbox))
-            .with_outbox(Box::new(Post));
+            .with_outbox(Box::new(Post))
+            .with_reader(Reader::Here);
         Demo {
             app: Arc::new(app),
             folder,
@@ -419,6 +420,19 @@ impl Demo {
         let xml = einvoice::write(&invoice, einvoice::Format::UblInvoice);
         self.take(self.file("sanitaer.xml", xml));
         received.number
+    }
+
+    /// Plain PDFs of the reader's own tests, read right away.
+    #[allow(dead_code)]
+    pub fn take_in_pdfs(&self, names: &[&str]) {
+        let from = PathBuf::from(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../docread/tests/files"
+        ));
+        for name in names {
+            self.take(from.join(format!("{name}.pdf")));
+        }
+        while self.app.read_next().expect("read it") {}
     }
 
     pub fn issue(&self, draft: Draft) -> InvoiceId {
@@ -668,7 +682,7 @@ impl Demo {
         );
     }
 
-    fn take(&self, file: PathBuf) {
+    pub fn take(&self, file: PathBuf) {
         self.app.import(&[file]).expect("import the file");
     }
 
